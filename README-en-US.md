@@ -1,6 +1,14 @@
-# NextAssets (Global Falcon)
+# NextAssets
 
-> Next generation asset planning, committed to creating the worst attack surface mapping platform in the entire network, with the most bugs, the least functions, the least assets, and basically no scanning and attack surface
+![Version](https://img.shields.io/badge/version-v0.0.1-2f6f9f?style=flat-square) ![Deployment](https://img.shields.io/badge/deployment-SaaS%20%7C%20On--Premise-2f6f9f?style=flat-square) ![Usage](https://img.shields.io/badge/usage-Authorized%20Testing%20Only-critical?style=flat-square) [![Stars](https://img.shields.io/github/stars/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/stargazers) [![Issues](https://img.shields.io/github/issues/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/issues)
+
+> A next-generation full-network attack surface analysis platform, providing globally distributed regional mapping, API interface analysis, sensitive information analysis, and automated vulnerability exploitation.
+
+<!--
+bugbountymasterclass.com
+fakeusername: icecliffs
+fakepassword: icecliffs
+-->
 
 ---
 
@@ -15,57 +23,67 @@
 
 ## Introduction
 
-**NextAssets** It is an automated asset discovery and organization platform for cyberspace security practitioners and Internet intelligence gathering security. It supports multi-dimensional cyberspace mapping and collection and multi-dimensional asset management, covering basic information such as domain names/IP/ports, and supports HTTP/S, security scanning, vulnerability scanning, component identification, fingerprint identification, automated FUZZ, JS security analysis, SSL certificate analysis and other functions, which facilitates efficient cyberspace mapping and threat correlation analysis. This system will automatically clean and deduplicate the scanned data, and can automatically monitor the SRC project.
+NextAssets is an automated asset discovery and management platform for cybersecurity practitioners and internet intelligence analysts. It supports multi-dimensional cyberspace mapping and asset management, covering core information such as domains, IPs, and ports.
+The platform provides HTTP/HTTPS scanning, security scanning, vulnerability scanning, component and fingerprint identification, automated Fuzzing, JavaScript security analysis, and SSL certificate analysis, enabling efficient cyberspace mapping and threat correlation analysis.
 
-> PS: If you think the project looks familiar, you are right! Any coincidence is purely similar.
+Collected scan results are automatically cleaned and deduplicated, and the system supports automated monitoring of SRC (Security Response Center) programs.
 
-Before this, I wrote a very bad version in Python: http://github.com/icecliffs/Cliffscan
+> PS: If this project looks familiar, you are right — any resemblance is purely coincidental.
 
-<div align="center">
-<p>The technology used in this project is only for security personnel to use. If something goes wrong, the consequences are at your own risk. This project is only for learning and communication</p>
-</div>
+An earlier version was written in Python, and it was pretty rough: http://github.com/icecliffs/Cliffscan
 
-## Function
+The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@gh0xe9.top` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
 
-- [x] Website structure analysis and JS path extraction, multi-dimensional XSS scanning (headless real-time compilation of websites and capture of XSS endpoint information)
+![](./assets/screen.jpg)
 
-- [x] Data visualization support (expandable), port/protocol/middleware identification, use DeepSeek to analyze request data, and automatically extract sensitive information and risk information
+![](./assets/index.jpg)
 
-- [x] Multi-dimensional asset identification (domain name/IP/component/fingerprint), multi-dimensional asset automatic association (such as: association with `bilibili.com` related IP)
+![](./assets/assets.jpg)
 
-- [x] SSL certificate association and certificate information extraction, website screenshots and HTTP response classification, syntax search function, distributed scanning, HOST collision and other technologies to discover hidden assets
+## Features
 
-- [x] IPv6 Support, scanner authentication mechanism, honeypot/honeynet identification, periodic scanning, SRC customized scanning, request/response analysis
-- [ ] Global asset mapping progress (for entertainment) <img src="https://img.shields.io/badge/%E8%BF%9B%E5%BA%A6-0.80%25(30000000/3706585103)-brightgreen)"/>, since July 9, 2025
+- [x] Think of the common vulnerability scanners from the major security vendors — ~~more or less the same, just without a PoC library 🫠~~; the SaaS edition now supports automated POC attacks
+- [x] Global asset mapping progress (just for fun): <img src="https://img.shields.io/badge/%E8%BF%9B%E5%BA%A6-0.86%25(32000000/3706585103)-brightgreen)"/> From July 9, 2025 to November 27, 2026, constrained by storage, a total of **100 million** assets have been mapped so far; future work will focus on per-organization asset mapping
+- [x] ~~Guys, there are too many assets, the backend query has collapsed, and the query logic is being rewritten~~ — see the SaaS edition
+
+> Asset polling usage — use the command-line version first, it works better than the built-in one
+
+```bash
+# /etc/crontab
+0 3 * * 1 /tools/scanner -d blog.iloli.moe,iloli.moe --brute -t 64 -g "iloli站点"
+```
+
+![](./assets/muzumi.png)
+
+**⚠ Important: the following is the deployment guide for the offline / self-hosted version of this repository**
 
 ## Installation
 
-1. The database service is best run in Docker. If the host has problems, I can't afford it. I only need to run Redis and MySQL
-2. Then run the scanner `nextassets_scanner-v0.0.1-macos-arm64`
-3. ~~ Then configure the `config.yaml` in the nextassets scanner. You need to go to [Next Assets Authorization Center](https://nextassets.iloli.moe) Perform one-machine-one-code authentication and authorization, and paste the authorization code into the configuration file~~. No authorization is required. I am too lazy to write it. Just scan it however you like. You only need to configure mysql.
-
-4. Download the nextassets analysis platform `nextassets_platform-v0.0.1-macos-arm64`
-5. Then configure the `config.yaml` in the nextassets analysis platform
+1. It is recommended to run the database services in Docker; I take no responsibility if something goes wrong on the host. Only Redis and MySQL are needed.
+2. Then run the scanner: `nextassets_scanner-v0.0.1-macos-arm64`
+4. Next, configure `config.yaml` in the NextAssets scanner. Previously you had to take the machine code to the NextAssets authorization center for authentication and paste the license into the config file; that is no longer required — once MySQL is configured, you can start scanning right away.
+3. Download the NextAssets analysis platform: `nextassets_platform-v0.0.1-macos-arm64`
+4. Then configure `config.yaml` in the NextAssets analysis platform.
 
 ```yaml
 server:
-host: 127.0.0.1
-port: 8080
+  host: 127.0.0.1
+  port: 8080
 
 mysql:
-host: 127.0.0.1
-port: 3306
-username: nextassets
-password: 123456
-database: nextassets
+  host: 127.0.0.1
+  port: 3306
+  username: nextassets
+  password: 123456
+  database: nextassets
 
 redis:
-host: 127.0.0.1
-port: 6379
-password: "123456"
+  host: 127.0.0.1
+  port: 6379
+  password: "123456"
 ```
 
-5. Start the scanner to scan the assets. It is best to download GeoLite2-City.mmdb and GeoLite2-ASN.mmdb to obtain ASN and geographic location (if scanning the entire network). You can check the specific parameters yourself. I don’t want to write them.
+5. Start the scanner to scan assets. It is recommended to download GeoLite2-City.mmdb and GeoLite2-ASN.mmdb for ASN and geolocation data (especially when scanning the whole network). As for the parameters, check them yourself — too lazy to write them out.
 
 ```
 ./nextassets_scanner-v0.0.1-macos-arm64 -t 64 -h 1.0.0.0/8,2.0.0.0/8 -p 198,2003
@@ -73,7 +91,7 @@ password: "123456"
 
 ![image-20250713155509753](./assets/image-20250713155509753.png)
 
-6. View the corresponding scan results on the analysis platform (because the author scans the entire network on the analysis platform, the cache time is set to 12 hours🧐. It is recommended to use syntax to search the network segment you scanned in the early stage `ip="192.168.50.0/24"`) **The analysis platform will automatically initialize the database. It is recommended to set the database name to nextassets**, and then the query will also be cached, which will be refreshed every 12 minutes, so it is recommended to wait until the scan is completed before querying. . .
+6. View the corresponding scan results on the analysis platform. (Because the author scanned the whole network, the platform cache is set to 12 hours 🧐; it is recommended to use syntax search for the network segments you scanned early on, e.g. `ip="192.168.50.0/24"`.) The analysis platform initializes the database automatically — naming it `nextassets` is recommended. Query results are cached as well and refresh every 12 minutes, so it is best to wait until the scan finishes before querying.
 
 ```
 ./nextassets_platform-v0.0.1-macos-arm64
@@ -81,48 +99,56 @@ password: "123456"
 
 ![image-20250713155517716](./assets/image-20250713155517716.png)
 
-7. Finally, go to the analysis platform to see what you have scanned, enjoy :)
+7. Finally, take a look at what you have scanned on the analysis platform. Have fun :)
 
-## Technical implementation
+## Technical Implementation
 
-Currently, it is mainly divided into three ends, namely the probe (scanner, initially completed), the analysis platform (situation sorting, completed) and the judgment platform (basically implemented, can perform security analysis on all assets, and introduce fscan for security risk detection)
+The system currently consists of three parts: the probe (scanner, initially complete), the analysis platform (situation aggregation, complete), and the assessment platform (basically implemented; capable of security analysis across all assets and integrating fscan for security risk detection).
 
 ![image-20250709001409876](./assets/image-20250709001409876.png)
 
-The probe end only needs to be responsible for scanning, while the trend and hunter ends need to consider a lot of things, the probe It is only responsible for collecting asset information and then pushing it to the analysis platform, while the analysis platform will analyze the probe data, classify assets, and visualize the results
+The probe only needs to handle scanning, while components such as trend and hunter have far more to consider. The probe simply collects asset information and pushes it to the analysis platform, which classifies and further analyzes the probe data and visualizes the results.
 
-The scanner runs independently and can be distributed on different machines. You only need to ensure that the database and platform message queue configuration are correct
+The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as the database and platform message queue are configured correctly.
 
-My scanning party: Amazon, Vultr and other VPS each have 3 machines, and the nodes are Japan, Hong Kong, the United States, Singapore, and Taiwan, and then initiate a scan, and finally return the data to a certain server
+My own scanning setup: three VPS each from providers such as Amazon and Vultr, with nodes in Japan, the United States, Singapore, as well as Hong Kong, China and Taiwan, China. Scan tasks are launched from these nodes and the data is aggregated back to a single server.
 
-## Syntax description
+## Syntax Guide
 
-There is a search box on the homepage, you can enter the corresponding syntax to search for assets
+There is a search box on the homepage; enter the corresponding syntax to search for assets.
 
 > Search
 
 ![image-20250713162049187](./assets/image-20250713162049187.png)
 
-- Specific syntax
+- Syntax details
 
 ```bash
-ip query asset IP ip="116.62.191.10"
-ip.port port (context.ports) supports IN, =, !=
-domain domain name domain="iloli.moe"
-hash asset hash hash="c4ca4238a0b923820dcc509a6f75849b"
-country country="cn"
-province province="Fujian"
-create_time creation time create_time>="1989-01-01"
-update_time update time update_time>="1989-01-01"
+ip	Query asset IP	ip="116.62.191.10"
+ip.port	Port (context.ports)	Supports IN, =, !=
+domain	Domain name	domain="iloli.moe"
+hash	Asset hash	hash="c4ca4238a0b923820dcc509a6f75849b"
+country	Country	country="cn"
+province	Province	province="福建"
+create_time	Creation time	create_time>="1989-01-01"
+update_time	Update time	update_time>="1989-01-01"
 ```
 
-## Data display
+## Data Display
 
-> Situation screen
+> Situation dashboard
 
 ![image-20250713164642611](./assets/image-20250713164642611.png)
 
 > Data display
+
+![image-20250714132631395](./assets/image-20250714132631395.png)
+
+![image-20250714132617620](./assets/image-20250714132617620.png)
+
+![image-20250714132525069](./assets/image-20250714132525069.png)
+
+![image-20250714131828920](./assets/image-20250714131828920.png)
 
 ![image-20250713160959980](./assets/image-20250713160959980.png)
 
@@ -130,11 +156,11 @@ update_time update time update_time>="1989-01-01"
 
 ![image-20250713164757443](./assets/image-20250713164757443.png)
 
-> Site screenshot
+> Site screenshots
 
 ![image-20250713164829394](./assets/image-20250713164829394.png)
 
-> Asset summary
+> Asset summary and organization
 
 ![image-20250713164940913](./assets/image-20250713164940913.png)
 
@@ -142,14 +168,19 @@ update_time update time update_time>="1989-01-01"
 
 ![image-20250713164838437](./assets/image-20250713164838437.png)
 
-I won’t upload the image. It’s tiring to type it.
+Not uploading any more images — masking them is exhausting.
 
-## Paper reference
+## Paper References
 
-> Thanks to all the experts for providing the papers. After reading them, I found that I didn’t understand anything, but I still wrote them anyway, so there are many bugs.
+> Thanks to all the experts for the papers. After reading them I realized I understood nothing, but I still forced myself to write this anyway — hence all the bugs.
 
 - CHEN Qing, LI Han, DU Yuejin, ZHANG Yirong, . Practice and thinking of cyberspace surveying and mapping technology[J]. Information and Communications Technology and Policy, 2021, 47(8): 30-38.
-- ZHOU Yang, XU Qing, LUO Xiangyang, LIU Fenlin, ZHANG Long, HU Xiaofei. Research on the concept and technical system of cyberspace surveying and mapping[J]. Computer Science, 2018, 45(5):1-7.
-- Wang Chendong, Guo Yuanbo, Zhen Shuaihui, Yang Weichao. Research on network asset detection technology[J]. Computer Science, 2018, 45(12):24-31.
-- Green Alliance Technology "Cyberspace Mapping Theory System White Paper" https://www.shujiaowang.cn/uploads/20230702/db8df40f3c9a663ddd9ff1e203489940.pdf
-- [ A Review of Global Cyberspace Mapping Research](https://jcs.iie.ac.cn/ch/reader/view_reference.aspx?pcid=5B3AB970F71A803DEACDC0559115BFCF0A068CD97DD29835&cid=8240383F08CE46C8B05036380D75B607&jid=09F0A586465 924BAA255CE91FDD7C7DF&aid=E21E6737789C2A772C2343BD4521F616&yid=B6351343F4791CA3&vid=2B25C5E62F83A049&iid=94C357A881DFC066&sid=CA4FD0336C81A37A&eid=B31275AF3241DB2D)[J]. Microcomputer and Application
+- 周杨,徐青,罗向阳,刘粉林,张龙,胡校飞.网络空间测绘的概念及其技术体系的研究[J].计算机科学,2018,45(5):1-7.
+- 王宸东,郭渊博,甄帅辉,杨威超.网络资产探测技术研究[J].计算机科学,2018,45(12):24-31.
+- 绿盟科技《网络空间地图测绘理论体系白皮书》https://www.shujiaowang.cn/uploads/20230702/db8df40f3c9a663ddd9ff1e203489940.pdf
+- [ 全球网络空间测绘地图研究综述](https://jcs.iie.ac.cn/ch/reader/view_reference.aspx?pcid=5B3AB970F71A803DEACDC0559115BFCF0A068CD97DD29835&cid=8240383F08CE46C8B05036380D75B607&jid=09F0A586465924BAA255CE91FDD7C7DF&aid=E21E6737789C2A772C2343BD4521F616&yid=B6351343F4791CA3&vid=2B25C5E62F83A049&iid=94C357A881DFC066&sid=CA4FD0336C81A37A&eid=B31275AF3241DB2D)[J].微型机与应用
+
+## Legal && Disclaimer
+
+If you download, install, use, or modify this tool and its related code, you indicate that you trust this tool. We assume no liability for any form of loss or damage caused to yourself or to others while using this tool. If you engage in any illegal conduct in the course of using it, you bear the corresponding consequences yourself, and we will not bear any legal or joint liability. Please read carefully and fully understand every clause, especially those that exempt or limit liability, and choose whether to accept them. Unless you have read and accepted all the clauses of this agreement, you are not entitled to download, install, or use this tool; your downloading, installation, or use is deemed to mean that you have read and agreed to be bound by the above. This is not flame-bait, not paid posting, not irony; it is merely a personal opinion, lawful and constitutional, carrying no derivative meaning and representing no other group or individual, with no metaphors, hints, irony, provocation, or attempts to ride on trends. The author's family is harmonious and healthy; the author has no mental or psychological illness, has normal intelligence, and has completed the full nine-year compulsory education. The views and statements here represent only the author's own shallow personal opinion; they are not professional academic content but personal understanding, and parts of them are mere speculation that do not reflect actual circumstances; they are unrelated to any group the author belongs to, to parents or relatives, or to the country, province, city, or region. Different views are welcome in polite discussion and correction. This statement contains no discrimination against any group and no intent to provoke opposition. The author's cognitive range is shallow, there is no professional team, and the content is personal in nature; any misunderstanding or ambiguity is welcome to be pointed out. Questions are welcome via private message, and the author will try to reply to each one; a missing reply may simply be an overlooked slip. The font used is a free, open-source font and involves no malicious infringement; if quotations or adaptations of others' views appear in the comments, the author will try to indicate the source; if infringement is claimed, please demonstrate the connection and the author will handle it promptly. The author's expressive ability is average; if the wording is overly irritating, it is by no means malicious contempt toward any person, group, organization, or community. Opinions of other commenters do not represent the author's views or intentions; if a liked piece of content is not to your approval, it was a slip of the hand, not a deliberate attack on you or your group, organization, or community. The author's mind wanders freely and often departs from common sense; any ambiguity is welcome to be corrected. The author is an Earthling, loves Earth's culture and civilization, strictly abides by the laws and regulations of the region, and has absolutely no anti-human tendencies; the author promises never to have sent Earth's coordinates to the Three-Body civilization, nor to have disclosed information about Earth to any extraterrestrial, extra-dimensional, parallel-universe, or other-universe civilization. The author's gender is male; the author respects men, women, and other sexual minorities, firmly supports gender equality, and the order of the words "men" and "women" implies no priority. The author respects human rights, does not discriminate by race, and does not engage in regional prejudice. The author's wording leans toward internet colloquialism, is entirely without malice, and has no intention of turning serious topics into entertainment. The author promises to love animals, plants, and microorganisms that are beneficial or harmless to the human body and the natural environment; if a person is compared to an animal, plant, or microorganism, it is only a colloquial joke, with no intent to trample human personality, dignity, or human rights, and no intent to discriminate against that animal, plant, or microorganism. The author's quality is average, and the published content carries no professionalism and is for reference only. The author takes full responsibility for the content published. If you dislike it, feel free to block.
+.

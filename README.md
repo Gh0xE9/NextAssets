@@ -1,6 +1,8 @@
 # NextAssets
 
-> Dedicated to becoming the worst attack surface mapping platform on the entire internet — with the most bugs, the fewest features, almost no assets, and barely any scanning or attack-surface capability at all.
+![Version](https://img.shields.io/badge/version-v0.0.1-2f6f9f?style=flat-square) ![Deployment](https://img.shields.io/badge/deployment-SaaS%20%7C%20On--Premise-2f6f9f?style=flat-square) ![Usage](https://img.shields.io/badge/usage-Authorized%20Testing%20Only-critical?style=flat-square) [![Stars](https://img.shields.io/github/stars/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/stargazers) [![Issues](https://img.shields.io/github/issues/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/issues)
+
+> 下一代全网攻击面分析平台，全球分布式地区测绘、API接口分析、敏感信息分析、自动化漏洞攻击等平台
 
 <!--
 bugbountymasterclass.com
@@ -19,40 +21,49 @@ fakepassword: icecliffs
 - [English](README-en-US.md)
 - [조선어](README-ko-KP.md)
 
-## Introduction
+## 项目简介
 
-NextAssets is an automated asset discovery and management platform designed for cybersecurity practitioners and internet intelligence analysts. It supports multidimensional cyberspace mapping and asset management, covering core information such as domains, IPs, and ports.
-The platform provides functionalities including HTTP/HTTPS scanning, security scanning, vulnerability scanning, component and fingerprint identification, automated fuzzing, JavaScript security analysis, SSL certificate analysis, and more — enabling efficient cyberspace mapping and threat correlation analysis.
+NextAssets 是一个面向网络安全从业者与互联网情报分析人员的自动化资产发现与管理平台，支持多维度的网络空间测绘与资产管理，覆盖域名、IP、端口等核心信息。
+平台提供 HTTP/HTTPS 扫描、安全扫描、漏洞扫描、组件与指纹识别、自动化 Fuzzing、JavaScript 安全分析、SSL 证书分析等能力，用于高效完成网络空间测绘与威胁关联分析。
 
-The system automatically performs data cleaning and deduplication on collected scan results and also supports automated monitoring for SRC (Security Response Center) programs.
+系统会对采集到的扫描结果自动进行数据清洗与去重，并支持对 SRC（安全应急响应中心）项目的自动化监控。
 
-> PS: If this project looks familiar to you, that’s right! Any resemblance is purely coincidental.
+> PS：如果你觉得这个项目眼熟，那就对了！如有雷同，纯属巧合。
 
-Previously, I wrote a very trashy version of this in Python: http://github.com/icecliffs/Cliffscan
+之前我用 Python 写过一个非常拉胯的版本：http://github.com/icecliffs/Cliffscan
 
-## Features
+版本已进化为 SaaS 版，我们提供授权用的资产测绘，详情请发送邮件 `contact@gh0xe9.top` 备注 **[测绘申请] XXX单位外部攻击面测绘**，下面为部分截图
 
-- [X] Think of the common vulnerability scanners from major security vendors — it’s basically the same, just without a PoC library 🫠
-- [ ]Global asset mapping progress (for entertainment): <img src="https://img.shields.io/badge/%E8%BF%9B%E5%BA%A6-0.86%25(32000000/3706585103)-brightgreen)"/> since July 9, 2025
+![](./assets/screen.jpg)
 
-> Usage of asset polling — start with the command-line version; it works better than the built‑in one
+![](./assets/index.jpg)
+
+![](./assets/assets.jpg)
+
+## 功能特性
+
+- [x] 想想各大安全厂商那些常见的漏洞扫描器 —— ~~基本差不多，只是没有 PoC 库 🫠~~，SaaS 版本已支持自动化 POC 攻击
+- [x] 全球资产测绘进度（图一乐）：<img src="https://img.shields.io/badge/%E8%BF%9B%E5%BA%A6-0.86%25(32000000/3706585103)-brightgreen)"/> 自 2025 年 7 月 9 日起至 2026 年 11 月 27 日，迫于存储原因，目前共测绘 **1 亿** 资产，后续将针对单位进行资产测绘
+- [x] ~~兄弟们，资产太多了，后端查询已经崩了，正在重写查询逻辑~~，详见 SaaS 版本
+
+> 资产轮询的用法 —— 先用命令行版本，比内置的那个好使
 
 ```bash
 # /etc/crontab
 0 3 * * 1 /tools/scanner -d blog.iloli.moe,iloli.moe --brute -t 64 -g "iloli站点"
 ```
 
-Guys, there are too many assets and the backend queries have crashed. Rewriting the query logic now
-
 ![](./assets/muzumi.png)
 
-## Installation
+**⚠重要：下图为仓库离线版本部署教程**
 
-1. It’s recommended to run the database services in Docker. I’m not responsible if something goes wrong on the host. You only need Redis and MySQL.
-2. Then run the scanner: `nextassets_scanner-v0.0.1-macos-arm64`
-4. Next, configure config.yaml in the NextAssets scanner. You used to need to authenticate via the Next Assets Authorization Center with a machine-specific code, then paste the license into the config file. No authorization is needed anymore — just configure MySQL and start scanning.
-3. Download the NextAssets analysis platform: `nextassets_platform-v0.0.1-macos-arm64`
-4. Then configure `config.yaml` in the NextAssets analysis platform.
+## 安装部署
+
+1. 建议把数据库服务跑在 Docker 里，宿主机上出问题本人概不负责。只需要 Redis 和 MySQL。
+2. 然后运行扫描器：`nextassets_scanner-v0.0.1-macos-arm64`
+4. 接着配置 NextAssets 扫描器里的 config.yaml。以前需要先拿机器码到 NextAssets 授权中心认证，再把许可证粘贴进配置文件；现在已经不需要授权了 —— 配好 MySQL 就能直接开扫。
+3. 下载 NextAssets 分析平台：`nextassets_platform-v0.0.1-macos-arm64`
+4. 然后配置 NextAssets 分析平台里的 `config.yaml`。
 
 ```yaml
 server:
@@ -72,7 +83,7 @@ redis:
   password: "123456"
 ```
 
-5. Start the scanner to scan assets. It’s recommended to download GeoLite2-City.mmdb and GeoLite2-ASN.mmdb to obtain ASN and geolocation information (especially if scanning the entire internet). Check the parameters yourself — I’m too lazy to write them.
+5. 启动扫描器开始扫描资产。建议下载 GeoLite2-City.mmdb 和 GeoLite2-ASN.mmdb 来获取 ASN 与地理位置信息（尤其是扫全网的时候）。参数自己看吧，懒得写了。
 
 ```
 ./nextassets_scanner-v0.0.1-macos-arm64 -t 64 -h 1.0.0.0/8,2.0.0.0/8 -p 198,2003
@@ -80,7 +91,7 @@ redis:
 
 ![image-20250713155509753](./assets/image-20250713155509753.png)
 
-6. View the corresponding scan results on the analysis platform. (Since the author scanned the entire internet, the platform cache is set to 12 hours 🧐. It’s recommended to use syntax search for your scanned subnet early on, e.g., ip="192.168.50.0/24".), The analysis platform will automatically initialize the database — it’s recommended to name it nextassets. Queries are also cached and refresh every 12 minutes, so it’s better to wait until the scan is complete before running queries.
+6. 在分析平台上查看对应的扫描结果。（因为作者扫了全网，平台缓存设成了 12 小时 🧐，建议前期用语法搜索查自己扫过的网段，例如 `ip="192.168.50.0/24"`。），分析平台会自动初始化数据库 —— 建议库名就叫 nextassets。查询结果同样带缓存，每 12 分钟刷新一次，所以最好等扫描跑完再查。
 
 ```
 ./nextassets_platform-v0.0.1-macos-arm64
@@ -88,29 +99,29 @@ redis:
 
 ![image-20250713155517716](./assets/image-20250713155517716.png)
 
-7. Finally, check out what you’ve scanned on the analysis platform. Enjoy :)
+7. 最后，在分析平台上看看你都扫到了什么。玩得开心 :)
 
-## Technical Implementation
+## 技术实现
 
-Currently, the system is mainly divided into three components: the Probe (scanner, initially completed), the Analysis Platform (situation aggregation, completed), and the Assessment Platform (basically implemented, capable of performing security analysis on all assets and integrating fscan for security risk detection).
+目前系统主要分为三部分：探针（扫描器，初步完成）、分析平台（态势聚合，已完成）、评估平台（基本实现，能够对全部资产做安全分析，并集成 fscan 进行安全风险检测）。
 
 ![image-20250709001409876](./assets/image-20250709001409876.png)
 
-The probe only needs to handle scanning, while the trend and hunter components have much more to consider. The probe is responsible solely for collecting asset information and pushing it to the analysis platform. The analysis platform then categorizes the probe data, performs further analysis, and visualizes the results.
+探针只需要负责扫描，而趋势、hunter 这类组件要考虑的东西就多得多了。探针只管采集资产信息并推送给分析平台，分析平台再对探针数据做归类、进一步分析，并把结果可视化。
 
-The scanner runs independently and can be distributed across different machines, as long as the database and platform message queue configurations are correct.
+扫描器独立运行，可以分布式部署到不同机器上，只要数据库和平台消息队列的配置正确即可。
 
-My scanning setup: three VPS machines each from providers like Amazon and Vultr, with nodes located in Japan, Hong Kong, the US, Singapore, and Taiwan. Scans are initiated from these nodes, and the data is ultimately returned to a single server.
+我自己的扫描配置：从 Amazon、Vultr 之类的厂商各弄了三台 VPS，节点分布在日本、美国、新加坡，以及中国香港、中国台湾等地区。扫描任务从这些节点发起，数据最终汇总回一台服务器。
 
-## Syntax Guide
+## 语法指南
 
-The homepage has a search box where you can enter the corresponding syntax to search for assets.
+首页有一个搜索框，输入对应语法即可检索资产。
 
-> Search
+> 搜索
 
 ![image-20250713162049187](./assets/image-20250713162049187.png)
 
-- Syntax Details
+- 语法明细
 
 ```bash
 ip	查询资产IP	ip="116.62.191.10"
