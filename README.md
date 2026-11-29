@@ -1,9 +1,8 @@
-# NextAssets
+![](./docs/logo.png)
 
 ![Version](https://img.shields.io/badge/version-v0.0.1-2f6f9f?style=flat-square) ![Deployment](https://img.shields.io/badge/deployment-SaaS%20%7C%20On--Premise-2f6f9f?style=flat-square) ![Usage](https://img.shields.io/badge/usage-Authorized%20Testing%20Only-critical?style=flat-square) [![Stars](https://img.shields.io/github/stars/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/stargazers) [![Issues](https://img.shields.io/github/issues/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/issues)
 
-> 下一代全网攻击面分析平台，全球分布式地区测绘、API接口分析、敏感信息分析、自动化漏洞攻击等平台
-
+> **下一代全网攻击面分析平台，腾讯云/阿里云/AWS弹性全球分布式地区测绘、API接口分析、敏感信息分析、自动化漏洞攻击等平台**
 
 ---
 
@@ -14,8 +13,9 @@
 
 ## 项目简介
 
-NextAssets 是一个面向网络安全从业者与互联网情报分析人员的自动化资产发现与管理平台，支持多维度的网络空间测绘与资产管理，覆盖域名、IP、端口等核心信息。
-平台提供 HTTP/HTTPS 扫描、安全扫描、漏洞扫描、组件与指纹识别、自动化 Fuzzing、JavaScript 安全分析、SSL 证书分析等能力，用于高效完成网络空间测绘与威胁关联分析。
+NextAssets 是一个面向企业网络安全人员与互联网情报分析人员的自动化资产发现与管理平台，支持多维度的网络空间测绘与资产管理，覆盖域名、IP、端口等核心信息。
+
+平台提供 **HTTP/HTTPS 扫描、安全扫描、漏洞扫描、组件与指纹识别、自动化 Fuzzing、JavaScript 安全分析、SSL 证书分析等能力**，通过全球分布式弹性计算机进行扫描节点部署，并用于高效完成网络空间测绘与威胁关联分析。
 
 系统会对采集到的扫描结果自动进行数据清洗与去重，并支持对 SRC（安全应急响应中心）项目的自动化监控。
 
@@ -25,30 +25,47 @@ NextAssets 是一个面向网络安全从业者与互联网情报分析人员的
 
 版本已进化为 SaaS 版，我们提供授权用的资产测绘，详情请发送邮件 `contact@nextassets.example` 备注 **[测绘申请] XXX单位外部攻击面测绘**，下面为部分截图
 
-![](./docs/images/screen.jpg)
+![](./docs/screen.jpg)
 
-![](./docs/images/index.jpg)
+![](./docs/index.jpg)
 
-![](./docs/images/assets.jpg)
+![](./docs/assets.jpg)
 
 ## 功能特性
 
-- [x] 想想各大安全厂商那些常见的漏洞扫描器 —— ~~基本差不多，只是没有 PoC 库 🫠~~，SaaS 版本已支持自动化 POC 攻击
-- [x] 全球资产测绘进度（图一乐）：<img src="https://img.shields.io/badge/%E8%BF%9B%E5%BA%A6-0.86%25(32000000/3706585103)-brightgreen)"/> 自 2025 年 7 月 9 日起至 2026 年 11 月 27 日，迫于存储原因，目前共测绘 **1 亿** 资产，后续将针对单位进行资产测绘
-- [x] ~~兄弟们，资产太多了，后端查询已经崩了，正在重写查询逻辑~~，详见 SaaS 版本
+### 扫描引擎
 
-> 资产轮询的用法 —— 先用命令行版本，比内置的那个好使
+- **双引擎分布式扫描**:自研 NextAssets 测绘引擎(端口扫描 / 服务识别 / Web 探测 / 网站截图 / GeoIP-ASN 归属)+ 嵌入式 fscan 引擎(POC 扫描 / 弱口令爆破 / 指纹识别 / API 路由提取 / 站点敏感信息提取与爬虫),按任务自由选择
+- **目标切片分发**:大网段(/24+)与多目标列表自动展开并轮询切分,平均下发给所有在线节点,多引擎多任务并行扫描
+- **不限时任务**:任务默认无时间上限,直至完成或手动取消;实时进度百分比与逐条过程日志(开放端口 / 服务识别 / 弱口令 / POC 命中)全程回传
 
-```bash
-# /etc/crontab
-0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
-```
+### 分布式架构
 
-![](./docs/images/muzumi.png)
+- **多云弹性节点**:基于腾讯云 / 阿里云 / AWS 等多个云进行全球分布式弹性计算节点下发,cloud-init 自动安装扫描器,节点开机即自动注册上线
+- **消息驱动**:NATS JetStream 持久化任务队列,节点注册 / 心跳 / Token 认证,断线自动重连,任务中断自动重投递
+- **节点并发可调**:单节点并发任务数可配置,多任务多引擎同时执行互不阻塞
 
-**⚠重要：以下为仓库离线版本部署教程**
+### 数据与可视化
 
-## 快速开始
+- **资产管理**:项目 → 任务 → 资产全链路;跨任务资产自动去重(hash 聚合),来源任务聚合标签,完整增删改查
+- **漏洞库**:弱口令、未授权访问、POC 命中自动入库,风险分级,来源任务可追溯
+- **DSL 检索**:`ip` / `domain` / `port` / `hash` / `country` 等语法精确与组合查询
+- **可视化**:站点关联图谱(任务-资产关系力导向图)、每日新增趋势、资产分布统计
+- **全量日志**:扫描过程日志逐行持久化到数据库,任务详情随时完整回看
+
+### 部署与运维
+
+- **开箱即用**:`docker compose up -d` 一键拉起 PostgreSQL / Redis / NATS / 平台,数据库自动迁移,零配置文件
+- **配置可视化**:腾讯云凭证、公网 NATS 地址、扫描器镜像、默认扫描参数等全部入库,Web 界面在线修改
+- **截图取证**:Web 资产自动截图存档
+
+## Lite版本部署
+
+
+
+**⚠重要：以下为仓库离线版本（旧版本）部署教程**
+
+## NextAssets旧版引擎部署
 
 只需要 Docker（含 Compose 插件），没有 .env，没有配置文件：
 
@@ -68,7 +85,7 @@ docker compose up -d
 - 公网 NATS 地址（`platform.public_nats_url`，供外部扫描节点回连）
 - 扫描器镜像、默认扫描参数等
 
-## 添加扫描节点
+### 添加扫描节点
 
 1. 在 Web 界面的节点管理页面创建一个节点，平台会生成一条带 `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN` 的 `docker run` 命令。
 2. 把这条命令复制到你的扫描机器上执行，扫描器（`gh0xe9/nextassets-scanner` 镜像）会通过 NATS 回连平台并自动接管任务分发。
@@ -76,7 +93,7 @@ docker compose up -d
 
 **GeoLite2 说明**：受 MaxMind EULA 限制，GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不随仓库分发，请自行从 MaxMind 下载后放到 `./nextassets_scanner/mmdb/` 目录（agent 容器会以只读方式挂载到 `/app/mmdb`），用于 ASN 与地理位置识别。
 
-![image-20250713155509753](./docs/images/image-20250713155509753.png)
+![image-20250713155509753](./docs/image-20250713155509753.png)
 
 ## 本地开发
 
@@ -87,7 +104,7 @@ docker compose up -d
 
 系统分为两大部分：**平台**（Go 后端 + 内嵌前端的单体服务，态势聚合与任务调度）和**扫描器**（分布式探针 Agent）。
 
-![image-20250709001409876](./docs/images/image-20250709001409876.png)
+![image-20250709001409876](./docs/image-20250709001409876.png)
 
 - 平台：Web UI、资产管理、语法搜索、系统设置，全部业务配置存于数据库；通过 NATS（JetStream）向扫描节点分发任务并回收结果。
 - 扫描器：`nextassets_scanner agent` 模式启动，连接 NATS 接收任务，双引擎设计 —— `nextassets` 自研引擎（端口扫描 / HTTP 探测 / 截图 / GeoIP）+ `fscan` 嵌入式 SDK 引擎（弱口令 / POC / 服务识别）。
@@ -104,7 +121,7 @@ docker compose up -d
 
 > 搜索
 
-![image-20250713162049187](./docs/images/image-20250713162049187.png)
+![image-20250713162049187](./docs/image-20250713162049187.png)
 
 - 语法明细
 
@@ -123,35 +140,35 @@ update_time	更新时间	update_time>="1989-01-01"
 
 > 态势大屏
 
-![image-20250713164642611](./docs/images/image-20250713164642611.png)
+![image-20250713164642611](./docs/image-20250713164642611.png)
 
 > 数据展示
 
-![image-20250714132631395](./docs/images/image-20250714132631395.png)
+![image-20250714132631395](./docs/image-20250714132631395.png)
 
-![image-20250714132617620](./docs/images/image-20250714132617620.png)
+![image-20250714132617620](./docs/image-20250714132617620.png)
 
-![image-20250714132525069](./docs/images/image-20250714132525069.png)
+![image-20250714132525069](./docs/image-20250714132525069.png)
 
-![image-20250714131828920](./docs/images/image-20250714131828920.png)
+![image-20250714131828920](./docs/image-20250714131828920.png)
 
-![image-20250713160959980](./docs/images/image-20250713160959980.png)
+![image-20250713160959980](./docs/image-20250713160959980.png)
 
 > 敏感信息识别
 
-![image-20250713164757443](./docs/images/image-20250713164757443.png)
+![image-20250713164757443](./docs/image-20250713164757443.png)
 
 > 站点截图
 
-![image-20250713164829394](./docs/images/image-20250713164829394.png)
+![image-20250713164829394](./docs/image-20250713164829394.png)
 
 > 资产归纳整理
 
-![image-20250713164940913](./docs/images/image-20250713164940913.png)
+![image-20250713164940913](./docs/image-20250713164940913.png)
 
 > 风险路径识别
 
-![image-20250713164838437](./docs/images/image-20250713164838437.png)
+![image-20250713164838437](./docs/image-20250713164838437.png)
 
 图不传了，打码好累的说
 

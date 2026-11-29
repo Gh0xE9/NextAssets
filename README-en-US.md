@@ -33,9 +33,31 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 
 ## Features
 
-- [x] Think of the common vulnerability scanners from the major security vendors — ~~more or less the same, just without a PoC library 🫠~~; the SaaS edition now supports automated POC attacks
-- [x] Global asset mapping progress (just for fun): <img src="https://img.shields.io/badge/%E8%BF%9B%E5%BA%A6-0.86%25(32000000/3706585103)-brightgreen)"/> From July 9, 2025 to November 27, 2026, constrained by storage, a total of **100 million** assets have been mapped so far; future work will focus on per-organization asset mapping
-- [x] ~~Guys, there are too many assets, the backend query has collapsed, and the query logic is being rewritten~~ — see the SaaS edition
+### Scanning Engines
+
+- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution) + an embedded fscan engine (POC scanning / brute forcing / fingerprinting / API route extraction / sensitive-info extraction & crawling), freely selectable per task
+- **Target slicing**: large CIDRs (/24+) and multi-target lists are expanded and round-robin sliced across all online nodes — multi-engine, multi-task parallel scanning
+- **Unlimited task duration**: tasks run with no time limit by default until completion or manual cancellation; live progress and per-event logs (open ports / services / weak credentials / POC hits) stream back in real time
+
+### Distributed Architecture
+
+- **Multi-cloud elastic nodes**: provision global elastic compute nodes on Tencent Cloud / Alibaba Cloud / AWS and more; cloud-init installs the scanner automatically and nodes register themselves on boot
+- **Message-driven**: NATS JetStream persistent task queues, node registration / heartbeats / token auth, automatic reconnection and task redelivery on interruption
+- **Adjustable concurrency**: per-node concurrent task count is configurable — multiple tasks and engines run without blocking each other
+
+### Data & Visualization
+
+- **Asset management**: project → task → asset pipeline; assets auto-deduplicated across tasks (hash aggregation) with source-task tags and full CRUD
+- **Vulnerability store**: weak credentials, unauthorized access and POC hits are stored automatically, risk-rated and traceable to their tasks
+- **DSL search**: exact and combined queries over `ip` / `domain` / `port` / `hash` / `country` and more
+- **Visualization**: site relation graph (task-asset force-directed graph), daily discovery trends, asset distribution stats
+- **Full logs**: scan process logs are persisted line-by-line to the database and fully reviewable in task details
+
+### Deployment & Operations
+
+- **Out of the box**: `docker compose up -d` boots PostgreSQL / Redis / NATS / platform with automatic DB migration and zero config files
+- **Visual configuration**: Tencent Cloud credentials, public NATS address, scanner image, default scan parameters — all stored in the database and editable in the web UI
+- **Screenshot evidence**: web assets are automatically screenshotted and archived
 
 > Asset polling usage — use the command-line version first, it works better than the built-in one
 
