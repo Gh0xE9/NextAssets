@@ -1,41 +1,34 @@
-# If you prefer the allow list template instead of the deny list, see community template:
-# https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
-#
-# Binaries for programs and plugins
+# ---- Go ----
 *.exe
-*.exe~
-*.dll
-*.so
-*.dylib
-
-# Test binary, built with `go test -c`
 *.test
-
-# Output of the go coverage tool, specifically when used with LiteIDE
 *.out
-
-# Dependency directories (remove the comment below to include it)
-# vendor/
-
-# Go workspace file
-go.work
-go.work.sum
-
-# env file
-.env
-.DS_Store
-.DS_Store
-
-# NextAssets
-.env
-backend/dict/
-scanner/GeoLite2-*.mmdb
-scanner/mmdb/
-scanner/nextassets_scanner
-scanner/nextassets_scanner-v*
-frontend/node_modules/
-frontend/dist/
-reference/
 backend/main
 backend/test
-backend/nextassets.sql
+
+# ---- Node / 前端 ----
+frontend/node_modules/
+frontend/dist/
+frontend/public/img/*.psd
+*.tsbuildinfo
+
+# ---- 运行时产物(构建时内嵌,不入库)----
+backend/dict/
+
+# ---- GeoLite2(受 MaxMind EULA 限制不入库,放到 scanner/mmdb/ 并以卷挂载)----
+scanner/GeoLite2-*.mmdb
+scanner/mmdb/
+**/*.mmdb
+
+# ---- 扫描器构建产物 ----
+scanner/nextassets_scanner
+scanner/nextassets_scanner-v*
+scanner/scanner_run.exe
+
+# ---- 环境与本地文件 ----
+.env
+.env.local
+reference/
+.DS_Store
+*.log
+go.work
+go.work.sum

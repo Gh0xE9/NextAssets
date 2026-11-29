@@ -7,10 +7,6 @@
 
 ---
 
-<div align="center">  
-    <img src="./assets/不安です.png"> 
-</div> 
-
 - [简体中文](README.md)
 - [繁體中文](README-zh-TW.md)
 - [English](README-en-US.md)
@@ -29,11 +25,11 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 
 버전은 SaaS 버전으로 진화했습니다. 승인된 자산 측량을 제공하며, 자세한 내용은 `contact@nextassets.example`으로 **[测绘申请] XXX单位外部攻击面测绘** 메모를 남겨 문의해 주세요. 아래는 일부 스크린샷입니다.
 
-![](./assets/screen.jpg)
+![](./docs/images/screen.jpg)
 
-![](./assets/index.jpg)
+![](./docs/images/index.jpg)
 
-![](./assets/assets.jpg)
+![](./docs/images/assets.jpg)
 
 ## 기능
 
@@ -48,7 +44,7 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
-![](./assets/muzumi.png)
+![](./docs/images/muzumi.png)
 
 **⚠ 중요: 아래는 저장소 오프라인 버전 배포 가이드입니다**
 
@@ -80,7 +76,7 @@ docker compose up -d
 
 **GeoLite2 안내**: MaxMind EULA에 따라 GeoLite2-City.mmdb / GeoLite2-ASN.mmdb는 저장소에 함께 배포되지 않습니다. MaxMind에서 직접 다운로드해 `./nextassets_scanner/mmdb/` 디렉터리에 넣으세요(agent 컨테이너가 해당 디렉터리를 읽기 전용으로 `/app/mmdb`에 마운트합니다). ASN 및 지리 위치 식별에 사용됩니다.
 
-![image-20250713155509753](./assets/image-20250713155509753.png)
+![image-20250713155509753](./docs/images/image-20250713155509753.png)
 
 ## 로컬 개발
 
@@ -91,7 +87,7 @@ docker compose up -d
 
 시스템은 크게 두 부분으로 나뉩니다: **플랫폼**(상황 집계와 작업 dispatch를 담당하는, 프런트엔드가 내장된 Go 백엔드 단일 서비스)과 **스캐너**(분산형 프로브 에이전트).
 
-![image-20250709001409876](./assets/image-20250709001409876.png)
+![image-20250709001409876](./docs/images/image-20250709001409876.png)
 
 - 플랫폼: 웹 UI, 자산 관리, 구문 검색, 시스템 설정. 모든 비즈니스 설정은 데이터베이스에 저장되며, NATS(JetStream)를 통해 스캔 노드에 작업을 dispatch하고 결과를 회수합니다.
 - 스캐너: `nextassets_scanner agent` 모드로 시작해 NATS에 연결해 작업을 수신하며, 듀얼 엔진 설계 — `nextassets` 자체 엔진(포트 스캔 / HTTP 프로브 / 스크린샷 / GeoIP) + `fscan` 임베디드 SDK 엔진(약한 비밀번호 / POC / 서비스 식별).
@@ -108,7 +104,7 @@ docker compose up -d
 
 > 검색
 
-![image-20250713162049187](./assets/image-20250713162049187.png)
+![image-20250713162049187](./docs/images/image-20250713162049187.png)
 
 - 구문 상세
 
@@ -127,35 +123,35 @@ update_time	갱신 시간	update_time>="1989-01-01"
 
 > 상황 대시보드
 
-![image-20250713164642611](./assets/image-20250713164642611.png)
+![image-20250713164642611](./docs/images/image-20250713164642611.png)
 
 > 데이터 표시
 
-![image-20250714132631395](./assets/image-20250714132631395.png)
+![image-20250714132631395](./docs/images/image-20250714132631395.png)
 
-![image-20250714132617620](./assets/image-20250714132617620.png)
+![image-20250714132617620](./docs/images/image-20250714132617620.png)
 
-![image-20250714132525069](./assets/image-20250714132525069.png)
+![image-20250714132525069](./docs/images/image-20250714132525069.png)
 
-![image-20250714131828920](./assets/image-20250714131828920.png)
+![image-20250714131828920](./docs/images/image-20250714131828920.png)
 
-![image-20250713160959980](./assets/image-20250713160959980.png)
+![image-20250713160959980](./docs/images/image-20250713160959980.png)
 
 > 민감 정보 식별
 
-![image-20250713164757443](./assets/image-20250713164757443.png)
+![image-20250713164757443](./docs/images/image-20250713164757443.png)
 
 > 사이트 스크린샷
 
-![image-20250713164829394](./assets/image-20250713164829394.png)
+![image-20250713164829394](./docs/images/image-20250713164829394.png)
 
 > 자산 정리 및 요약
 
-![image-20250713164940913](./assets/image-20250713164940913.png)
+![image-20250713164940913](./docs/images/image-20250713164940913.png)
 
 > 위험 경로 식별
 
-![image-20250713164838437](./assets/image-20250713164838437.png)
+![image-20250713164838437](./docs/images/image-20250713164838437.png)
 
 이미지는 더 이상 올리지 않겠습니다. 마스킹하기가 너무 귀찮네요.
 

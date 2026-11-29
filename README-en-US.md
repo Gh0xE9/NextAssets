@@ -7,10 +7,6 @@
 
 ---
 
-<div align="center">  
-    <img src="./assets/不安です.png"> 
-</div> 
-
 - [简体中文](README.md)
 - [繁體中文](README-zh-TW.md)
 - [English](README-en-US.md)
@@ -29,11 +25,11 @@ An earlier version was written in Python, and it was pretty rough: https://githu
 
 The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@nextassets.example` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
 
-![](./assets/screen.jpg)
+![](./docs/images/screen.jpg)
 
-![](./assets/index.jpg)
+![](./docs/images/index.jpg)
 
-![](./assets/assets.jpg)
+![](./docs/images/assets.jpg)
 
 ## Features
 
@@ -48,7 +44,7 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
-![](./assets/muzumi.png)
+![](./docs/images/muzumi.png)
 
 **⚠ Important: the following is the deployment guide for the offline / self-hosted version of this repository**
 
@@ -80,7 +76,7 @@ Then open `http://localhost:18080` in your browser. On first start the platform 
 
 **GeoLite2 note**: due to the MaxMind EULA, GeoLite2-City.mmdb / GeoLite2-ASN.mmdb are not distributed with this repository. Download them from MaxMind yourself and place them in `./nextassets_scanner/mmdb/` (the agent container mounts that directory read-only at `/app/mmdb`) for ASN and geolocation identification.
 
-![image-20250713155509753](./assets/image-20250713155509753.png)
+![image-20250713155509753](./docs/images/image-20250713155509753.png)
 
 ## Local Development
 
@@ -91,7 +87,7 @@ Then open `http://localhost:18080` in your browser. On first start the platform 
 
 The system consists of two major parts: the **platform** (a single Go backend with an embedded frontend, handling situation aggregation and task dispatch) and the **scanner** (a distributed probe agent).
 
-![image-20250709001409876](./assets/image-20250709001409876.png)
+![image-20250709001409876](./docs/images/image-20250709001409876.png)
 
 - Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
 - Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP) plus the embedded `fscan` SDK engine (weak passwords / POC / service identification).
@@ -108,7 +104,7 @@ There is a search box on the homepage; enter the corresponding syntax to search 
 
 > Search
 
-![image-20250713162049187](./assets/image-20250713162049187.png)
+![image-20250713162049187](./docs/images/image-20250713162049187.png)
 
 - Syntax details
 
@@ -127,35 +123,35 @@ update_time	Update time	update_time>="1989-01-01"
 
 > Situation dashboard
 
-![image-20250713164642611](./assets/image-20250713164642611.png)
+![image-20250713164642611](./docs/images/image-20250713164642611.png)
 
 > Data display
 
-![image-20250714132631395](./assets/image-20250714132631395.png)
+![image-20250714132631395](./docs/images/image-20250714132631395.png)
 
-![image-20250714132617620](./assets/image-20250714132617620.png)
+![image-20250714132617620](./docs/images/image-20250714132617620.png)
 
-![image-20250714132525069](./assets/image-20250714132525069.png)
+![image-20250714132525069](./docs/images/image-20250714132525069.png)
 
-![image-20250714131828920](./assets/image-20250714131828920.png)
+![image-20250714131828920](./docs/images/image-20250714131828920.png)
 
-![image-20250713160959980](./assets/image-20250713160959980.png)
+![image-20250713160959980](./docs/images/image-20250713160959980.png)
 
 > Sensitive information identification
 
-![image-20250713164757443](./assets/image-20250713164757443.png)
+![image-20250713164757443](./docs/images/image-20250713164757443.png)
 
 > Site screenshots
 
-![image-20250713164829394](./assets/image-20250713164829394.png)
+![image-20250713164829394](./docs/images/image-20250713164829394.png)
 
 > Asset summary and organization
 
-![image-20250713164940913](./assets/image-20250713164940913.png)
+![image-20250713164940913](./docs/images/image-20250713164940913.png)
 
 > Risk path identification
 
-![image-20250713164838437](./assets/image-20250713164838437.png)
+![image-20250713164838437](./docs/images/image-20250713164838437.png)
 
 Not uploading any more images — masking them is exhausting.
 

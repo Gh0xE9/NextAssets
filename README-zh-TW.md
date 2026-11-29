@@ -7,10 +7,6 @@
 
 ---
 
-<div align="center">  
-    <img src="./assets/不安です.png"> 
-</div> 
-
 - [简体中文](README.md)
 - [繁體中文](README-zh-TW.md)
 - [English](README-en-US.md)
@@ -29,11 +25,11 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 
 版本已進化為 SaaS 版，我們提供授權用的資產測繪，詳情請發送郵件 `contact@nextassets.example` 備註 **[测绘申请] XXX单位外部攻击面测绘**，下面為部分截圖
 
-![](./assets/screen.jpg)
+![](./docs/images/screen.jpg)
 
-![](./assets/index.jpg)
+![](./docs/images/index.jpg)
 
-![](./assets/assets.jpg)
+![](./docs/images/assets.jpg)
 
 ## 功能特性
 
@@ -48,7 +44,7 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
-![](./assets/muzumi.png)
+![](./docs/images/muzumi.png)
 
 **⚠重要：以下為倉庫離線版本部署教程**
 
@@ -80,7 +76,7 @@ docker compose up -d
 
 **GeoLite2 說明**：受 MaxMind EULA 限制，GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不隨倉庫分發，請自行從 MaxMind 下載後放到 `./nextassets_scanner/mmdb/` 目錄（agent 容器會以只讀方式掛載到 `/app/mmdb`），用於 ASN 與地理位置識別。
 
-![image-20250713155509753](./assets/image-20250713155509753.png)
+![image-20250713155509753](./docs/images/image-20250713155509753.png)
 
 ## 本地開發
 
@@ -91,7 +87,7 @@ docker compose up -d
 
 系統分為兩大部分：**平臺**（Go 後端 + 內嵌前端的單體服務，態勢聚合與任務調度）和**掃描器**（分佈式探針 Agent）。
 
-![image-20250709001409876](./assets/image-20250709001409876.png)
+![image-20250709001409876](./docs/images/image-20250709001409876.png)
 
 - 平臺：Web UI、資產管理、語法搜索、系統設置，全部業務配置存於數據庫；通過 NATS（JetStream）向掃描節點分發任務並回收結果。
 - 掃描器：`nextassets_scanner agent` 模式啟動，連接 NATS 接收任務，雙引擎設計 —— `nextassets` 自研引擎（端口掃描 / HTTP 探測 / 截圖 / GeoIP）+ `fscan` 嵌入式 SDK 引擎（弱口令 / POC / 服務識別）。
@@ -108,7 +104,7 @@ docker compose up -d
 
 > 搜索
 
-![image-20250713162049187](./assets/image-20250713162049187.png)
+![image-20250713162049187](./docs/images/image-20250713162049187.png)
 
 - 語法明細
 
@@ -127,35 +123,35 @@ update_time	更新時間	update_time>="1989-01-01"
 
 > 態勢大屏
 
-![image-20250713164642611](./assets/image-20250713164642611.png)
+![image-20250713164642611](./docs/images/image-20250713164642611.png)
 
 > 數據展示
 
-![image-20250714132631395](./assets/image-20250714132631395.png)
+![image-20250714132631395](./docs/images/image-20250714132631395.png)
 
-![image-20250714132617620](./assets/image-20250714132617620.png)
+![image-20250714132617620](./docs/images/image-20250714132617620.png)
 
-![image-20250714132525069](./assets/image-20250714132525069.png)
+![image-20250714132525069](./docs/images/image-20250714132525069.png)
 
-![image-20250714131828920](./assets/image-20250714131828920.png)
+![image-20250714131828920](./docs/images/image-20250714131828920.png)
 
-![image-20250713160959980](./assets/image-20250713160959980.png)
+![image-20250713160959980](./docs/images/image-20250713160959980.png)
 
 > 敏感信息識別
 
-![image-20250713164757443](./assets/image-20250713164757443.png)
+![image-20250713164757443](./docs/images/image-20250713164757443.png)
 
 > 站點截圖
 
-![image-20250713164829394](./assets/image-20250713164829394.png)
+![image-20250713164829394](./docs/images/image-20250713164829394.png)
 
 > 資產歸納整理
 
-![image-20250713164940913](./assets/image-20250713164940913.png)
+![image-20250713164940913](./docs/images/image-20250713164940913.png)
 
 > 風險路徑識別
 
-![image-20250713164838437](./assets/image-20250713164838437.png)
+![image-20250713164838437](./docs/images/image-20250713164838437.png)
 
 圖不傳了，打碼好累的說
 
