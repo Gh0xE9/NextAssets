@@ -181,12 +181,14 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 			ports = config.WebPorts
 		}
 
+		sink.Log(fmt.Sprintf("[%d/%d] 开始扫描 %s", i+1, total, tgt.ip))
 		assets, err := scanner.ScanSingleWithSink(sink, tgt.ip, tgt.domain, ports, tags)
 		if err != nil {
 			log.Printf("[agent] 扫描目标 %s 失败: %v", tgt.ip, err)
 			sink.Log(fmt.Sprintf("扫描目标 %s 失败: %v", tgt.ip, err))
 		}
 
+		sink.Log(fmt.Sprintf("[%d/%d] %s 完成,发现 %d 项", i+1, total, tgt.ip, assets))
 		a.publishStatus(t, i+1, total)
 		_ = assets
 	}

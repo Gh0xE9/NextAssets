@@ -22,7 +22,7 @@ const (
 	version            = "0.0.1"
 	heartbeatInterval  = 15 * time.Second
 	defaultTaskTimeout = 24 * time.Hour
-	maxConcurrentTasks = 1 // 同一时间最多执行一个扫描任务
+	maxConcurrentTasks = 2 // 同一时间最多执行一个扫描任务
 )
 
 // Task 平台下发的扫描任务，字段与平台契约一致。
@@ -72,8 +72,10 @@ type Agent struct {
 
 	activeTasks atomic.Int64
 
-	// 任务取消注册表
-	cancelMu   sync.Mutex
+	// 任务取消注册表 + 已取消集合(跨重启记录,防止重投的取消任务占槽)
+	cancelMu     sync.Mutex
+	cancelledMu  sync.RWMutex
+	cancelled    map[uint64]bool
 	cancelRegs map[int64]chan struct{}
 }
 
@@ -81,6 +83,7 @@ type Agent struct {
 func Run() error {
 	a := &Agent{
 		nodeToken:  os.Getenv("NEXTASSETS_NODE_TOKEN"),
+		cancelled: make(map[uint64]bool),
 		cancelRegs: make(map[int64]chan struct{}),
 		hostname:   hostname(),
 	}
@@ -165,9 +168,35 @@ func Run() error {
 	// 订阅任务（JetStream durable consumer）
 	taskSubj := fmt.Sprintf("scan.tasks.%d", a.nodeID)
 	durable := fmt.Sprintf("scanner-node-%d", a.nodeID)
+	// 启动时重建 durable 消费者:上次中断未 ack 的任务立即重投
+	// (WorkQueue retention 下,已完成的任务消息早已随 ack 删除,不会重跑)
+	if err := js.DeleteConsumer("SCAN_TASKS", durable); err == nil {
+		log.Printf("[agent] 已重建 durable 消费者: %s(未完成任务将重新投递)", durable)
+	}
 	sem := make(chan struct{}, maxConcurrentTasks)
 	if _, err := js.Subscribe(taskSubj, func(m *nats.Msg) {
-		sem <- struct{}{}
+		// 平台已取消的任务:直接 ack 丢弃,避免占用并发槽
+		var probe struct {
+			TaskID uint64 `json:"task_id"`
+		}
+		if json.Unmarshal(m.Data, &probe) == nil && probe.TaskID > 0 {
+			a.cancelledMu.RLock()
+			isCancelled := a.cancelled[probe.TaskID]
+			a.cancelledMu.RUnlock()
+			if isCancelled {
+				log.Printf("[agent] 任务 %d 已取消,跳过", probe.TaskID)
+				_ = m.Ack()
+				return
+			}
+			log.Printf("[agent] 收到任务 %d (待空闲槽位)", probe.TaskID)
+		}
+		// 并发槽带 3 秒获取超时:拿不到就延迟重投(10 秒后重试),绝不静默阻塞
+		select {
+		case sem <- struct{}{}:
+		case <-time.After(3 * time.Second):
+			m.NakWithDelay(10 * time.Second)
+			return
+		}
 		defer func() { <-sem }()
 		if r := recover(); r != nil {
 			log.Printf("[agent] 任务处理panic: %v", r)

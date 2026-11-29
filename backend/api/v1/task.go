@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -153,7 +154,7 @@ func (h *TasksHandler) Get(c *gin.Context) {
 		var rows []node.ScanTaskLog
 		h.db.Where("task_id = ?", id).Order("id DESC").Limit(200).Find(&rows)
 		for _, r := range rows {
-			logs = append(logs, r.Line)
+			logs = append(logs, extractLogMessage(r.Line))
 		}
 	} else if res, err := data.RedisClient().LRange(ctx, key, -200, -1).Result(); err == nil {
 		logs = res
@@ -178,6 +179,17 @@ func (h *TasksHandler) Get(c *gin.Context) {
 		ProjectName string `json:"project_name"`
 	}{ScanTask: task, NodeName: nodeName, ProjectName: projectName}
 	c.JSON(http.StatusOK, gin.H{"task": out, "logs": logs})
+}
+
+// extractLogMessage 从信封 JSON 中提取纯文本消息(非 JSON 行原样返回)
+func extractLogMessage(line string) string {
+	var wrapper struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal([]byte(line), &wrapper) == nil && wrapper.Message != "" {
+		return wrapper.Message
+	}
+	return line
 }
 
 // Cancel 取消任务

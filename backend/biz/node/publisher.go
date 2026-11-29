@@ -170,13 +170,13 @@ func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 	if task.Status == "completed" || task.Status == "cancelled" {
 		return &task, fmt.Errorf("任务已处于终态 %s", task.Status)
 	}
-	js := p.jetstreamJS()
-	if js == nil {
+	// scan.cancel.* 无 JetStream 流,必须走普通 NATS 发布(此前用 JetStream Publish
+	// 会因 no-responders 10 秒超时导致 500,取消功能实际不可用)
+	nc := data.NATSConn()
+	if nc == nil {
 		return nil, fmt.Errorf("NATS 未连接")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if _, err := js.Publish(ctx, fmt.Sprintf("scan.cancel.%d", task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
+	if err := nc.Publish(fmt.Sprintf("scan.cancel.%d", task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
 		return nil, fmt.Errorf("发布取消消息失败: %v", err)
 	}
 	if err := p.db.Model(&task).Updates(map[string]interface{}{"status": "cancelled"}).Error; err != nil {
