@@ -20,6 +20,7 @@ import {
 import {
   CopyOutlined,
   DeleteOutlined,
+  AimOutlined,
   EditOutlined,
   FolderOpenOutlined,
   GlobalOutlined,
@@ -141,6 +142,7 @@ function SourceTasksTags({ tasks }: { tasks?: SourceTaskRef[] }) {
 function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  const [currentProjectId, selectCurrentProject] = useCurrentProject();
 
   const [project, setProject] = useState<DistProject | null>(null);
   const [stats, setStats] = useState<ProjectStats | null>(null);
@@ -549,6 +551,16 @@ function ProjectDetailPage() {
           </div>
         </div>
         <Space wrap>
+          <Button
+            icon={<AimOutlined />}
+            disabled={currentProjectId === Number(projectId)}
+            onClick={() => {
+              selectCurrentProject(Number(projectId));
+              message.success("已设为当前项目");
+            }}
+          >
+            {currentProjectId === Number(projectId) ? "当前项目" : "设为当前项目"}
+          </Button>
           <Button icon={<EditOutlined />} onClick={openEdit}>编辑</Button>
           <Button
             danger

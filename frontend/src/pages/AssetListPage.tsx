@@ -22,6 +22,7 @@ import {
   Skeleton,
   Divider,
   Table,
+  Select,
 } from "antd";
 import ReactECharts from 'echarts-for-react';
 import {
@@ -43,6 +44,7 @@ import {
 import { api, reportError } from "../api";
 import type { Project, Task, Asset, AssetsResponse, AssetOverviewResponse } from "../api/types";
 import { useProjectTaskGraphQuery, useProjectTasksQuery, useProjectsQuery, useTasksQuery } from "../hooks/useAppQueries";
+import { useCurrentProject, setCurrentProjectId } from "../utils/currentProject";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
 const { Text } = Typography;
@@ -667,6 +669,7 @@ function AssetListPage() {
   const [searchError, setSearchError] = useState("");
   const [loadingTasks, setLoadingTasks] = useState<Set<number>>(new Set());
   const [selectedProject, setSelectedProject] = useState<number | null>(null);
+  const [currentProjectId, selectCurrentProject] = useCurrentProject();
   const [selectedTask, setSelectedTask] = useState<number | null>(null);
   const [screenshotModal, setScreenshotModal] = useState<{ visible: boolean; url: string }>({ visible: false, url: "" });
   const [noteModal, setNoteModal] = useState<{ visible: boolean; assetId: number | null; note: string }>({ visible: false, assetId: null, note: "" });
@@ -913,6 +916,16 @@ function AssetListPage() {
     setSelectedProject(pid);
     setSelectedTask(taskId ? parseInt(taskId, 10) : null);
   }, [projectId, taskId, searchQuery]);
+
+  // 全局"当前项目"变化 → 同步页面选中(仅当未通过路由指定项目时)
+  useEffect(() => {
+    if (projectId || searchQuery) return;
+    if (currentProjectId != null && currentProjectId !== selectedProject) {
+      setSelectedProject(currentProjectId);
+      setSelectedTask(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentProjectId]);
 
   useEffect(() => {
     const tasks = (projectTasksQuery.data as Task[]) || [];
@@ -1188,7 +1201,26 @@ function AssetListPage() {
   }, [assetAIAsset, assetAIInput, assetAILoading, assetAIMessages, selectedProject, selectedTask]);
 
   return (
-    <div
+    <div style={{ width: "100%", minWidth: 0 }}>
+      {/* 当前项目选择条(右上角) */}
+      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 8, marginBottom: 12 }}>
+        <span style={{ color: "#64748b", fontSize: 13 }}>当前项目</span>
+        <Select
+          style={{ minWidth: 240 }}
+          placeholder="选择要查看的项目"
+          value={selectedProject ?? undefined}
+          allowClear
+          onClear={() => setCurrentProjectId(null)}
+          onChange={(v) => {
+            const id = typeof v === "number" ? v : null;
+            selectCurrentProject(id);
+            setSelectedProject(id);
+            setSelectedTask(null);
+          }}
+          options={projects.map((p) => ({ value: p.id, label: p.name }))}
+        />
+      </div>
+      <div
       style={{
         display: "flex",
         flexDirection: isCompact ? "column" : "row",
@@ -1840,6 +1872,7 @@ function AssetListPage() {
           <Spin />
         )}
       </Modal>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { reportError } from "../api/client";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useCurrentProject, setCurrentProjectId } from "../utils/currentProject";
 import {
   Button,
   Card,
@@ -20,6 +21,7 @@ import {
 } from "antd";
 import {
   DeleteOutlined,
+  AimOutlined,
   EditOutlined,
   FolderOutlined,
   PlusOutlined,
@@ -45,6 +47,7 @@ function getErrMsg(err: unknown): string {
 
 function ProjectPage() {
   const navigate = useNavigate();
+  const [currentProjectId, selectCurrentProject] = useCurrentProject();
   const [projects, setProjects] = useState<DistProject[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -195,6 +198,19 @@ function ProjectPage() {
                 onClick={() => navigate(`/projects/${p.id}`)}
                 actions={[
                   <Button
+                    key="current"
+                    type="text"
+                    icon={<AimOutlined />}
+                    disabled={currentProjectId === p.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      selectCurrentProject(p.id);
+                      message.success(`已将「${p.name}」设为当前项目`);
+                    }}
+                  >
+                    {currentProjectId === p.id ? "当前项目" : "设为当前"}
+                  </Button>,
+                  <Button
                     key="edit"
                     type="text"
                     icon={<EditOutlined />}
@@ -311,6 +327,17 @@ function ProjectPage() {
               width: 180,
               render: (_: unknown, record: DistProject) => (
                 <Space>
+                  <Button
+                    size="small"
+                    icon={<AimOutlined />}
+                    disabled={currentProjectId === record.id}
+                    onClick={() => {
+                      selectCurrentProject(record.id);
+                      message.success(`已将「${record.name}」设为当前项目`);
+                    }}
+                  >
+                    {currentProjectId === record.id ? "当前项目" : "设为当前"}
+                  </Button>
                   <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
                     编辑
                   </Button>
