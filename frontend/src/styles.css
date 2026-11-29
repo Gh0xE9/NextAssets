@@ -199,6 +199,10 @@ body {
   background: transparent !important;
   border-bottom: none !important;
 }
+.app-header .ant-menu-horizontal > .ant-menu-item::after,
+.app-header .ant-menu-horizontal > .ant-menu-submenu::after {
+  display: none !important;
+}
 .app-header .ant-menu-horizontal > .ant-menu-item,
 .app-header .ant-menu-horizontal > .ant-menu-submenu {
   white-space: nowrap;
@@ -236,7 +240,6 @@ body {
 .app-header .ant-menu-horizontal > .ant-menu-submenu-selected {
   color: #1b56b0 !important;
   background: #f0f5ff;
-  border-bottom: 2px solid #1b56b0 !important;
 }
 .app-header .ant-menu-horizontal > .ant-menu-item-selected a {
   color: #1b56b0 !important;

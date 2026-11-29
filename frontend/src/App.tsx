@@ -25,6 +25,7 @@ import {
   SafetyOutlined,
   CodeOutlined,
   SettingOutlined,
+  InfoCircleOutlined,
   DeploymentUnitOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
@@ -37,6 +38,7 @@ const AssetListPage = lazy(() => import("./pages/AssetListPage"));
 const AssetDetailPage = lazy(() => import("./pages/AssetDetailPage"));
 const AssetNotesPage = lazy(() => import("./pages/AssetNotesPage"));
 const PlatformSettingsPage = lazy(() => import("./pages/PlatformSettingsPage"));
+const AboutPage = lazy(() => import("./pages/AboutPage"));
 const NodeListPage = lazy(() => import("./pages/NodeListPage"));
 const ScanTaskPage = lazy(() => import("./pages/ScanTaskPage"));
 const ProjectDetailPage = lazy(() => import("./pages/ProjectDetailPage"));
@@ -59,6 +61,8 @@ function App() {
       ? "/nodes"
       : location.pathname.startsWith("/scan-tasks")
       ? "/scan-tasks"
+      : location.pathname.startsWith("/about")
+      ? "/about"
       : location.pathname.startsWith("/settings") ||
         location.pathname.startsWith("/agent")
       ? "/settings"
@@ -71,6 +75,7 @@ function App() {
       { key: "/nodes", icon: <DeploymentUnitOutlined />, text: "分布式节点" },
       { key: "/projects", icon: <ProjectOutlined />, text: "项目管理" },
       { key: "/settings", icon: <SettingOutlined />, text: "系统设置" },
+      { key: "/about", icon: <InfoCircleOutlined />, text: "关于" },
     ],
     []
   );
@@ -222,6 +227,7 @@ function App() {
                 <Route path="/nodes" element={<NodeListPage />} />
                 <Route path="/scan-tasks" element={<ScanTaskPage />} />
                 <Route path="/settings" element={<PlatformSettingsPage />} />
+                <Route path="/about" element={<AboutPage />} />
                 <Route
                   path="/agent"
                   element={<Navigate to="/settings" replace />}
