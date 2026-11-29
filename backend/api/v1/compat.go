@@ -126,16 +126,33 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.JSON(http.StatusOK, gin.H{"asset": asset, "api_endpoints": []any{}, "sensitive_infos": []any{}})
 	})
 	a.GET("/:id/changes", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/api-endpoints", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/js-endpoints", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/js-intel", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{}) })
-	a.GET("/:id/sensitive-infos", func(c *gin.Context) { emptyArray(c) })
+	// 以下子资源全部从资产 context JSON 解析(扫描器把响应/证书/JS 信息存入 context)
+	a.GET("/:id/snapshots", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetSnapshots(c.Param("id"))) })
+	a.GET("/:id/api-endpoints", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "urlinfo")) })
+	a.GET("/:id/js-endpoints", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "jsinfo")) })
+	a.GET("/:id/js-intel", func(c *gin.Context) {
+		ctx := h.assetContext(c.Param("id"))
+		c.JSON(http.StatusOK, gin.H{"summary": ctx["finger"], "js_files": ctx["urlinfo"]})
+	})
+	a.GET("/:id/sensitive-infos", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "secret")) })
+	a.GET("/:id/fingerprints", func(c *gin.Context) {
+		ctx := h.assetContext(c.Param("id"))
+		finger, _ := ctx["finger"].(string)
+		out := []gin.H{}
+		if finger != "" && finger != "待扩展" {
+			for _, part := range strings.Split(finger, ",") {
+				part = strings.TrimSpace(part)
+				if part != "" {
+					out = append(out, gin.H{"name": part, "product": part})
+				}
+			}
+		}
+		c.JSON(http.StatusOK, out)
+	})
 	a.GET("/:id/directory-scans", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/fingerprints", func(c *gin.Context) { emptyArray(c) })
 	a.GET("/:id/spider-results", func(c *gin.Context) { emptyArray(c) })
 	a.GET("/:id/cors", func(c *gin.Context) { emptyArray(c) })
 	a.GET("/:id/js-source-maps", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/snapshots", func(c *gin.Context) { emptyArray(c) })
 	// 删除资产:直接删 assets 行(遗留前端按钮)
 	a.DELETE("/:id", func(c *gin.Context) {
 		id := c.Param("id")
@@ -412,4 +429,95 @@ func legacyTaskShape(db *gorm.DB, t node.ScanTask) gin.H {
 		"status":           t.Status,
 		"progress":         t.Progress,
 	}
+}
+
+// assetContext 读取资产 context JSON 为 map
+func (h *CompatHandler) assetContext(id string) map[string]any {
+	var asset model.Asset
+	if err := h.db.First(&asset, id).Error; err != nil {
+		return map[string]any{}
+	}
+	m := map[string]any{}
+	_ = json.Unmarshal([]byte(asset.Context), &m)
+	return m
+}
+
+// assetSnapshots 从 context 合成快照(响应报文/证书/HTTP 头),供详情页"端口响应/证书详情/HTTP 头"展示
+func (h *CompatHandler) assetSnapshots(id string) []gin.H {
+	ctx := h.assetContext(id)
+	resp, _ := ctx["response"].(string)
+	if resp == "" {
+		resp, _ = ctx["info"].(string)
+	}
+	if resp == "" {
+		return []gin.H{}
+	}
+	info, _ := ctx["info"].(string)
+	headers := map[string]string{}
+	body := info
+	if idx := strings.Index(info, "\r\n\r\n"); idx >= 0 {
+		for _, line := range strings.Split(info[:idx], "\r\n") {
+			if kv := strings.SplitN(line, ":", 2); len(kv) == 2 {
+				headers[strings.TrimSpace(kv[0])] = strings.TrimSpace(kv[1])
+			}
+		}
+		body = info[idx:]
+	}
+	certText := ""
+	if raw, ok := ctx["cert"].(string); ok && raw != "" {
+		var cert map[string]any
+		if json.Unmarshal([]byte(raw), &cert) == nil {
+			subject, _ := cert["subject"].(string)
+			issuer, _ := cert["issuer"].(string)
+			nb, _ := cert["not_before"].(string)
+			na, _ := cert["not_after"].(string)
+			certText = fmt.Sprintf("Subject: %s\nIssuer: %s\nNot Before: %s UTC\nNot After : %s UTC\nDNS Names: %s\nSignature Algorithm: %s",
+				subject, issuer, nb, na, cert["dns_names"], cert["signature_algorithm"])
+		}
+	}
+	return []gin.H{{
+		"id":         1,
+		"asset_id":   id,
+		"created_at": time.Now().Format(time.RFC3339),
+		"data": gin.H{
+			"service":         gin.H{"response": resp, "cert": certText},
+			"headers":         headers,
+			"content_preview": body,
+		},
+	}}
+}
+
+// assetStringList 从 context 的字符串数组字段解析子资源行
+func (h *CompatHandler) assetStringList(id string, field string) []gin.H {
+	ctx := h.assetContext(id)
+	raw, _ := ctx[field].([]any)
+	out := []gin.H{}
+	i := 0
+	for _, item := range raw {
+		str, _ := item.(string)
+		if str == "" {
+			continue
+		}
+		i++
+		row := gin.H{"id": i, "asset_id": id}
+		parts := strings.Fields(str)
+		switch field {
+		case "jsinfo", "urlinfo":
+			if len(parts) >= 2 {
+				row["url"] = parts[0]
+				row["source"] = parts[len(parts)-1]
+				row["method"] = "GET"
+			} else {
+				row["url"] = str
+				row["method"] = "GET"
+			}
+		case "secret":
+			row["info_type"] = "sensitive"
+			row["value"] = str
+		default:
+			row["value"] = str
+		}
+		out = append(out, row)
+	}
+	return out
 }

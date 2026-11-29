@@ -428,6 +428,30 @@ type DashboardOverview struct {
 	TodayAdded     int64 `json:"today_added"`     // 今日新增
 	WeekAdded      int64 `json:"week_added"`      // 本周新增
 	MonthAdded     int64 `json:"month_added"`     // 本月新增
+	// 分布式模块统计(项目/任务/指纹/红队命令,前端首页卡片)
+	TotalProjects         int64              `json:"total_projects"`
+	TotalTasks            int64              `json:"total_tasks"`
+	TotalFingerprints     int64              `json:"total_fingerprints"`
+	TotalRedteamCommands  int64              `json:"total_redteam_commands"`
+	ProjectStats          []ProjectStatItem  `json:"project_stats"`
+	TopTasks              []TaskStatItem     `json:"top_tasks"`
+}
+
+// ProjectStatItem 项目资产分布(字段名与前端 HomePage 契约一致)
+type ProjectStatItem struct {
+	ProjectID  uint   `json:"project_id"`
+	ProjectName string `json:"project_name"`
+	AssetCount int64  `json:"asset_count"`
+	TaskCount  int64  `json:"task_count"`
+	TokenUsage int64  `json:"token_usage"`
+}
+
+// TaskStatItem 任务资产 Top
+type TaskStatItem struct {
+	TaskID     uint   `json:"task_id"`
+	TaskName   string `json:"task_name"`
+	AssetCount int64  `json:"asset_count"`
+	TokenUsage int64  `json:"token_usage"`
 }
 
 // GetDashboardOverview 获取数据大屏概览数据
@@ -595,6 +619,47 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	// 检查是否有错误
 	for err := range errChan {
 		return nil, err
+	}
+
+	// 分布式模块统计:项目数/任务数/指纹/红队命令 + 项目资产分布 + 任务资产 Top
+	var totalProjects, totalTasks, totalFingerprints, totalRedteam int64
+	s.repo.DB().Table("projects").Count(&totalProjects)
+	s.repo.DB().Table("scan_tasks").Count(&totalTasks)
+	s.repo.DB().Table("system_settings").Where(`"key" LIKE 'fingerprint.%'`).Count(&totalFingerprints)
+	s.repo.DB().Table("system_settings").Where(`"key" LIKE 'redteam.%'`).Count(&totalRedteam)
+	overview.TotalProjects = totalProjects
+	overview.TotalTasks = totalTasks
+	overview.TotalFingerprints = totalFingerprints
+	overview.TotalRedteamCommands = totalRedteam
+
+	// 项目资产分布(每项目去重资产数)
+	var projRows []struct {
+		ID    uint
+		Name  string
+		Count int64
+	}
+	s.repo.DB().Table("projects").
+		Select("projects.id AS id, projects.name AS name, COUNT(DISTINCT asset_tasks.asset_id) AS count").
+		Joins("LEFT JOIN asset_tasks ON asset_tasks.project_id = projects.id").
+		Group("projects.id, projects.name").
+		Order("count DESC").Limit(8).Scan(&projRows)
+	for _, r := range projRows {
+		overview.ProjectStats = append(overview.ProjectStats, ProjectStatItem{ProjectID: r.ID, ProjectName: r.Name, AssetCount: r.Count})
+	}
+
+	// 任务资产 Top(每任务去重资产数)
+	var taskRows []struct {
+		ID    uint
+		Name  string
+		Count int64
+	}
+	s.repo.DB().Table("scan_tasks").
+		Select("scan_tasks.id AS id, scan_tasks.name AS name, COUNT(DISTINCT asset_tasks.asset_id) AS count").
+		Joins("LEFT JOIN asset_tasks ON asset_tasks.task_id = scan_tasks.id").
+		Group("scan_tasks.id, scan_tasks.name").
+		Order("count DESC").Limit(8).Scan(&taskRows)
+	for _, r := range taskRows {
+		overview.TopTasks = append(overview.TopTasks, TaskStatItem{TaskID: r.ID, TaskName: r.Name, AssetCount: r.Count})
 	}
 
 	return &overview, nil
