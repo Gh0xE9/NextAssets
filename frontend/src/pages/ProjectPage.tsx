@@ -1,0 +1,360 @@
+import { reportError } from "../api/client";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  Button,
+  Card,
+  Col,
+  Empty,
+  Form,
+  Input,
+  Modal,
+  Row,
+  Space,
+  Spin,
+  Statistic,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from "antd";
+import {
+  DeleteOutlined,
+  EditOutlined,
+  FolderOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  ThunderboltOutlined,
+} from "@ant-design/icons";
+import {
+  type DistProject,
+  createProjectV1,
+  deleteProjectV1,
+  listProjectsV1,
+  updateProjectV1,
+} from "../api/dist";
+import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
+
+const { Text, Paragraph } = Typography;
+const { TextArea } = Input;
+
+function getErrMsg(err: unknown): string {
+  const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
+  return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? "操作失败";
+}
+
+function ProjectPage() {
+  const navigate = useNavigate();
+  const [projects, setProjects] = useState<DistProject[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<DistProject | null>(null);
+  const [form] = Form.useForm();
+  const [viewMode, setViewMode] = useViewMode("projects", "card");
+
+  const loadProjects = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const res = await listProjectsV1();
+      const data = res.data;
+      setProjects(Array.isArray(data?.list) ? data.list : []);
+    } catch (err) {
+      if (!silent) reportError(err);
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
+
+  const openCreate = () => {
+    setEditing(null);
+    form.resetFields();
+    setModalOpen(true);
+  };
+
+  const openEdit = (project: DistProject) => {
+    setEditing(project);
+    form.setFieldsValue({
+      name: project.name,
+      description: project.description ?? "",
+    });
+    setModalOpen(true);
+  };
+
+  const handleSave = async () => {
+    try {
+      const values = await form.validateFields();
+      setSaving(true);
+      if (editing) {
+        await updateProjectV1(editing.id, values);
+        message.success("项目更新成功");
+      } else {
+        await createProjectV1(values);
+        message.success("项目创建成功");
+      }
+      setModalOpen(false);
+      setEditing(null);
+      loadProjects(true);
+    } catch (err: unknown) {
+      if (err && typeof err === "object" && "errorFields" in err) return;
+      reportError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (project: DistProject) => {
+    try {
+      await deleteProjectV1(project.id);
+      message.success("项目删除成功");
+      loadProjects(true);
+    } catch (err) {
+      reportError(err);
+    }
+  };
+
+  const confirmDelete = (project: DistProject) => {
+    const taskCount = project.task_count ?? 0;
+    Modal.confirm({
+      title: "确认删除项目？",
+      content: (
+        <span>
+          项目 <Text strong>{project.name}</Text> 下共有{" "}
+          <Text strong type="danger">
+            {taskCount}
+          </Text>{" "}
+          个扫描任务，删除后不可恢复。
+        </span>
+      ),
+      okText: "删除",
+      okType: "danger",
+      cancelText: "取消",
+      onOk: () => handleDelete(project),
+    });
+  };
+
+  const totalTasks = projects.reduce((acc, p) => acc + (p.task_count ?? 0), 0);
+
+  return (
+    <div style={{ width: "100%", minWidth: 0 }}>
+      <Card
+        title="项目管理"
+        style={{ marginBottom: 16 }}
+        extra={
+          <Space wrap>
+            <ViewModeSegmented value={viewMode} onChange={setViewMode} />
+            <Button icon={<ReloadOutlined />} onClick={() => loadProjects()} loading={loading}>
+              刷新
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              新建项目
+            </Button>
+          </Space>
+        }
+      >
+        <Row gutter={[16, 16]} style={{ marginBottom: 4 }}>
+          <Col xs={24} sm={12} md={8} xl={6}>
+            <Statistic
+              title="项目总数"
+              value={projects.length}
+              prefix={<FolderOutlined style={{ color: "#1677ff" }} />}
+            />
+          </Col>
+          <Col xs={24} sm={12} md={8} xl={6}>
+            <Statistic
+              title="扫描任务总数"
+              value={totalTasks}
+              prefix={<ThunderboltOutlined style={{ color: "#faad14" }} />}
+            />
+          </Col>
+        </Row>
+      </Card>
+
+      {viewMode === "card" ? (
+        <Row gutter={[16, 16]}>
+          {loading ? (
+            <Col span={24} style={{ textAlign: "center", padding: 64 }}>
+              <Spin size="large" />
+            </Col>
+          ) : projects.length === 0 ? (
+            <Col span={24}>
+              <Card>
+                <Empty description="暂无项目，点击右上角「新建项目」创建" />
+              </Card>
+            </Col>
+          ) : (
+            projects.map((p) => (
+            <Col key={String(p.id)} xs={24} sm={12} md={8} xl={6}>
+              <Card
+                className="project-card"
+                style={{ height: "100%" }}
+                onClick={() => navigate(`/projects/${p.id}`)}
+                actions={[
+                  <Button
+                    key="edit"
+                    type="text"
+                    icon={<EditOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openEdit(p);
+                    }}
+                  >
+                    编辑
+                  </Button>,
+                  <Button
+                    key="delete"
+                    type="text"
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      confirmDelete(p);
+                    }}
+                  >
+                    删除
+                  </Button>,
+                ]}
+              >
+                <Card.Meta
+                  avatar={
+                    <FolderOutlined
+                      style={{ fontSize: 32, color: "#1677ff", marginTop: 4 }}
+                    />
+                  }
+                  title={
+                    <span
+                      className="project-card-title"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`/projects/${p.id}`);
+                      }}
+                    >
+                      {p.name}
+                    </span>
+                  }
+                  description={
+                    <>
+                      <Paragraph
+                        type="secondary"
+                        ellipsis={{ rows: 2 }}
+                        style={{ marginBottom: 8, minHeight: 44 }}
+                      >
+                        {p.description || "暂无描述"}
+                      </Paragraph>
+                      <Space wrap>
+                        <Tag icon={<ThunderboltOutlined />} color="processing">
+                          {p.task_count ?? 0} 个任务
+                        </Tag>
+                        <Tag color="default">ID: {String(p.id)}</Tag>
+                      </Space>
+                    </>
+                  }
+                />
+              </Card>
+            </Col>
+          ))
+        )}
+        </Row>
+      ) : (
+        <Card
+          title="项目列表"
+          style={{ minWidth: 0 }}
+          extra={
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => loadProjects()}>
+              刷新
+            </Button>
+          }
+        >
+          <Table
+          dataSource={projects}
+          rowKey={(r) => String(r.id)}
+          loading={loading}
+          scroll={{ x: "max-content" }}
+          pagination={{ pageSize: 10, showTotal: (total) => `共 ${total} 个项目` }}
+          columns={[
+            { title: "ID", dataIndex: "id", key: "id", width: 80 },
+            {
+              title: "项目名称",
+              dataIndex: "name",
+              key: "name",
+              width: 200,
+              ellipsis: true,
+              render: (v?: string, record?: DistProject) =>
+                record ? (
+                  <Link to={`/projects/${record.id}`}>{v || `项目 #${record.id}`}</Link>
+                ) : (
+                  (v ?? "-")
+                ),
+            },
+            {
+              title: "项目描述",
+              dataIndex: "description",
+              key: "description",
+              width: 280,
+              ellipsis: true,
+              render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+            },
+            {
+              title: "任务数",
+              dataIndex: "task_count",
+              key: "task_count",
+              width: 100,
+              render: (v?: number) => <Tag color="processing">{v ?? 0}</Tag>,
+            },
+            {
+              title: "操作",
+              key: "actions",
+              width: 180,
+              render: (_: unknown, record: DistProject) => (
+                <Space>
+                  <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
+                    编辑
+                  </Button>
+                  <Button size="small" danger icon={<DeleteOutlined />} onClick={() => confirmDelete(record)}>
+                    删除
+                  </Button>
+                </Space>
+              ),
+            },
+          ]}
+        />
+        </Card>
+      )}
+
+      <Modal
+        title={editing ? "编辑项目" : "新建项目"}
+        open={modalOpen}
+        width="min(560px, calc(100vw - 32px))"
+        styles={{ body: { maxHeight: "65vh", overflowY: "auto" } }}
+        onOk={handleSave}
+        onCancel={() => {
+          setModalOpen(false);
+          setEditing(null);
+        }}
+        okText={editing ? "保存" : "创建"}
+        cancelText="取消"
+        confirmLoading={saving}
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical" style={{ marginTop: 8 }}>
+          <Form.Item
+            name="name"
+            label="项目名称"
+            rules={[{ required: true, message: "请输入项目名称" }]}
+          >
+            <Input placeholder="例如：内网渗透 - 2024Q4" maxLength={64} />
+          </Form.Item>
+          <Form.Item name="description" label="项目描述">
+            <TextArea rows={4} placeholder="项目目标、范围说明等（可选）" maxLength={500} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  );
+}
+
+export default ProjectPage;

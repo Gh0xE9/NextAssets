@@ -1,0 +1,267 @@
+// Package agent 实现 NextAssets 分布式扫描节点（agent模式）：
+// 通过 NATS JetStream 接收平台下发的扫描任务，执行扫描管线并通过
+// NATS 回传资产/漏洞/日志/进度/结果。
+package agent
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/nats-io/nats.go"
+)
+
+const (
+	version            = "0.0.1"
+	heartbeatInterval  = 15 * time.Second
+	defaultTaskTimeout = 24 * time.Hour
+	maxConcurrentTasks = 1 // 同一时间最多执行一个扫描任务
+)
+
+// Task 平台下发的扫描任务，字段与平台契约一致。
+type Task struct {
+	TaskID     int64          `json:"task_id"`
+	NodeID     int64          `json:"node_id"`
+	Targets    []string       `json:"targets"`
+	Ports      string         `json:"ports"`
+	Threads    int            `json:"threads"`
+	Brute      bool           `json:"brute"`
+	Tags       []string       `json:"tags"`
+	Screenshot bool           `json:"screenshot"`
+	TimeoutSec int            `json:"timeout_sec"`
+	Engine     string         `json:"engine,omitempty"`     // "nextassets"(默认) | "fscan"
+	FscanOpts  map[string]any `json:"fscan_opts,omitempty"` // fscan 引擎附加参数
+}
+
+// Envelope 结果信封：发布到 scan.results.<task_id>。
+type Envelope struct {
+	Type   string `json:"type"` // asset | vuln | log | status | done | error
+	TaskID int64  `json:"task_id"`
+	NodeID int64  `json:"node_id"`
+	Ts     string `json:"ts"`
+	Data   any    `json:"data"`
+}
+
+// Heartbeat 节点心跳：发布到 nodes.heartbeat.<node_id>。
+type Heartbeat struct {
+	NodeID      int64  `json:"node_id"`
+	Token       string `json:"token"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	IP          string `json:"ip"`
+	ActiveTasks int    `json:"active_tasks"`
+	Ts          string `json:"ts"`
+}
+
+// Agent 一个扫描节点实例。
+type Agent struct {
+	nodeID     int64
+	nodeToken  string
+	hostname   string
+	outboundIP string
+
+	nc *nats.Conn
+	js nats.JetStream
+
+	activeTasks atomic.Int64
+
+	// 任务取消注册表
+	cancelMu   sync.Mutex
+	cancelRegs map[int64]chan struct{}
+}
+
+// Run 是agent模式的入口：连接NATS（带退避重试）、订阅任务、发送心跳。
+func Run() error {
+	a := &Agent{
+		nodeToken:  os.Getenv("NEXTASSETS_NODE_TOKEN"),
+		cancelRegs: make(map[int64]chan struct{}),
+		hostname:   hostname(),
+	}
+
+	nodeIDStr := os.Getenv("NEXTASSETS_NODE_ID")
+	if nodeIDStr == "" {
+		return fmt.Errorf("agent模式必须设置 NEXTASSETS_NODE_ID 环境变量")
+	}
+	id, err := strconv.ParseInt(nodeIDStr, 10, 64)
+	if err != nil {
+		return fmt.Errorf("NEXTASSETS_NODE_ID 必须是数字: %w", err)
+	}
+	a.nodeID = id
+	a.outboundIP = outboundIP()
+
+	url := os.Getenv("NEXTASSETS_NATS_URL")
+	if url == "" {
+		url = "nats://127.0.0.1:4222"
+	}
+
+	// NATS连接，带指数退避重试
+	opts := []nats.Option{
+		nats.MaxReconnects(-1),
+		nats.ReconnectWait(2 * time.Second),
+		nats.ReconnectJitter(1*time.Second, 5*time.Second),
+		nats.ReconnectErrHandler(func(c *nats.Conn, e error) {
+			log.Printf("[agent] NATS重连中: %v", e)
+		}),
+	}
+	if token := os.Getenv("NEXTASSETS_NATS_TOKEN"); token != "" {
+		opts = append(opts, nats.Token(token))
+	}
+
+	backoff := time.Second
+	for attempt := 1; ; attempt++ {
+		nc, err := nats.Connect(url, opts...)
+		if err == nil {
+			a.nc = nc
+			break
+		}
+		log.Printf("[agent] 连接NATS失败 (%v)，%v后重试", err, backoff)
+		if attempt%3 == 0 {
+			backoff *= 2
+			if backoff > 30*time.Second {
+				backoff = 30 * time.Second
+			}
+		}
+		time.Sleep(backoff)
+	}
+	log.Printf("[agent] 已连接 NATS: %s (node_id=%d)", url, a.nodeID)
+
+	js, err := a.nc.JetStream()
+	if err != nil {
+		return fmt.Errorf("创建JetStream上下文失败: %w", err)
+	}
+	a.js = js
+
+	// 订阅取消通知（普通NATS订阅：scan.cancel.<task_id>）
+	if _, err := a.nc.Subscribe("scan.cancel.*", func(m *nats.Msg) {
+		parts := strings.Split(m.Subject, ".")
+		if len(parts) != 3 {
+			return
+		}
+		taskID, err := strconv.ParseInt(parts[2], 10, 64)
+		if err != nil {
+			return
+		}
+		a.cancelMu.Lock()
+		if ch, ok := a.cancelRegs[taskID]; ok {
+			select {
+			case <-ch:
+			default:
+				close(ch)
+			}
+			log.Printf("[agent] 收到任务 %d 的取消通知", taskID)
+		}
+		a.cancelMu.Unlock()
+	}); err != nil {
+		return fmt.Errorf("订阅取消主题失败: %w", err)
+	}
+
+	// 订阅任务（JetStream durable consumer）
+	taskSubj := fmt.Sprintf("scan.tasks.%d", a.nodeID)
+	durable := fmt.Sprintf("scanner-node-%d", a.nodeID)
+	sem := make(chan struct{}, maxConcurrentTasks)
+	if _, err := js.Subscribe(taskSubj, func(m *nats.Msg) {
+		sem <- struct{}{}
+		defer func() { <-sem }()
+		if r := recover(); r != nil {
+			log.Printf("[agent] 任务处理panic: %v", r)
+		}
+		a.handleTaskMessage(m)
+	}, nats.Durable(durable), nats.ManualAck(), nats.AckWait(30*time.Minute)); err != nil {
+		return fmt.Errorf("订阅任务主题 %s 失败: %w", taskSubj, err)
+	}
+	log.Printf("[agent] 已订阅任务主题: %s (durable=%s)", taskSubj, durable)
+
+	// 心跳
+	go a.heartbeatLoop()
+
+	select {} // 阻塞运行
+}
+
+func hostname() string {
+	h, err := os.Hostname()
+	if err != nil {
+		return "unknown"
+	}
+	return h
+}
+
+// outboundIP 通过UDP dial获取出站IP（不实际发包）。
+func outboundIP() string {
+	conn, err := net.Dial("udp", "8.8.8.8:80")
+	if err != nil {
+		return ""
+	}
+	defer conn.Close()
+	return conn.LocalAddr().(*net.UDPAddr).IP.String()
+}
+
+func (a *Agent) heartbeatLoop() {
+	ticker := time.NewTicker(heartbeatInterval)
+	defer ticker.Stop()
+	a.publishHeartbeat() // 启动即发一次
+	for range ticker.C {
+		a.publishHeartbeat()
+	}
+}
+
+func (a *Agent) publishHeartbeat() {
+	hb := Heartbeat{
+		NodeID:      a.nodeID,
+		Token:       a.nodeToken,
+		Name:        a.hostname,
+		Version:     version,
+		IP:          a.outboundIP,
+		ActiveTasks: int(a.activeTasks.Load()),
+		Ts:          time.Now().Format(time.RFC3339),
+	}
+	payload, _ := json.Marshal(hb)
+	subj := fmt.Sprintf("nodes.heartbeat.%d", a.nodeID)
+	if _, err := a.js.PublishAsync(subj, payload); err != nil {
+		log.Printf("[agent] 心跳发布失败: %v", err)
+	}
+}
+
+func (a *Agent) handleTaskMessage(m *nats.Msg) {
+	var t Task
+	if err := json.Unmarshal(m.Data, &t); err != nil {
+		log.Printf("[agent] 任务解析失败: %v", err)
+		_ = m.Ack()
+		return
+	}
+	// 节点ID以本机env为准，防止误派发
+	if t.NodeID == 0 {
+		t.NodeID = a.nodeID
+	}
+
+	log.Printf("[agent] 收到任务 %d (targets=%v engine=%s)", t.TaskID, t.Targets, t.Engine)
+
+	cancelCh := make(chan struct{})
+	a.cancelMu.Lock()
+	a.cancelRegs[t.TaskID] = cancelCh
+	a.cancelMu.Unlock()
+	a.activeTasks.Add(1)
+
+	var execErr error
+	func() {
+		defer func() {
+			a.cancelMu.Lock()
+			delete(a.cancelRegs, t.TaskID)
+			a.cancelMu.Unlock()
+			a.activeTasks.Add(-1)
+		}()
+		execErr = a.executeTask(&t, cancelCh)
+	}()
+
+	if execErr != nil {
+		log.Printf("[agent] 任务 %d 失败: %v", t.TaskID, execErr)
+		a.publishEnvelope(t.TaskID, "error", map[string]any{"message": execErr.Error()})
+	}
+	_ = m.Ack()
+}

@@ -25,3 +25,17 @@ go.work.sum
 .env
 .DS_Store
 .DS_Store
+
+# NextAssets
+.env
+backend/dict/
+scanner/GeoLite2-*.mmdb
+scanner/mmdb/
+scanner/nextassets_scanner
+scanner/nextassets_scanner-v*
+frontend/node_modules/
+frontend/dist/
+reference/
+backend/main
+backend/test
+backend/nextassets.sql

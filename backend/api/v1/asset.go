@@ -1,0 +1,394 @@
+package v1
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+
+	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/service"
+	data "github.com/Gh0xE9/NextAssets/backend/db"
+
+	"context"
+	"encoding/json"
+	"time"
+
+	"crypto/md5"
+
+	"github.com/gin-gonic/gin"
+)
+
+type AssetHandler struct {
+	svc *service.AssetService
+}
+
+func NewAssetHandler(svc *service.AssetService) *AssetHandler {
+	return &AssetHandler{svc}
+}
+
+func (h *AssetHandler) RegisterRoutes(r gin.IRoutes) {
+	r.POST("", h.Create)
+	r.GET("/stats", h.Stats)
+	r.POST("/full_stats", h.FullStats)
+	r.GET("/:id", h.Get)
+	r.PUT("/:id", h.Update)
+	r.DELETE("/:id", h.Delete)
+	r.GET("/hash/:hash", h.GetByHash)
+	r.GET("/ip/:ip", h.GetByIP)
+	r.GET("/domain/:domain", h.GetByDomain)
+	r.GET("/status/:status", h.ListByStatus)
+	r.POST("/:id/scan", h.Scan)
+	r.GET("/domains", h.ListDomains)
+	r.GET("/ip/:ip/domains", h.GetDomainsByIP)
+	r.GET("/domain/:domain/ips", h.GetIPsByDomain)
+	r.POST("/query", h.QueryAssets)
+	r.GET("/tags", h.ListTags)
+}
+
+func (h *AssetHandler) Create(c *gin.Context) {
+	var req model.Asset
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		return
+	}
+	if err := h.svc.CreateAsset(&req); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建失败"})
+		return
+	}
+	c.JSON(http.StatusOK, req)
+}
+
+func (h *AssetHandler) Get(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	asset, err := h.svc.GetAssetByID(id)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+		return
+	}
+	c.JSON(http.StatusOK, asset)
+}
+
+func (h *AssetHandler) GetByHash(c *gin.Context) {
+	hash := c.Param("hash")
+	asset, err := h.svc.GetAssetByHash(hash)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+		return
+	}
+	c.JSON(http.StatusOK, asset)
+}
+
+func (h *AssetHandler) GetByIP(c *gin.Context) {
+	ip := c.Param("ip")
+	assets, err := h.svc.GetAssetsByIP(ip)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"total": len(assets), "list": assets})
+}
+
+func (h *AssetHandler) GetByDomain(c *gin.Context) {
+	domain := c.Param("domain")
+	assets, err := h.svc.GetAssetsByDomain(domain)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"total": len(assets), "list": assets})
+}
+
+func (h *AssetHandler) ListByStatus(c *gin.Context) {
+	ctx := context.Background()
+	redisCli := data.RedisClient()
+	statusStr := c.Param("status")
+	status, _ := strconv.ParseInt(statusStr, 10, 8)
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
+	offset := (page - 1) * size
+	if err := checkPageParam(page, size, offset); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	cacheKey := fmt.Sprintf("assets:status:%d:%d:%d", status, page, size)
+	countKey := fmt.Sprintf("assets:status:count:%d", status)
+	if page == 1 {
+		if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
+			var resp map[string]interface{}
+			if err := json.Unmarshal([]byte(val), &resp); err == nil {
+				c.JSON(200, resp)
+				return
+			}
+		}
+	}
+	assets, total, err := h.svc.ListAssetsByStatus(int8(status), offset, size)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
+		return
+	}
+	resp := gin.H{"total": total, "list": assets}
+	if page == 1 {
+		if b, err := json.Marshal(resp); err == nil {
+			_ = redisCli.Set(ctx, cacheKey, b, 24*time.Hour).Err()
+			_ = redisCli.Set(ctx, countKey, total, 5*time.Minute).Err()
+		}
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (h *AssetHandler) Update(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	var req model.Asset
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		return
+	}
+	req.ID = id
+	if err := h.svc.UpdateAsset(&req); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新失败"})
+		return
+	}
+	c.JSON(http.StatusOK, req)
+}
+
+func (h *AssetHandler) Delete(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err := h.svc.DeleteAsset(id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"msg": "删除成功"})
+}
+
+func (h *AssetHandler) Scan(c *gin.Context) {
+	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err := h.svc.ScanAsset(id); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "扫描失败"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"msg": "扫描已启动"})
+}
+
+func (h *AssetHandler) Stats(c *gin.Context) {
+	stats, err := h.svc.GetStats()
+	if err != nil {
+		c.JSON(500, gin.H{"error": "统计失败"})
+		return
+	}
+	c.JSON(200, stats)
+}
+
+func (h *AssetHandler) FullStats(c *gin.Context) {
+	type StatsReq struct {
+		Query string `json:"query"`
+	}
+	var req StatsReq
+	_ = c.ShouldBindJSON(&req) // 兼容 GET 无 body
+	ctx := context.Background()
+	redisCli := data.RedisClient()
+
+	// 只有在有 query 参数时才使用缓存
+	if req.Query != "" {
+		cacheKey := fmt.Sprintf("assets:full_stats:%x", md5.Sum([]byte(req.Query)))
+		if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
+			var stats service.FullStats
+			if err := json.Unmarshal([]byte(val), &stats); err == nil {
+				c.JSON(200, stats)
+				return
+			}
+		}
+		stats, err := h.svc.GetFullStatsWithQuery(req.Query)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "统计失败"})
+			return
+		}
+		if b, err := json.Marshal(stats); err == nil {
+			_ = redisCli.Set(ctx, cacheKey, b, 12*time.Hour).Err()
+		}
+		c.JSON(200, stats)
+	} else {
+		// 没有 query 参数时直接查询，不使用缓存
+		stats, err := h.svc.GetFullStats()
+		if err != nil {
+			c.JSON(500, gin.H{"error": "统计失败"})
+			return
+		}
+		c.JSON(200, stats)
+	}
+}
+
+func checkPageParam(page, size, offset int) error {
+	if page > 100 || size > 100 {
+		return fmt.Errorf("分页参数过大，page<=100, size<=100")
+	}
+	if offset > 5000 {
+		return fmt.Errorf("offset过大(%d)，建议使用游标分页(last_id参数)或缩小查询范围", offset)
+	}
+	return nil
+}
+
+// ListDomains 获取唯一域名，分页+模糊查询+超时+limit
+func (h *AssetHandler) ListDomains(c *gin.Context) {
+	query := c.Query("query")
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "20"))
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 {
+		size = 20
+	}
+	if size > 1000 {
+		size = 1000
+	}
+	offset := (page - 1) * size
+
+	domains, total, err := h.svc.ListDomainsPaged(query, offset, size)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "查询域名失败"})
+		return
+	}
+	c.JSON(200, gin.H{"total": total, "list": domains})
+}
+
+// GetDomainsByIP 通过IP查找所有绑定的域名
+func (h *AssetHandler) GetDomainsByIP(c *gin.Context) {
+	ctx := context.Background()
+	redisCli := data.RedisClient()
+	ip := c.Param("ip")
+	cacheKey := fmt.Sprintf("domains:byip:%s", ip)
+	if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
+		var resp map[string]interface{}
+		if err := json.Unmarshal([]byte(val), &resp); err == nil {
+			c.JSON(200, resp)
+			return
+		}
+	}
+	domains, err := h.svc.GetDomainsByIP(ip)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "查询失败"})
+		return
+	}
+	resp := gin.H{"total": len(domains), "list": domains}
+	if b, err := json.Marshal(resp); err == nil {
+		_ = redisCli.Set(ctx, cacheKey, b, 24*time.Hour).Err()
+	}
+	c.JSON(200, resp)
+}
+
+// GetIPsByDomain 通过域名查找所有唯一IP及数量
+func (h *AssetHandler) GetIPsByDomain(c *gin.Context) {
+	ctx := context.Background()
+	redisCli := data.RedisClient()
+	domain := c.Param("domain")
+	cacheKey := fmt.Sprintf("ips:bydomain:%s", domain)
+	if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
+		var resp map[string]interface{}
+		if err := json.Unmarshal([]byte(val), &resp); err == nil {
+			c.JSON(200, resp)
+			return
+		}
+	}
+	ips, err := h.svc.GetIPsByDomain(domain)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "查询失败"})
+		return
+	}
+	count, err := h.svc.CountIPsByDomain(domain)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "统计失败"})
+		return
+	}
+	resp := gin.H{"total": count, "list": ips}
+	if b, err := json.Marshal(resp); err == nil {
+		_ = redisCli.Set(ctx, cacheKey, b, 24*time.Hour).Err()
+	}
+	c.JSON(200, resp)
+}
+
+// QueryAssets 支持 POST JSON body
+func (h *AssetHandler) ListTags(c *gin.Context) {
+	query := c.Query("query")
+	if query == "" {
+		// 查询所有标签及数量
+		tags, err := h.svc.GetTags()
+		if err != nil {
+			c.JSON(500, gin.H{"error": "获取标签失败"})
+			return
+		}
+		c.JSON(200, gin.H{"tags": tags})
+		return
+	}
+
+	// 查询某标签下的资产（精确匹配标签名）
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
+	offset := (page - 1) * size
+
+	assets, total, err := h.svc.GetAssetsByTag(query, offset, size)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "查询失败"})
+		return
+	}
+	c.JSON(200, gin.H{
+		"total": total,
+		"list":  assets,
+		"tag":   query,
+	})
+}
+
+func (h *AssetHandler) QueryAssets(c *gin.Context) {
+	type QueryReq struct {
+		Query  string `json:"query"`
+		Page   int    `json:"page"`
+		Size   int    `json:"size"`
+		LastID int64  `json:"last_id"`
+	}
+	var req QueryReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		// 兼容 GET query string
+		req.Query = c.Query("query")
+		req.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
+		req.Size, _ = strconv.Atoi(c.DefaultQuery("size", "20"))
+		lastID, _ := strconv.ParseInt(c.DefaultQuery("last_id", "0"), 10, 64)
+		req.LastID = lastID
+	}
+	if req.Size < 1 {
+		req.Size = 20
+	}
+
+	// 优先使用游标分页，性能更好
+	if req.LastID > 0 {
+		assets, err := h.svc.QueryAssetsSeek(req.Query, req.LastID, req.Size)
+		if err != nil {
+			c.JSON(500, gin.H{"error": "查询失败"})
+			return
+		}
+		nextLastID := int64(0)
+		if len(assets) > 0 {
+			nextLastID = assets[len(assets)-1].ID
+		}
+		c.JSON(200, gin.H{"list": assets, "next_last_id": nextLastID})
+		return
+	}
+
+	if req.Page < 1 {
+		req.Page = 1
+	}
+	offset := (req.Page - 1) * req.Size
+
+	// 严格限制分页参数，避免性能问题
+	if err := checkPageParam(req.Page, req.Size, offset); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	// 移除缓存，实时查询
+	assets, total, err := h.svc.QueryAssets(req.Query, offset, req.Size)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "查询失败"})
+		return
+	}
+
+	c.JSON(200, gin.H{"total": total, "list": assets})
+}

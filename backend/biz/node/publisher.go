@@ -1,0 +1,196 @@
+package node
+
+import (
+	"context"
+	"crypto/md5"
+	"encoding/json"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	data "github.com/Gh0xE9/NextAssets/backend/db"
+	"github.com/nats-io/nats.go/jetstream"
+	"gorm.io/gorm"
+)
+
+// TaskRequest 创建任务请求（API 层绑定）
+type TaskRequest struct {
+	Name       string            `json:"name"`
+	Targets    []string          `json:"targets" binding:"required,min=1"`
+	Ports      string            `json:"ports"`
+	Threads    int               `json:"threads"`
+	Brute      bool              `json:"brute"`
+	Tags       []string          `json:"tags"`
+	Screenshot bool              `json:"screenshot"`
+	TimeoutSec int               `json:"timeout_sec"`
+	NodeID     *uint             `json:"node_id"`
+	ProjectID  *uint             `json:"project_id"`
+	Engine     string            `json:"engine"`
+	FscanOpts  map[string]string `json:"fscan_opts"`
+}
+
+// taskPayload 下发给 agent 的任务 JSON（与 agent 契约一致）
+type taskPayload struct {
+	TaskID     uint              `json:"task_id"`
+	Name       string            `json:"name,omitempty"`
+	NodeID     uint              `json:"node_id"`
+	Targets    []string          `json:"targets"`
+	Ports      string            `json:"ports"`
+	Threads    int               `json:"threads"`
+	Brute      bool              `json:"brute"`
+	Tags       []string          `json:"tags"`
+	Screenshot bool              `json:"screenshot"`
+	TimeoutSec int               `json:"timeout_sec"`
+	Engine     string            `json:"engine,omitempty"`
+	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
+}
+
+// Publisher 任务发布服务
+type Publisher struct {
+	db *gorm.DB
+	js jetstream.JetStream
+}
+
+func NewPublisher(db *gorm.DB, js jetstream.JetStream) *Publisher {
+	return &Publisher{db: db, js: js}
+}
+
+// jetstreamJS 惰性获取 JetStream 句柄：NATS 是异步连接，main 启动时句柄可能尚未就绪
+func (p *Publisher) jetstreamJS() jetstream.JetStream {
+	if p.js != nil {
+		return p.js
+	}
+	return data.JS()
+}
+
+// pickNode 选择节点：显式指定则校验在线，否则取第一个在线节点
+func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
+	var n ScannerNode
+	if nodeID != nil {
+		if err := p.db.First(&n, *nodeID).Error; err != nil {
+			return nil, fmt.Errorf("节点不存在: %v", err)
+		}
+		if n.Status != "online" {
+			return nil, fmt.Errorf("节点 %s 当前不在线", n.Name)
+		}
+		return &n, nil
+	}
+	if err := p.db.Where("status = ?", "online").Order("id ASC").First(&n).Error; err != nil {
+		return nil, fmt.Errorf("没有在线节点可用")
+	}
+	return &n, nil
+}
+
+// CreateTask 创建并下发扫描任务
+func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
+	node, err := p.pickNode(req.NodeID)
+	if err != nil {
+		return nil, err
+	}
+
+	// 项目校验：指定了 project_id 时必须存在
+	if req.ProjectID != nil {
+		var cnt int64
+		if err := p.db.Model(&Project{}).Where("id = ?", *req.ProjectID).Count(&cnt).Error; err != nil || cnt == 0 {
+			return nil, fmt.Errorf("项目不存在")
+		}
+	}
+
+	engine := req.Engine
+	if engine == "" {
+		engine = "nextassets"
+	}
+
+	params := TaskParams{
+		Ports:      req.Ports,
+		Threads:    req.Threads,
+		Brute:      req.Brute,
+		Tags:       req.Tags,
+		Screenshot: req.Screenshot,
+		TimeoutSec: req.TimeoutSec,
+		Engine:     engine,
+		FscanOpts:  req.FscanOpts,
+	}
+	paramsJSON, _ := json.Marshal(params)
+	targetsJSON, _ := json.Marshal(req.Targets)
+
+	task := &ScanTask{
+		Name:      req.Name,
+		NodeID:    &node.ID,
+		ProjectID: req.ProjectID,
+		Engine:  engine,
+		Targets: string(targetsJSON),
+		Params:  string(paramsJSON),
+		Status:  "pending",
+	}
+	if err := p.db.Create(task).Error; err != nil {
+		return nil, fmt.Errorf("创建任务失败: %v", err)
+	}
+
+	payload := taskPayload{
+		TaskID:     task.ID,
+		Name:       req.Name,
+		NodeID:     node.ID,
+		Targets:    req.Targets,
+		Ports:      req.Ports,
+		Threads:    req.Threads,
+		Brute:      req.Brute,
+		Tags:       req.Tags,
+		Screenshot: req.Screenshot,
+		TimeoutSec: req.TimeoutSec,
+		Engine:     engine,
+		FscanOpts:  req.FscanOpts,
+	}
+	data, _ := json.Marshal(payload)
+
+	js := p.jetstreamJS()
+	if js == nil {
+		return nil, fmt.Errorf("NATS 未连接，任务 %d 保持 pending 状态", task.ID)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := js.Publish(ctx, fmt.Sprintf("scan.tasks.%d", node.ID), data); err != nil {
+		return nil, fmt.Errorf("下发任务到节点失败: %v", err)
+	}
+
+	if err := p.db.Model(task).Update("status", "dispatched").Error; err != nil {
+		log.Printf("更新任务 %d 状态为 dispatched 失败: %v", task.ID, err)
+	}
+	task.Status = "dispatched"
+	return task, nil
+}
+
+// CancelTask 取消任务：发布取消消息并置为 cancelled
+func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
+	var task ScanTask
+	if err := p.db.First(&task, id).Error; err != nil {
+		return nil, fmt.Errorf("任务不存在")
+	}
+	if task.Status == "completed" || task.Status == "cancelled" {
+		return &task, fmt.Errorf("任务已处于终态 %s", task.Status)
+	}
+	js := p.jetstreamJS()
+	if js == nil {
+		return nil, fmt.Errorf("NATS 未连接")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := js.Publish(ctx, fmt.Sprintf("scan.cancel.%d", task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
+		return nil, fmt.Errorf("发布取消消息失败: %v", err)
+	}
+	if err := p.db.Model(&task).Updates(map[string]interface{}{"status": "cancelled"}).Error; err != nil {
+		return nil, err
+	}
+	task.Status = "cancelled"
+	return &task, nil
+}
+
+// computeAssetHash 资产去重用 hash（ip+domain，去重主键 assets.hash）
+func computeAssetHash(a *model.Asset) string {
+	if a.Hash != "" {
+		return a.Hash
+	}
+	key := a.IP + "|" + a.Domain
+	return fmt.Sprintf("%x", md5.Sum([]byte(key)))
+}

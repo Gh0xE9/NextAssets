@@ -1,0 +1,198 @@
+package v1
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strconv"
+
+	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	data "github.com/Gh0xE9/NextAssets/backend/db"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+type TasksHandler struct {
+	db  *gorm.DB
+	pub *node.Publisher
+}
+
+func NewTasksHandler(db *gorm.DB, pub *node.Publisher) *TasksHandler {
+	return &TasksHandler{db: db, pub: pub}
+}
+
+func (h *TasksHandler) RegisterRoutes(r gin.IRoutes) {
+	r.POST("", h.Create)
+	r.GET("", h.List)
+	r.GET("/:id", h.Get)
+	r.POST("/:id/cancel", h.Cancel)
+}
+
+// Create 创建并下发扫描任务
+func (h *TasksHandler) Create(c *gin.Context) {
+	var req node.TaskRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: targets 必填"})
+		return
+	}
+	task, err := h.pub.CreateTask(&req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, task)
+}
+
+// List 任务列表（最新优先，带节点名）
+func (h *TasksHandler) List(c *gin.Context) {
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
+	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	// Count 与 Find 必须用独立的查询链,复用同一链会导致条件/语句污染(GORM session 复用问题)
+	buildQuery := func() *gorm.DB {
+		q := h.db.Model(&node.ScanTask{})
+		if ps := c.Query("project_id"); ps != "" {
+			pid, err := strconv.ParseUint(ps, 10, 64)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: project_id 无效"})
+				return nil
+			}
+			q = q.Where("project_id = ?", pid)
+		}
+		return q
+	}
+	countQuery := buildQuery()
+	if countQuery == nil {
+		return
+	}
+	var total int64
+	countQuery.Count(&total)
+	findQuery := buildQuery()
+	if findQuery == nil {
+		return
+	}
+	var tasks []node.ScanTask
+	if err := findQuery.Order("id DESC").Offset(offset).Limit(limit).Find(&tasks).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询任务失败"})
+		return
+	}
+	// 附加节点名
+	nodeIDs := make(map[uint]bool)
+	for _, t := range tasks {
+		if t.NodeID != nil {
+			nodeIDs[*t.NodeID] = true
+		}
+	}
+	names := map[uint]string{}
+	if len(nodeIDs) > 0 {
+		ids := make([]uint, 0, len(nodeIDs))
+		for id := range nodeIDs {
+			ids = append(ids, id)
+		}
+		var nodes []node.ScannerNode
+		if err := h.db.Where("id IN ?", ids).Find(&nodes).Error; err == nil {
+			for _, n := range nodes {
+				names[n.ID] = n.Name
+			}
+		}
+	}
+	// 附加项目名
+	projectIDs := make(map[uint]bool)
+	for _, t := range tasks {
+		if t.ProjectID != nil {
+			projectIDs[*t.ProjectID] = true
+		}
+	}
+	projectNames := map[uint]string{}
+	if len(projectIDs) > 0 {
+		ids := make([]uint, 0, len(projectIDs))
+		for id := range projectIDs {
+			ids = append(ids, id)
+		}
+		var projects []node.Project
+		if err := h.db.Where("id IN ?", ids).Find(&projects).Error; err == nil {
+			for _, p := range projects {
+				projectNames[p.ID] = p.Name
+			}
+		}
+	}
+	type taskWithNode struct {
+		node.ScanTask
+		NodeName    string `json:"node_name"`
+		ProjectName string `json:"project_name"`
+	}
+	out := make([]taskWithNode, 0, len(tasks))
+	for _, t := range tasks {
+		out = append(out, taskWithNode{ScanTask: t, NodeName: names[deref(t.NodeID)], ProjectName: projectNames[deref(t.ProjectID)]})
+	}
+	c.JSON(http.StatusOK, gin.H{"total": total, "items": out})
+}
+
+// Get 任务详情（含 redis scanlog:<id> 最近 200 行日志）
+func (h *TasksHandler) Get(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		return
+	}
+	var task node.ScanTask
+	if err := h.db.First(&task, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+		return
+	}
+	var logs []string
+	key := fmt.Sprintf("scanlog:%d", id)
+	ctx := context.Background()
+	if res, err := data.RedisClient().LRange(ctx, key, -200, -1).Result(); err == nil {
+		logs = res
+	}
+	// 与列表保持一致:附带节点名与项目名
+	nodeName, projectName := "", ""
+	if task.NodeID != nil {
+		var n node.ScannerNode
+		if err := h.db.Select("name").First(&n, *task.NodeID).Error; err == nil {
+			nodeName = n.Name
+		}
+	}
+	if task.ProjectID != nil {
+		var p node.Project
+		if err := h.db.Select("name").First(&p, *task.ProjectID).Error; err == nil {
+			projectName = p.Name
+		}
+	}
+	out := struct {
+		node.ScanTask
+		NodeName    string `json:"node_name"`
+		ProjectName string `json:"project_name"`
+	}{ScanTask: task, NodeName: nodeName, ProjectName: projectName}
+	c.JSON(http.StatusOK, gin.H{"task": out, "logs": logs})
+}
+
+// Cancel 取消任务
+func (h *TasksHandler) Cancel(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		return
+	}
+	task, err := h.pub.CancelTask(uint(id))
+	if err != nil {
+		if task == nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, task)
+}
+
+func deref(p *uint) uint {
+	if p == nil {
+		return 0
+	}
+	return *p
+}

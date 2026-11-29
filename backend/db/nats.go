@@ -1,0 +1,120 @@
+package data
+
+import (
+	"context"
+	"log"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+)
+
+var (
+	natsMu   sync.Mutex
+	natsConn *nats.Conn
+	natsJS   jetstream.JetStream
+	natsOnce sync.Once
+)
+
+// NATSURL 从环境变量读取 NATS 地址
+func NATSURL() string {
+	if v := os.Getenv("NEXTASSETS_NATS_URL"); v != "" {
+		return v
+	}
+	return "nats://127.0.0.1:4222"
+}
+
+// InitNATS 初始化 NATS 连接（后台重试，失败不 panic）
+func InitNATS() {
+	natsOnce.Do(func() {
+		go connectNATS()
+	})
+}
+
+// NATSConn 返回当前 NATS 连接（可能为 nil）
+func NATSConn() *nats.Conn {
+	natsMu.Lock()
+	defer natsMu.Unlock()
+	return natsConn
+}
+
+// JS 返回 JetStream 句柄（可能为 nil）
+func JS() jetstream.JetStream {
+	natsMu.Lock()
+	defer natsMu.Unlock()
+	return natsJS
+}
+
+func connectNATS() {
+	url := NATSURL()
+	for {
+		opts := []nats.Option{
+			nats.MaxReconnects(-1),
+			nats.ReconnectWait(2 * time.Second),
+			nats.Timeout(5 * time.Second),
+			nats.ReconnectHandler(func(nc *nats.Conn) {
+				log.Printf("NATS 已重连: %s", nc.ConnectedUrl())
+				ensureStreams()
+			}),
+			nats.DisconnectErrHandler(func(nc *nats.Conn, err error) {
+				log.Printf("NATS 连接断开: %v", err)
+			}),
+		}
+		nc, err := nats.Connect(url, opts...)
+		if err != nil {
+			log.Printf("NATS 连接失败(%s): %v，5秒后重试", url, err)
+			time.Sleep(5 * time.Second)
+			continue
+		}
+		natsMu.Lock()
+		natsConn = nc
+		if js, jerr := jetstream.New(nc); jerr == nil {
+			natsJS = js
+		} else {
+			log.Printf("初始化 JetStream 句柄失败: %v", jerr)
+		}
+		natsMu.Unlock()
+		log.Printf("NATS 连接成功: %s", url)
+		if err := ensureStreams(); err != nil {
+			log.Printf("初始化 JetStream 失败: %v", err)
+		}
+		return
+	}
+}
+
+// ensureStreams 确保三个 JetStream 流存在
+func ensureStreams() error {
+	js := JS()
+	if js == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	streams := []jetstream.StreamConfig{
+		{
+			Name:      "SCAN_TASKS",
+			Subjects:  []string{"scan.tasks.>"},
+			Retention: jetstream.WorkQueuePolicy,
+		},
+		{
+			Name:      "SCAN_RESULTS",
+			Subjects:  []string{"scan.results.>"},
+			Retention: jetstream.InterestPolicy,
+		},
+		{
+			Name:      "NODE_EVENTS",
+			Subjects:  []string{"nodes.heartbeat.>"},
+			Retention: jetstream.InterestPolicy,
+		},
+	}
+	for _, sc := range streams {
+		if _, err := js.CreateOrUpdateStream(ctx, sc); err != nil {
+			return err
+		}
+	}
+	log.Println("JetStream 流检查完成 (SCAN_TASKS / SCAN_RESULTS / NODE_EVENTS)")
+	return nil
+}

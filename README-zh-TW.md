@@ -4,11 +4,6 @@
 
 > 下一代全網攻擊面分析平臺，全球分佈式地區測繪、API介面分析、敏感資訊分析、自動化漏洞攻擊等平臺
 
-<!--
-bugbountymasterclass.com
-fakeusername: icecliffs
-fakepassword: icecliffs
--->
 
 ---
 
@@ -30,9 +25,9 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 
 > PS：如果你覺得這個項目眼熟，那就對了！如有雷同，純屬巧合。
 
-之前我用 Python 寫過一個非常拉胯的版本：http://github.com/icecliffs/Cliffscan
+之前我用 Python 寫過一個非常拉胯的版本：https://github.com/Gh0xE9/NextAssets
 
-版本已進化為 SaaS 版，我們提供授權用的資產測繪，詳情請發送郵件 `contact@gh0xe9.top` 備註 **[测绘申请] XXX单位外部攻击面测绘**，下面為部分截圖
+版本已進化為 SaaS 版，我們提供授權用的資產測繪，詳情請發送郵件 `contact@nextassets.example` 備註 **[测绘申请] XXX单位外部攻击面测绘**，下面為部分截圖
 
 ![](./assets/screen.jpg)
 
@@ -50,66 +45,60 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 
 ```bash
 # /etc/crontab
-0 3 * * 1 /tools/scanner -d blog.iloli.moe,iloli.moe --brute -t 64 -g "iloli站点"
+0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
 ![](./assets/muzumi.png)
 
-**⚠重要：下圖為倉庫離線版本部署教程**
+**⚠重要：以下為倉庫離線版本部署教程**
 
-## 安裝部署
+## 快速開始
 
-1. 建議把數據庫服務跑在 Docker 裏，宿主機上出問題本人概不負責。只需要 Redis 和 MySQL。
-2. 然後運行掃描器：`nextassets_scanner-v0.0.1-macos-arm64`
-4. 接著配置 NextAssets 掃描器裏的 config.yaml。以前需要先拿機器碼到 NextAssets 授權中心認證，再把許可證粘貼進配置文件；現在已經不需要授權了 —— 配好 MySQL 就能直接開掃。
-3. 下載 NextAssets 分析平臺：`nextassets_platform-v0.0.1-macos-arm64`
-4. 然後配置 NextAssets 分析平臺裏的 `config.yaml`。
+只需要 Docker（含 Compose 外掛），沒有 .env，沒有配置文件：
 
-```yaml
-server:
-  host: 127.0.0.1
-  port: 8080
-
-mysql:
-  host: 127.0.0.1
-  port: 3306
-  username: nextassets
-  password: 123456
-  database: nextassets
-
-redis:
-  host: 127.0.0.1
-  port: 6379
-  password: "123456"
+```bash
+git clone https://github.com/Gh0xE9/NextAssets.git
+cd NextAssets
+docker compose up -d
 ```
 
-5. 啟動掃描器開始掃描資產。建議下載 GeoLite2-City.mmdb 和 GeoLite2-ASN.mmdb 來獲取 ASN 與地理位置信息（尤其是掃全網的時候）。參數自己看吧，懶得寫了。
+然後瀏覽器打開 `http://localhost:18080` 即可。首次啟動會自動連接 PostgreSQL 並完成數據庫遷移，不需要手動建庫導表。
 
-```
-./nextassets_scanner-v0.0.1-macos-arm64 -t 64 -h 1.0.0.0/8,2.0.0.0/8 -p 198,2003
-```
+> 平臺內建 5 個基礎設施服務：PostgreSQL 16、Redis 7、NATS 2（JetStream，宿主機映射端口 `14222` 供雲端掃描節點回連）、以及平臺後端（Web 界面映射在宿主機 `18080` 端口）。
+
+**所有業務配置都存在數據庫 `system_settings` 表裏，直接在前端「系統設置」頁面修改**，包括：
+
+- 騰訊雲 AK/SK（`cloud.secret_id` / `cloud.secret_key`，用於雲端資產同步與 CVM 彈性節點）
+- 公網 NATS 地址（`platform.public_nats_url`，供外部掃描節點回連）
+- 掃描器鏡像、默認掃描參數等
+
+## 添加掃描節點
+
+1. 在 Web 界面的節點管理頁面創建一個節點，平臺會生成一條帶 `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN` 的 `docker run` 命令。
+2. 把這條命令複製到你的掃描機器上執行，掃描器（`gh0xe9/nextassets-scanner` 鏡像）會通過 NATS 回連平臺並自動接管任務分發。
+3. 也可以在本機直接跑一個內置節點：`docker compose --profile agent up -d`（節點 ID、Token、NATS 地址通過 compose 環境變量 `NEXTASSETS_NODE_ID`、`NEXTASSETS_NODE_TOKEN`、`NEXTASSETS_NATS_URL` 注入，詳見 `docker-compose.yml`）。
+
+**GeoLite2 說明**：受 MaxMind EULA 限制，GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不隨倉庫分發，請自行從 MaxMind 下載後放到 `./nextassets_scanner/mmdb/` 目錄（agent 容器會以只讀方式掛載到 `/app/mmdb`），用於 ASN 與地理位置識別。
 
 ![image-20250713155509753](./assets/image-20250713155509753.png)
 
-6. 在分析平臺上查看對應的掃描結果。（因為作者掃了全網，平臺緩存設成了 12 小時 🧐，建議前期用語法搜索查自己掃過的網段，例如 `ip="192.168.50.0/24"`。），分析平臺會自動初始化數據庫 —— 建議庫名就叫 nextassets。查詢結果同樣帶緩存，每 12 分鐘刷新一次，所以最好等掃描跑完再查。
+## 本地開發
 
-```
-./nextassets_platform-v0.0.1-macos-arm64
-```
+- 後端：Go 1.26，`go run .`（需要可用的 PostgreSQL / Redis / NATS）。
+- 前端：pnpm 12 + Node 22，`pnpm install && pnpm dev`；`pnpm build` 產物會嵌入 Go 二進制（`dict/`）一起打包。
 
-![image-20250713155517716](./assets/image-20250713155517716.png)
+## 架構說明
 
-7. 最後，在分析平臺上看看你都掃到了什麼。玩得開心 :)
-
-## 技術實現
-
-目前系統主要分為三部分：探針（掃描器，初步完成）、分析平臺（態勢聚合，已完成）、評估平臺（基本實現，能夠對全部資產做安全分析，並集成 fscan 進行安全風險檢測）。
+系統分為兩大部分：**平臺**（Go 後端 + 內嵌前端的單體服務，態勢聚合與任務調度）和**掃描器**（分佈式探針 Agent）。
 
 ![image-20250709001409876](./assets/image-20250709001409876.png)
 
-探針只需要負責掃描，而趨勢、hunter 這類組件要考慮的東西就多得多了。探針只管採集資產信息並推送給分析平臺，分析平臺再對探針數據做歸類、進一步分析，並把結果可視化。
+- 平臺：Web UI、資產管理、語法搜索、系統設置，全部業務配置存於數據庫；通過 NATS（JetStream）向掃描節點分發任務並回收結果。
+- 掃描器：`nextassets_scanner agent` 模式啟動，連接 NATS 接收任務，雙引擎設計 —— `nextassets` 自研引擎（端口掃描 / HTTP 探測 / 截圖 / GeoIP）+ `fscan` 嵌入式 SDK 引擎（弱口令 / POC / 服務識別）。
+- 節點管理：在 Web 界面統一管理掃描節點，並支持騰訊雲 CVM 彈性節點一鍵拉起 / 銷毀。
+- 任務模型：項目 → 任務的層級結構，資產跨任務自動去重，並保留來源任務標記。
 
-掃描器獨立運行，可以分佈式部署到不同機器上，只要數據庫和平臺消息隊列的配置正確即可。
+掃描器獨立運行，可以分佈式部署到不同機器上，只要能回連平臺的 NATS 地址即可。
 
 我自己的掃描配置：從 Amazon、Vultr 之類的廠商各弄了三台 VPS，節點分佈在日本、美國、新加坡，以及中國香港、中國台灣等地區。掃描任務從這些節點發起，數據最終彙總回一台服務器。
 
@@ -126,7 +115,7 @@ redis:
 ```bash
 ip	查詢資產IP	ip="116.62.191.10"
 ip.port	端口 (context.ports)	支持 IN、=、!=
-domain	域名	domain="iloli.moe"
+domain	域名	domain="example.com"
 hash	資產hash	hash="c4ca4238a0b923820dcc509a6f75849b"
 country	國家	country="cn"
 province	省份	province="福建"

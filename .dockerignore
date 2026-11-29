@@ -1,0 +1,9 @@
+.git
+frontend/node_modules
+frontend/dist
+backend/dict
+scanner/mmdb
+scanner/*.mmdb
+scanner/scanner_run.exe
+*.exe
+.env

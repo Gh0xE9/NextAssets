@@ -1,0 +1,415 @@
+package v1
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	data "github.com/Gh0xE9/NextAssets/backend/db"
+	"gorm.io/gorm"
+
+	"github.com/gin-gonic/gin"
+)
+
+// CompatHandler 兼容层：为前端遗留的 /api/* 接口提供安全兜底。
+// 已实现的功能（dashboard/assets/projects/tasks）走真实数据；
+// 其余功能模块（指纹库、AI 助手、红队命令等）返回空数据结构，前端页面优雅显示「暂无数据」。
+type CompatHandler struct {
+	db        *gorm.DB
+	dashboard *DashboardHandler
+	assets    *AssetHandler
+}
+
+func NewCompatHandler(db *gorm.DB, dashboard *DashboardHandler, assets *AssetHandler) *CompatHandler {
+	return &CompatHandler{db: db, dashboard: dashboard, assets: assets}
+}
+
+func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
+	// 已实现功能的别名
+	d := r.Group("/dashboard")
+	h.dashboard.RegisterRoutes(d)
+
+	a := r.Group("/assets")
+	a.POST("/query", func(c *gin.Context) { c.Request.URL.Path = "/api/v1/assets/query"; h.assets.QueryAssets(c) })
+	a.GET("", func(c *gin.Context) {
+		// 遗留资产搜索:q 支持简单 DSL(ip="..."、domain="..."、title 含关键词)
+		// 以及纯关键词(对 ip/domain/title 模糊匹配)
+		q := strings.TrimSpace(c.Query("q"))
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "50"))
+		if page < 1 {
+			page = 1
+		}
+		if pageSize <= 0 || pageSize > 200 {
+			pageSize = 50
+		}
+		query := h.db.Model(&model.Asset{})
+		if q != "" {
+			if m := regexp.MustCompile(`^(\w+)\s*=\s*"?"?([^"\s]+)"?"?$`).FindStringSubmatch(q); m != nil {
+				switch strings.ToLower(m[1]) {
+				case "ip":
+					query = query.Where("ip = ?", m[2])
+				case "domain":
+					query = query.Where("domain = ?", m[2])
+				case "country":
+					query = query.Where("country = ?", m[2])
+				case "hash":
+					query = query.Where("hash = ?", m[2])
+				default:
+					query = query.Where("ip = ? OR domain = ?", m[2], m[2])
+				}
+			} else {
+				like := "%" + q + "%"
+				query = query.Where("ip ILIKE ? OR domain ILIKE ? OR context ILIKE ?", like, like, like)
+			}
+		}
+		var total int64
+		query.Count(&total)
+		var assets []model.Asset
+		query.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&assets)
+		c.JSON(http.StatusOK, gin.H{"assets": assets, "total": total, "page": page, "page_size": pageSize})
+	})
+	a.GET("/overview", func(c *gin.Context) {
+		// 真实统计:支持 project_id / task_id 过滤,资产经 asset_tasks 关联去重
+		// 每次 Count 都要全新的查询链(GORM session 复用会污染条件,报 missing FROM-clause)
+		buildAsset := func() *gorm.DB {
+			q := h.db.Table("assets").Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id")
+			if ps := c.Query("project_id"); ps != "" {
+				q = q.Where("asset_tasks.project_id = ?", ps)
+			}
+			if ts := c.Query("task_id"); ts != "" {
+				q = q.Where("asset_tasks.task_id = ?", ts)
+			}
+			return q.Distinct()
+		}
+		buildVuln := func(extra string) *gorm.DB {
+			q := h.db.Table("vuln").Joins("JOIN vuln_tasks ON vuln_tasks.vuln_id = vuln.id")
+			if ps := c.Query("project_id"); ps != "" {
+				q = q.Where("vuln_tasks.project_id = ?", ps)
+			}
+			if ts := c.Query("task_id"); ts != "" {
+				q = q.Where("vuln_tasks.task_id = ?", ts)
+			}
+			if extra != "" {
+				q = q.Where("risk ILIKE ?", "%"+extra+"%")
+			}
+			return q.Distinct()
+		}
+		var assetTotal, vulnTotal, high, medium, low, critical int64
+		buildAsset().Count(&assetTotal)
+		buildVuln("").Count(&vulnTotal)
+		buildVuln("危急").Count(&critical)
+		buildVuln("高").Count(&high)
+		buildVuln("中").Count(&medium)
+		buildVuln("低").Count(&low)
+		c.JSON(http.StatusOK, gin.H{
+			"total":         assetTotal,
+			"vulnerability": gin.H{"total": vulnTotal, "critical": critical, "high": high, "medium": medium, "low": low},
+		})
+	})
+	a.GET("/status", func(c *gin.Context) { emptyArray(c) })
+	// 资产详情:返回真实资产 + 空的子资源集合(前端子资源面板显示"暂无")
+	a.GET("/:id", func(c *gin.Context) {
+		id := c.Param("id")
+		var asset model.Asset
+		if err := h.db.First(&asset, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"asset": asset, "api_endpoints": []any{}, "sensitive_infos": []any{}})
+	})
+	a.GET("/:id/changes", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/api-endpoints", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/js-endpoints", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/js-intel", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{}) })
+	a.GET("/:id/sensitive-infos", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/directory-scans", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/fingerprints", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/spider-results", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/cors", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/js-source-maps", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/snapshots", func(c *gin.Context) { emptyArray(c) })
+	// 删除资产:直接删 assets 行(遗留前端按钮)
+	a.DELETE("/:id", func(c *gin.Context) {
+		id := c.Param("id")
+		var asset model.Asset
+		if err := h.db.First(&asset, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			return
+		}
+		h.db.Delete(&asset)
+		h.db.Exec("DELETE FROM asset_tasks WHERE asset_id = ?", id)
+		c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
+	})
+	// 重新扫描:为该资产当前哈希创建一个分布式扫描任务(目标=IP),走既有 NATS 下发链路
+	a.POST("/:id/rescan", func(c *gin.Context) {
+		id := c.Param("id")
+		var asset model.Asset
+		if err := h.db.First(&asset, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			return
+		}
+		var online node.ScannerNode
+		if err := h.db.Where("status = ?", "online").Order("id ASC").First(&online).Error; err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "没有在线扫描节点,请先在「分布式节点」添加并启动节点"})
+			return
+		}
+		var taskID uint
+		h.db.Raw("SELECT task_id FROM asset_tasks WHERE asset_id = ? ORDER BY task_id DESC LIMIT 1", id).Scan(&taskID)
+		params := map[string]any{
+			"ports": "1-10000", "threads": 100, "screenshot": true,
+			"timeout_sec": 3600, "engine": "nextassets",
+		}
+		pj, _ := json.Marshal(params)
+		tj, _ := json.Marshal([]string{asset.IP})
+		var projectID *uint
+		if taskID > 0 {
+			var pt node.ScanTask
+			if err := h.db.Select("project_id").First(&pt, taskID).Error; err == nil {
+				projectID = pt.ProjectID
+			}
+		}
+		task := node.ScanTask{
+			Name:      "资产重扫 " + asset.IP,
+			NodeID:    &online.ID,
+			ProjectID: projectID,
+			Engine:    "nextassets",
+			Targets:   string(tj),
+			Params:    string(pj),
+			Status:    "pending",
+		}
+		if err := h.db.Create(&task).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "创建任务失败"})
+			return
+		}
+		if js := data.JS(); js != nil {
+			tj2, _ := json.Marshal(gin.H{
+				"task_id": task.ID, "node_id": online.ID, "targets": []string{asset.IP},
+				"ports": "1-10000", "threads": 100, "screenshot": true,
+				"timeout_sec": 3600, "engine": "nextassets",
+			})
+			ctx2, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if _, err := js.Publish(ctx2, fmt.Sprintf("scan.tasks.%d", online.ID), tj2); err == nil {
+				h.db.Model(&task).Update("status", "dispatched")
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "重扫任务已下发", "task_id": task.ID})
+	})
+	a.POST("/batch-screenshot", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	a.POST("/cleanup/orphans", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+
+	// 未实现模块的空数据兜底
+	// 真实项目数据(遗留前端形状 {id,name,description,token_usage})
+	r.GET("/projects", func(c *gin.Context) {
+		type row struct {
+			node.Project
+			TaskCount int64 `json:"task_count"`
+		}
+		var projects []node.Project
+		h.db.Order("id DESC").Find(&projects)
+		out := make([]gin.H, 0, len(projects))
+		for _, p := range projects {
+			var n int64
+			h.db.Model(&node.ScanTask{}).Where("project_id = ?", p.ID).Count(&n)
+			out = append(out, gin.H{"id": p.ID, "name": p.Name, "description": p.Description, "token_usage": 0, "task_count": n})
+		}
+		c.JSON(http.StatusOK, out)
+	})
+	r.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	// 真实扫描任务映射为遗留 Task 形状
+	r.GET("/tasks", func(c *gin.Context) {
+		var tasks []node.ScanTask
+		q := h.db.Order("id DESC")
+		if ps := c.Query("project_id"); ps != "" {
+			q = q.Where("project_id = ?", ps)
+		}
+		q.Limit(200).Find(&tasks)
+		out := make([]gin.H, 0, len(tasks))
+		for _, t := range tasks {
+			out = append(out, legacyTaskShape(h.db, t))
+		}
+		c.JSON(http.StatusOK, out)
+	})
+	r.POST("/tasks", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	r.GET("/tasks/logs", func(c *gin.Context) { emptyArray(c) })
+	r.GET("/tasks/logs/latest", func(c *gin.Context) { c.JSON(200, gin.H{}) })
+	r.GET("/tasks/next-runs", func(c *gin.Context) { emptyArray(c) })
+	// 项目维度任务列表(遗留形状)
+	r.GET("/projects/:id/tasks", func(c *gin.Context) {
+		id := c.Param("id")
+		var tasks []node.ScanTask
+		h.db.Where("project_id = ?", id).Order("id DESC").Limit(200).Find(&tasks)
+		out := make([]gin.H, 0, len(tasks))
+		for _, t := range tasks {
+			out = append(out, legacyTaskShape(h.db, t))
+		}
+		c.JSON(http.StatusOK, out)
+	})
+	// 任务执行图:节点=项目内任务+发现的资产,边=任务→资产
+	r.GET("/projects/:id/task-graph", func(c *gin.Context) {
+		pid := c.Param("id")
+		var tasks []node.ScanTask
+		h.db.Where("project_id = ?", pid).Order("id ASC").Limit(200).Find(&tasks)
+		type gnode struct {
+			ID        string `json:"id"`
+			Type      string `json:"type"`
+			Label     string `json:"label"`
+			TaskID    uint   `json:"task_id,omitempty"`
+			AssetID   int64  `json:"asset_id,omitempty"`
+			ProjectID *uint  `json:"project_id,omitempty"`
+			Alive     bool   `json:"alive,omitempty"`
+		}
+		type gedge struct {
+			Source string `json:"source"`
+			Target string `json:"target"`
+			Label  string `json:"label,omitempty"`
+		}
+		nodes := []gnode{}
+		edges := []gedge{}
+		statusText := map[string]string{"pending": "待执行", "dispatched": "已下发", "running": "运行中", "completed": "已完成", "failed": "失败", "cancelled": "已取消"}
+		taskIDs := []uint{}
+		for _, t := range tasks {
+			nodes = append(nodes, gnode{ID: fmt.Sprintf("task_%d", t.ID), Type: "task", Label: t.Name + " (" + statusText[t.Status] + ")", TaskID: t.ID, ProjectID: t.ProjectID})
+			taskIDs = append(taskIDs, t.ID)
+		}
+		if len(taskIDs) > 0 {
+			var rows []struct {
+				AssetID int64
+				TaskID  uint
+				IP      string
+				Domain  string
+			}
+			h.db.Table("asset_tasks").
+				Select("asset_tasks.asset_id AS asset_id, asset_tasks.task_id AS task_id, assets.ip AS ip, assets.domain AS domain").
+				Joins("JOIN assets ON assets.id = asset_tasks.asset_id").
+				Where("asset_tasks.task_id IN ?", taskIDs).Limit(300).Scan(&rows)
+			seen := map[string]bool{}
+			hostByIP := map[string]string{}
+			for _, r := range rows {
+				// 同一 IP(含多端口资产)只保留一个主机节点,避免图谱重复散点
+				nid, ok := hostByIP[r.IP]
+				if !ok {
+					nid = fmt.Sprintf("host_%d", r.AssetID)
+					hostByIP[r.IP] = nid
+				}
+				if !seen[nid] {
+					seen[nid] = true
+					label := r.IP
+					if r.Domain != "" {
+						label = r.Domain
+					}
+					nodes = append(nodes, gnode{ID: nid, Type: "host", Label: label, AssetID: r.AssetID, Alive: true})
+				}
+				edges = append(edges, gedge{Source: fmt.Sprintf("task_%d", r.TaskID), Target: nid})
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"project_id": pid, "nodes": nodes, "edges": edges})
+	})
+	// 扫描进度查询(当前所有已入库任务均为终态,统一返回 completed)
+	r.GET("/progress/:id", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "completed", "current": 0, "total": 0, "message": ""})
+	})
+	// 任务维度资产(分页,遗留 AssetsResponse 形状)
+	r.GET("/tasks/:id/assets", func(c *gin.Context) {
+		taskID := c.Param("id")
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "50"))
+		if page < 1 {
+			page = 1
+		}
+		if pageSize <= 0 || pageSize > 200 {
+			pageSize = 50
+		}
+		var total int64
+		h.db.Table("assets").
+			Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
+			Where("asset_tasks.task_id = ?", taskID).Distinct().Count(&total)
+		var assets []model.Asset
+		h.db.Distinct().
+			Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
+			Where("asset_tasks.task_id = ?", taskID).
+			Order("assets.id DESC").
+			Offset((page - 1) * pageSize).Limit(pageSize).Find(&assets)
+		// 遗留前端还要 task 对象(展示任务名/类型)
+		var taskRow node.ScanTask
+		h.db.First(&taskRow, taskID)
+		c.JSON(http.StatusOK, gin.H{
+			"task":      legacyTaskShape(h.db, taskRow),
+			"total":     total,
+			"page":      page,
+			"page_size": pageSize,
+			"assets":    assets,
+		})
+	})
+	r.GET("/tasks/scheduler-status", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "stopped", "enabled": false, "scheduler_running": false, "tasks": []any{}})
+	})
+	r.POST("/tasks/scheduler/start", func(c *gin.Context) { c.JSON(200, gin.H{"status": "stopped"}) })
+	r.POST("/tasks/scheduler/stop", func(c *gin.Context) { c.JSON(200, gin.H{"status": "stopped"}) })
+	r.GET("/fingerprints", func(c *gin.Context) { emptyArray(c) })
+	r.POST("/fingerprints/import", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	r.GET("/agents", func(c *gin.Context) { emptyArray(c) })
+	r.GET("/agent/overview", func(c *gin.Context) { c.JSON(200, gin.H{}) })
+	r.GET("/agent/project-overview", func(c *gin.Context) { c.JSON(200, gin.H{}) })
+	r.GET("/agent/runs", func(c *gin.Context) { emptyArray(c) })
+	r.GET("/agent/setting", func(c *gin.Context) { c.JSON(200, gin.H{"enabled": false}) })
+	r.GET("/ai/chat/sessions", func(c *gin.Context) { emptyArray(c) })
+	r.POST("/ai/chat/sessions", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"session_key": fmt.Sprintf("local-%d", time.Now().UnixMilli()), "title": "新会话", "scope": "home"})
+	})
+	r.GET("/ai/chat/sessions/:key", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"session": gin.H{"session_key": c.Param("key")}, "messages": []any{}})
+	})
+	// AI 对话(功能未启用,返回友好 SSE 提示流,避免前端解析报错)
+	r.POST("/ai/chat", func(c *gin.Context) {
+		c.Header("Content-Type", "text/event-stream")
+		msg := "AI 助手功能未启用,请在系统设置中配置 LLM 后使用。"
+		c.String(http.StatusOK, "data: %s\n\ndata: [DONE]\n\n", msg)
+	})
+	r.GET("/api-balances", func(c *gin.Context) { emptyArray(c) })
+	r.GET("/asset-groups", func(c *gin.Context) { emptyArray(c) })
+	r.GET("/redteam-commands", func(c *gin.Context) { emptyArray(c) })
+	r.GET("/system/settings", func(c *gin.Context) { c.JSON(200, gin.H{}) })
+	r.POST("/system/settings/llm/test", func(c *gin.Context) { c.JSON(200, gin.H{"success": false, "message": "功能未启用"}) })
+	r.POST("/system/settings/feishu/test", func(c *gin.Context) { c.JSON(200, gin.H{"success": false, "message": "功能未启用"}) })
+}
+
+func emptyList(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{"list": []any{}, "total": 0})
+}
+
+// emptyArray 返回空数组:遗留前端 hooks 对列表接口做 .filter/.map,
+// 必须返回数组而不是 {"list":...} 对象,否则整页白屏。
+func emptyArray(c *gin.Context) {
+	c.JSON(http.StatusOK, []any{})
+}
+
+// legacyTaskShape 把 ScanTask 映射为遗留前端 Task 形状
+func legacyTaskShape(db *gorm.DB, t node.ScanTask) gin.H {
+	var assetCount int64
+	db.Table("asset_tasks").Where("task_id = ?", t.ID).Count(&assetCount)
+	return gin.H{
+		"asset_count":      assetCount,
+		"id":               t.ID,
+		"project_id":       t.ProjectID,
+		"task_type":        "distributed_scan",
+		"name":             t.Name,
+		"query_type":       "targets",
+		"query_value":      t.Targets,
+		"enabled":          t.Status == "running" || t.Status == "dispatched" || t.Status == "pending",
+		"interval_minutes": 0,
+		"last_run_at":      t.FinishedAt,
+		"pages":            0,
+		"run_count":        0,
+		"status":           t.Status,
+		"progress":         t.Progress,
+	}
+}

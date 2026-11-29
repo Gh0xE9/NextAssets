@@ -1,0 +1,4 @@
+overrides:
+  "@rc-component/util": 1.14.1
+onlyBuiltDependencies:
+  - esbuild

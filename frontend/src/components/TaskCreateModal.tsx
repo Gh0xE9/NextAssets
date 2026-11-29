@@ -1,0 +1,766 @@
+import { reportError } from "../api/client";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Button,
+  Card,
+  Col,
+  Divider,
+  Descriptions,
+  Input,
+  InputNumber,
+  Modal,
+  Row,
+  Segmented,
+  Select,
+  Slider,
+  Space,
+  Statistic,
+  Steps,
+  Switch,
+  Tag,
+  Typography,
+  message,
+} from "antd";
+import { PlusOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import type { AxiosError } from "axios";
+import { parseTargets, summarizeTargets, validTargetValues } from "../utils/parseTargets";
+import {
+  type DistProject,
+  type DistScanTask,
+  type ScanNode,
+  createProjectV1,
+  createScanTask,
+  listNodes,
+  listProjectsV1,
+} from "../api/dist";
+
+const { TextArea } = Input;
+const { Text, Paragraph } = Typography;
+
+export const TASK_CREATED_EVENT = "nextassets:scan-task-created";
+
+/** 通知所有页面刷新任务列表 */
+export function emitTaskCreated() {
+  window.dispatchEvent(new CustomEvent(TASK_CREATED_EVENT));
+}
+
+function getErrMsg(err: unknown): string {
+  const e = err as AxiosError<{ error?: string; message?: string }>;
+  return (
+    e?.response?.data?.error ??
+    e?.response?.data?.message ??
+    (e as Error)?.message ??
+    "操作失败"
+  );
+}
+
+// ---------- 端口预设 ----------
+const TOP1000_PORTS =
+  Array.from({ length: 1024 }, (_, i) => String(i + 1)).join(",") +
+  ",1433,1521,1723,2049,2082,2083,2086,2087,2121,2181,2375,2376,2379,2425,2601,3000,3128,3260,3306,3389,3690,4443,4444,4567,4700,5000,5060,5222,5269,5432,5555,5601,5800,5900,5984,6000,6379,6443,6566,6666,6667,6881,7001,7002,7077,8000,8008,8009,8080,8081,8088,8089,8181,8443,8444,8649,8888,9000,9001,9090,9100,9200,9300,9418,9600,9999,10000,10050,10051,11211,15672,27017,27018,28017,50000,50070,55443,61616,18080,18081";
+
+const PORT_PRESETS = [
+  { value: "80,443,8080,8443", label: "常用Web 80,443,8080,8443" },
+  { value: "top1000", label: "Top1000" },
+  { value: "1-65535", label: "全端口 1-65535" },
+  { value: "3306,5432,6379,9200,27017", label: "数据库 3306,5432,6379,9200,27017" },
+  { value: "22,80,135,139,443,445,3389", label: "内网常见 22,80,135,139,443,445,3389" },
+];
+
+const PORT_LABEL_TO_VALUE: Record<string, string> = Object.fromEntries(
+  PORT_PRESETS.map((p) => [p.label, p.value === "top1000" ? "Top1000" : p.value]),
+);
+
+const TIMEOUT_OPTIONS = [
+  { value: 600, label: "600 秒（10 分钟）" },
+  { value: 1800, label: "1800 秒（30 分钟）" },
+  { value: 3600, label: "3600 秒（1 小时）" },
+  { value: 7200, label: "7200 秒（2 小时）" },
+  { value: "custom", label: "自定义" },
+];
+
+const FSCAN_MODES = [
+  { value: "all", label: "all 全部" },
+  { value: "webscan", label: "webscan Web 扫描" },
+  { value: "hostscan", label: "hostscan 主机扫描" },
+  { value: "osscan", label: "osscan 系统扫描" },
+  { value: "brute", label: "brute 爆破" },
+  { value: "poc", label: "poc POC 检测" },
+];
+
+const ENGINE_MAP: Record<string, { color: string; label: string }> = {
+  nextassets: { color: "geekblue", label: "NextAssets 引擎" },
+  fscan: { color: "purple", label: "fscan 引擎" },
+};
+
+function engineTag(engine?: string) {
+  const info =
+    ENGINE_MAP[engine ?? "nextassets"] ?? { color: "default", label: engine ?? "未知引擎" };
+  return <Tag color={info.color}>{info.label}</Tag>;
+}
+
+export interface TaskCreateModalProps {
+  open: boolean;
+  onClose: () => void;
+  /** 固定项目（项目详情页使用），设置后不可修改所属项目 */
+  fixedProjectId?: number | string | null;
+}
+
+function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps) {
+  const [nodes, setNodes] = useState<ScanNode[]>([]);
+  const [projects, setProjects] = useState<DistProject[]>([]);
+
+  const [step, setStep] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Step 3 任务名称
+  const [taskName, setTaskName] = useState("");
+  const [taskNameTouched, setTaskNameTouched] = useState(false);
+
+  // Step 1 目标
+  const [targetsText, setTargetsText] = useState("");
+  // Step 2 参数
+  const [engine, setEngine] = useState<"nextassets" | "fscan">("nextassets");
+  const [portMode, setPortMode] = useState<string>("常用Web 80,443,8080,8443");
+  const [customPorts, setCustomPorts] = useState<string[]>([]);
+  const [portInput, setPortInput] = useState("");
+  const [threads, setThreads] = useState(100);
+  const [timeoutMode, setTimeoutMode] = useState<number | "custom">(3600);
+  const [customTimeout, setCustomTimeout] = useState<number>(3600);
+  const [tags, setTags] = useState<string[]>([]);
+  const [brute, setBrute] = useState(false);
+  const [screenshot, setScreenshot] = useState(false);
+  // fscan 专属
+  const [fscanMode, setFscanMode] = useState("all");
+  const [fscanNobr, setFscanNobr] = useState(false);
+  const [fscanNopoc, setFscanNopoc] = useState(false);
+  const [fscanNp, setFscanNp] = useState(false);
+  const [fscanAo, setFscanAo] = useState(false);
+  const [fscanWt, setFscanWt] = useState<number | null>(5);
+  const [fscanProxy, setFscanProxy] = useState("");
+  const [fscanPocname, setFscanPocname] = useState("");
+  // Step 3 确认
+  const [projectId, setProjectId] = useState<number | null>(null);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [newProjectName, setNewProjectName] = useState("");
+  const [newProjectDesc, setNewProjectDesc] = useState("");
+  const [newProjectSaving, setNewProjectSaving] = useState(false);
+  const [nodeId, setNodeId] = useState<number | string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    (async () => {
+      try {
+        const res = await listNodes();
+        setNodes(Array.isArray(res.data) ? res.data : []);
+      } catch (err) {
+        console.error("加载节点失败", err);
+      }
+      try {
+        const res = await listProjectsV1();
+        setProjects(Array.isArray(res.data?.list) ? res.data.list : []);
+      } catch (err) {
+        console.error("加载项目失败", err);
+      }
+    })();
+  }, [open]);
+
+  const parsedTargets = useMemo(() => parseTargets(targetsText), [targetsText]);
+  const targetSummary = useMemo(() => summarizeTargets(parsedTargets), [parsedTargets]);
+
+  const resolvedPorts = useMemo(() => {
+    if (portMode === "__custom__") return customPorts.join(",");
+    if (portMode === "Top1000") return TOP1000_PORTS;
+    return PORT_LABEL_TO_VALUE[portMode] ?? portMode;
+  }, [portMode, customPorts]);
+
+  const effectiveTimeout = timeoutMode === "custom" ? customTimeout : (timeoutMode as number);
+
+  const defaultName = useMemo(() => {
+    const first = validTargetValues(parsedTargets)[0] ?? "";
+    const ts = new Date()
+      .toLocaleString("zh-CN", { hour12: false })
+      .replace(/[/:\s]/g, "-");
+    return first ? `${first}-${ts}` : "";
+  }, [parsedTargets]);
+
+  useEffect(() => {
+    if (!open) return;
+    setStep(0);
+    setTaskName("");
+    setTaskNameTouched(false);
+    setTargetsText("");
+    setEngine("nextassets");
+    setPortMode("常用Web 80,443,8080,8443");
+    setCustomPorts([]);
+    setPortInput("");
+    setThreads(100);
+    setTimeoutMode(3600);
+    setCustomTimeout(3600);
+    setTags([]);
+    setBrute(false);
+    setScreenshot(false);
+    setFscanMode("all");
+    setFscanNobr(false);
+    setFscanNopoc(false);
+    setFscanNp(false);
+    setFscanAo(false);
+    setFscanWt(5);
+    setFscanProxy("");
+    setFscanPocname("");
+    setProjectId(fixedProjectId != null ? Number(fixedProjectId) : null);
+    setNewProjectOpen(false);
+    setNewProjectName("");
+    setNewProjectDesc("");
+    setNodeId(null);
+  }, [open, fixedProjectId]);
+
+  const addPortChip = () => {
+    const raw = portInput.trim();
+    if (!/^\d+(-\d+)?$/.test(raw)) {
+      message.warning("端口格式：单个端口如 443，或范围如 1000-2000");
+      return;
+    }
+    if (customPorts.includes(raw)) {
+      setPortInput("");
+      return;
+    }
+    setCustomPorts([...customPorts, raw]);
+    setPortInput("");
+  };
+
+  const removePortChip = (p: string) => {
+    setCustomPorts(customPorts.filter((x) => x !== p));
+  };
+
+  const createInlineProject = async () => {
+    if (!newProjectName.trim()) {
+      message.warning("请输入项目名称");
+      return;
+    }
+    try {
+      setNewProjectSaving(true);
+      const res = await createProjectV1({
+        name: newProjectName.trim(),
+        description: newProjectDesc.trim(),
+      });
+      message.success("项目已创建");
+      const created = res.data;
+      const fres = await listProjectsV1();
+      setProjects(Array.isArray(fres.data?.list) ? fres.data.list : []);
+      if (created?.id != null) setProjectId(Number(created.id));
+      setNewProjectOpen(false);
+      setNewProjectName("");
+      setNewProjectDesc("");
+    } catch (err) {
+      reportError(err);
+    } finally {
+      setNewProjectSaving(false);
+    }
+  };
+
+  const goNext = () => {
+    if (step === 0) {
+      if (validTargetValues(parsedTargets).length === 0) {
+        message.warning("请输入至少一个有效的扫描目标（IP / 网段 / 域名 / URL）");
+        return;
+      }
+      setStep(1);
+      return;
+    }
+    if (step === 1) {
+      if (portMode === "__custom__" && customPorts.length === 0) {
+        message.warning("自定义端口模式至少添加一个端口");
+        return;
+      }
+      if (timeoutMode === "custom" && (!customTimeout || customTimeout < 1)) {
+        message.warning("请输入有效的自定义超时时间（秒）");
+        return;
+      }
+      setStep(2);
+      return;
+    }
+  };
+
+  const handleSubmit = async () => {
+    const targets = validTargetValues(parsedTargets);
+    if (targets.length === 0) {
+      message.warning("请输入至少一个有效的扫描目标（IP / 网段 / 域名 / URL）");
+      return;
+    }
+    const name = taskNameTouched ? taskName.trim() : (taskName.trim() || defaultName);
+    if (!name) {
+      message.warning("请输入任务名称");
+      return;
+    }
+    const fscanOpts: Record<string, string> =
+      engine === "fscan"
+        ? {
+            "-m": fscanMode,
+            ...(fscanNobr ? { "-nobr": "" } : {}),
+            ...(fscanNopoc ? { "-nopoc": "" } : {}),
+            ...(fscanNp ? { "-np": "" } : {}),
+            ...(fscanAo ? { "-ao": "" } : {}),
+            ...(fscanWt != null ? { "-wt": String(fscanWt) } : {}),
+            ...(fscanProxy.trim() ? { "-proxy": fscanProxy.trim() } : {}),
+            ...(fscanPocname.trim() ? { "-pocname": fscanPocname.trim() } : {}),
+          }
+        : {};
+    try {
+      setSubmitting(true);
+      const created = await createScanTask({
+        name,
+        targets,
+        ports: resolvedPorts || undefined,
+        threads,
+        brute,
+        screenshot,
+        tags,
+        timeout_sec: effectiveTimeout,
+        node_id: nodeId ?? null,
+        engine,
+        project_id: fixedProjectId != null ? Number(fixedProjectId) : projectId,
+        fscan_opts: engine === "fscan" ? fscanOpts : undefined,
+      });
+      message.success("扫描任务已下发");
+      emitTaskCreated();
+      onClose();
+      return created.data as DistScanTask;
+    } catch (err) {
+      reportError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const onlineNodes = nodes.filter((n) => n.status === "online");
+
+  return (
+    <Modal
+      title="新建扫描"
+      open={open}
+      width="min(920px, calc(100vw - 32px))"
+      styles={{ body: { maxHeight: "65vh", overflowY: "auto", overflowX: "hidden" } }}
+      onCancel={onClose}
+      footer={
+        <Space wrap>
+          <Button onClick={onClose}>取消</Button>
+          {step > 0 && <Button onClick={() => setStep(step - 1)}>上一步</Button>}
+          {step < 2 && (
+            <Button type="primary" onClick={goNext}>
+              下一步
+            </Button>
+          )}
+          {step === 2 && (
+            <Button
+              type="primary"
+              icon={<ThunderboltOutlined />}
+              loading={submitting}
+              onClick={handleSubmit}
+            >
+              确认下发
+            </Button>
+          )}
+        </Space>
+      }
+    >
+      <Steps
+        current={step}
+        size="small"
+        style={{ marginTop: 8, marginBottom: 24 }}
+        items={[{ title: "目标" }, { title: "参数" }, { title: "确认" }]}
+      />
+
+      {/* Step 1 目标 */}
+      {step === 0 && (
+        <>
+          <TextArea
+            rows={7}
+            value={targetsText}
+            onChange={(e) => setTargetsText(e.target.value)}
+            placeholder={
+              "支持混合粘贴，每行一个，自动识别：\n192.168.1.0/24 （网段）\n10.0.0.1 （IP）\nexample.com （域名）\nhttps://example.com/path （URL，自动提取域名）"
+            }
+          />
+          {targetsText.trim() !== "" && (
+            <Card size="small" style={{ marginTop: 12 }} title="目标解析预览">
+              <Row gutter={[16, 12]}>
+                <Col xs={12} sm={8} md={6}>
+                  <Statistic title="IP 个数" value={targetSummary.ips} valueStyle={{ fontSize: 20 }} />
+                </Col>
+                <Col xs={12} sm={8} md={6}>
+                  <Statistic
+                    title="网段个数"
+                    value={targetSummary.cidrs}
+                    suffix={
+                      targetSummary.cidrs > 0
+                        ? `（展开约 ${targetSummary.cidrHosts} 台主机）`
+                        : ""
+                    }
+                    valueStyle={{ fontSize: 20 }}
+                  />
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <Statistic title="域名个数" value={targetSummary.domains} valueStyle={{ fontSize: 20 }} />
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <Statistic
+                    title="合计资产数"
+                    value={targetSummary.totalHosts}
+                    valueStyle={{ fontSize: 20, color: "#1677ff" }}
+                  />
+                </Col>
+                <Col xs={12} sm={8} md={4}>
+                  <Statistic
+                    title="无法识别"
+                    value={targetSummary.invalid}
+                    valueStyle={{
+                      fontSize: 20,
+                      color: targetSummary.invalid > 0 ? "#faad14" : undefined,
+                    }}
+                  />
+                </Col>
+              </Row>
+              {targetSummary.invalid > 0 && (
+                <Paragraph type="warning" style={{ marginTop: 8, marginBottom: 0 }}>
+                  有 {targetSummary.invalid} 条无法识别的输入将被忽略。
+                </Paragraph>
+              )}
+            </Card>
+          )}
+        </>
+      )}
+
+      {/* Step 2 参数 */}
+      {step === 1 && (
+        <>
+          <div style={{ marginBottom: 16 }}>
+            <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>扫描引擎</Text>
+            <Segmented
+              value={engine}
+              onChange={(v) => setEngine(v as "nextassets" | "fscan")}
+              options={[
+                { value: "nextassets", label: "NextAssets" },
+                { value: "fscan", label: "fscan" },
+              ]}
+            />
+          </div>
+
+          <Divider plain>公共参数</Divider>
+          <Row gutter={[16, 12]}>
+            <Col xs={24} md={16}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>端口</Text>
+              <Select
+                style={{ width: "100%" }}
+                value={portMode}
+                onChange={(v) => setPortMode(v)}
+                options={[
+                  ...PORT_PRESETS.map((p) => ({ value: p.label, label: p.label })),
+                  { value: "__custom__", label: "自定义" },
+                ]}
+              />
+              {portMode === "__custom__" && (
+                <div style={{ marginTop: 8 }}>
+                  <Space.Compact style={{ width: "100%" }}>
+                    <Input
+                      value={portInput}
+                      onChange={(e) => setPortInput(e.target.value)}
+                      onPressEnter={addPortChip}
+                      placeholder='单个端口 "443" 或范围 "1000-2000"，回车添加'
+                    />
+                    <Button onClick={addPortChip}>添加</Button>
+                  </Space.Compact>
+                  <div style={{ marginTop: 8 }}>
+                    {customPorts.length === 0 ? (
+                      <Text type="secondary">尚未添加端口</Text>
+                    ) : (
+                      <Space wrap size={4}>
+                        {customPorts.map((p) => (
+                          <Tag key={p} closable onClose={() => removePortChip(p)} color="blue">
+                            {p}
+                          </Tag>
+                        ))}
+                      </Space>
+                    )}
+                  </div>
+                </div>
+              )}
+            </Col>
+            <Col xs={24} md={8}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>并发线程：{threads}</Text>
+              <Slider min={1} max={1000} value={threads} onChange={(v) => setThreads(v)} />
+            </Col>
+          </Row>
+          <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
+            <Col xs={24} md={8}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>超时</Text>
+              <Select
+                style={{ width: "100%" }}
+                value={timeoutMode}
+                onChange={(v) => setTimeoutMode(v as number | "custom")}
+                options={TIMEOUT_OPTIONS}
+              />
+              {timeoutMode === "custom" && (
+                <InputNumber
+                  style={{ width: "100%", marginTop: 8 }}
+                  min={1}
+                  max={86400}
+                  value={customTimeout}
+                  onChange={(v) => setCustomTimeout(v ?? 3600)}
+                  addonAfter="秒"
+                />
+              )}
+            </Col>
+            <Col xs={24} md={16}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>标签</Text>
+              <Select
+                mode="tags"
+                style={{ width: "100%" }}
+                value={tags}
+                onChange={(v) => setTags(v)}
+                placeholder="输入后回车添加标签，可多个"
+                open={false}
+              />
+            </Col>
+          </Row>
+
+          {engine === "nextassets" && (
+            <>
+              <Divider plain>NextAssets 引擎</Divider>
+              <Row gutter={[16, 12]}>
+                <Col xs={24} sm={12} md={8}>
+                  <Space>
+                    <Text>弱口令爆破</Text>
+                    <Switch checked={brute} onChange={setBrute} checkedChildren="开" unCheckedChildren="关" />
+                  </Space>
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <Space>
+                    <Text>网站截图</Text>
+                    <Switch
+                      checked={screenshot}
+                      onChange={setScreenshot}
+                      checkedChildren="开"
+                      unCheckedChildren="关"
+                    />
+                  </Space>
+                </Col>
+              </Row>
+            </>
+          )}
+
+          {engine === "fscan" && (
+            <>
+              <Divider plain>fscan 引擎</Divider>
+              <Row gutter={[16, 12]}>
+                <Col xs={24} sm={12} md={8}>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>扫描模式（-m）</Text>
+                  <Select
+                    style={{ width: "100%" }}
+                    value={fscanMode}
+                    onChange={(v) => setFscanMode(v)}
+                    options={FSCAN_MODES}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>Web 超时（wt，秒）</Text>
+                  <InputNumber
+                    style={{ width: "100%" }}
+                    min={1}
+                    max={600}
+                    value={fscanWt ?? undefined}
+                    onChange={(v) => setFscanWt(v)}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>代理（proxy，可选）</Text>
+                  <Input
+                    value={fscanProxy}
+                    onChange={(e) => setFscanProxy(e.target.value)}
+                    placeholder="例如 http://127.0.0.1:8080"
+                  />
+                </Col>
+              </Row>
+              <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
+                <Col xs={24} md={8}>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>POC 名称过滤（pocname，可选）</Text>
+                  <Input
+                    value={fscanPocname}
+                    onChange={(e) => setFscanPocname(e.target.value)}
+                    placeholder="例如 shiro"
+                  />
+                </Col>
+                <Col xs={24} md={16}>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>开关组</Text>
+                  <Space wrap size={16}>
+                    <span>
+                      <Text style={{ marginRight: 8 }}>禁用爆破 -nobr</Text>
+                      <Switch size="small" checked={fscanNobr} onChange={setFscanNobr} />
+                    </span>
+                    <span>
+                      <Text style={{ marginRight: 8 }}>禁用POC -nopoc</Text>
+                      <Switch size="small" checked={fscanNopoc} onChange={setFscanNopoc} />
+                    </span>
+                    <span>
+                      <Text style={{ marginRight: 8 }}>禁用ping -np</Text>
+                      <Switch size="small" checked={fscanNp} onChange={setFscanNp} />
+                    </span>
+                    <span>
+                      <Text style={{ marginRight: 8 }}>仅存活 -ao</Text>
+                      <Switch size="small" checked={fscanAo} onChange={setFscanAo} />
+                    </span>
+                  </Space>
+                </Col>
+              </Row>
+            </>
+          )}
+        </>
+      )}
+
+      {/* Step 3 确认 */}
+      {step === 2 && (
+        <>
+          <Row gutter={[16, 12]}>
+            <Col xs={24} md={12}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
+                任务名称 <Text type="danger">*</Text>
+              </Text>
+              <Input
+                value={taskName || defaultName}
+                onChange={(e) => {
+                  setTaskName(e.target.value);
+                  setTaskNameTouched(true);
+                }}
+                placeholder={defaultName || "例如：内网扫描 - 周期巡检"}
+                maxLength={128}
+              />
+            </Col>
+            <Col xs={24} md={12}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>目标节点</Text>
+              <Select
+                style={{ width: "100%" }}
+                value={nodeId}
+                onChange={(v) => setNodeId(v)}
+                allowClear
+                placeholder="自动分配"
+                options={[
+                  { value: null, label: "自动分配" },
+                  ...onlineNodes.map((n) => ({
+                    value: n.id,
+                    label: `${n.name}（${n.region ?? "-"}）`,
+                  })),
+                ]}
+              />
+            </Col>
+          </Row>
+
+          {fixedProjectId == null && (
+            <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
+              <Col xs={24} md={12}>
+                <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>所属项目（可选）</Text>
+                <Select
+                  style={{ width: "100%" }}
+                  value={projectId}
+                  onChange={(v) => setProjectId(v ?? null)}
+                  allowClear
+                  placeholder="不选择则不归属项目"
+                  options={projects.map((p) => ({ value: Number(p.id), label: p.name }))}
+                />
+                <Button
+                  size="small"
+                  type="link"
+                  icon={<PlusOutlined />}
+                  style={{ paddingLeft: 0, marginTop: 4 }}
+                  onClick={() => setNewProjectOpen(true)}
+                >
+                  新建项目
+                </Button>
+                {newProjectOpen && (
+                  <Card size="small" style={{ marginTop: 8 }}>
+                    <Input
+                      placeholder="项目名称"
+                      value={newProjectName}
+                      onChange={(e) => setNewProjectName(e.target.value)}
+                      style={{ marginBottom: 8 }}
+                    />
+                    <Input
+                      placeholder="项目描述（可选）"
+                      value={newProjectDesc}
+                      onChange={(e) => setNewProjectDesc(e.target.value)}
+                      style={{ marginBottom: 8 }}
+                    />
+                    <Space>
+                      <Button
+                        size="small"
+                        type="primary"
+                        loading={newProjectSaving}
+                        onClick={createInlineProject}
+                      >
+                        创建
+                      </Button>
+                      <Button size="small" onClick={() => setNewProjectOpen(false)}>
+                        取消
+                      </Button>
+                    </Space>
+                  </Card>
+                )}
+              </Col>
+            </Row>
+          )}
+
+          <Divider />
+          <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small" bordered={false}>
+            <Descriptions.Item label="引擎">{engineTag(engine)}</Descriptions.Item>
+            <Descriptions.Item label="并发线程">{threads}</Descriptions.Item>
+            <Descriptions.Item label="超时">{effectiveTimeout} 秒</Descriptions.Item>
+            {engine === "fscan" ? (
+              <Descriptions.Item label="fscan 参数" span={{ xs: 1, sm: 2, md: 3 }}>
+                <Space wrap size={4}>
+                  <Tag color="purple">-m {fscanMode}</Tag>
+                  {fscanNobr && <Tag color="purple">-nobr</Tag>}
+                  {fscanNopoc && <Tag color="purple">-nopoc</Tag>}
+                  {fscanNp && <Tag color="purple">-np</Tag>}
+                  {fscanAo && <Tag color="purple">-ao</Tag>}
+                  {fscanWt != null && <Tag color="purple">-wt {fscanWt}</Tag>}
+                  {fscanProxy.trim() && <Tag color="purple">-proxy {fscanProxy.trim()}</Tag>}
+                  {fscanPocname.trim() && <Tag color="purple">-pocname {fscanPocname.trim()}</Tag>}
+                </Space>
+              </Descriptions.Item>
+            ) : (
+              <Descriptions.Item label="引擎选项" span={{ xs: 1, sm: 2, md: 3 }}>
+                <Space wrap size={4}>
+                  <Tag color={brute ? "geekblue" : "default"}>弱口令爆破 {brute ? "开" : "关"}</Tag>
+                  <Tag color={screenshot ? "geekblue" : "default"}>网站截图 {screenshot ? "开" : "关"}</Tag>
+                </Space>
+              </Descriptions.Item>
+            )}
+            <Descriptions.Item label="端口" span={{ xs: 1, sm: 2, md: 3 }}>
+              <Paragraph style={{ marginBottom: 0 }} ellipsis={{ rows: 2 }} copyable={resolvedPorts.length < 200}>
+                {resolvedPorts || "-"}
+              </Paragraph>
+            </Descriptions.Item>
+            {tags.length > 0 && (
+              <Descriptions.Item label="标签" span={{ xs: 1, sm: 2, md: 3 }}>
+                <Space wrap size={4}>
+                  {tags.map((t) => (
+                    <Tag key={t}>{t}</Tag>
+                  ))}
+                </Space>
+              </Descriptions.Item>
+            )}
+            <Descriptions.Item label="目标统计" span={{ xs: 1, sm: 2, md: 3 }}>
+              IP {targetSummary.ips} 个
+              {targetSummary.cidrs > 0 && `，网段 ${targetSummary.cidrs} 个（约 ${targetSummary.cidrHosts} 台主机）`}
+              ，域名 {targetSummary.domains} 个，
+              <Text strong style={{ color: "#1677ff" }}>
+                合计约 {targetSummary.totalHosts} 个资产
+              </Text>
+            </Descriptions.Item>
+          </Descriptions>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+export default TaskCreateModal;

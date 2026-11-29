@@ -4,11 +4,6 @@
 
 > A next-generation full-network attack surface analysis platform, providing globally distributed regional mapping, API interface analysis, sensitive information analysis, and automated vulnerability exploitation.
 
-<!--
-bugbountymasterclass.com
-fakeusername: icecliffs
-fakepassword: icecliffs
--->
 
 ---
 
@@ -30,9 +25,9 @@ Collected scan results are automatically cleaned and deduplicated, and the syste
 
 > PS: If this project looks familiar, you are right — any resemblance is purely coincidental.
 
-An earlier version was written in Python, and it was pretty rough: http://github.com/icecliffs/Cliffscan
+An earlier version was written in Python, and it was pretty rough: https://github.com/Gh0xE9/NextAssets
 
-The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@gh0xe9.top` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
+The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@nextassets.example` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
 
 ![](./assets/screen.jpg)
 
@@ -50,66 +45,60 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 
 ```bash
 # /etc/crontab
-0 3 * * 1 /tools/scanner -d blog.iloli.moe,iloli.moe --brute -t 64 -g "iloli站点"
+0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
 ![](./assets/muzumi.png)
 
 **⚠ Important: the following is the deployment guide for the offline / self-hosted version of this repository**
 
-## Installation
+## Quick Start
 
-1. It is recommended to run the database services in Docker; I take no responsibility if something goes wrong on the host. Only Redis and MySQL are needed.
-2. Then run the scanner: `nextassets_scanner-v0.0.1-macos-arm64`
-4. Next, configure `config.yaml` in the NextAssets scanner. Previously you had to take the machine code to the NextAssets authorization center for authentication and paste the license into the config file; that is no longer required — once MySQL is configured, you can start scanning right away.
-3. Download the NextAssets analysis platform: `nextassets_platform-v0.0.1-macos-arm64`
-4. Then configure `config.yaml` in the NextAssets analysis platform.
+All you need is Docker (with the Compose plugin) — no `.env`, no config files:
 
-```yaml
-server:
-  host: 127.0.0.1
-  port: 8080
-
-mysql:
-  host: 127.0.0.1
-  port: 3306
-  username: nextassets
-  password: 123456
-  database: nextassets
-
-redis:
-  host: 127.0.0.1
-  port: 6379
-  password: "123456"
+```bash
+git clone https://github.com/Gh0xE9/NextAssets.git
+cd NextAssets
+docker compose up -d
 ```
 
-5. Start the scanner to scan assets. It is recommended to download GeoLite2-City.mmdb and GeoLite2-ASN.mmdb for ASN and geolocation data (especially when scanning the whole network). As for the parameters, check them yourself — too lazy to write them out.
+Then open `http://localhost:18080` in your browser. On first start the platform connects to PostgreSQL and runs the database migrations automatically — no manual schema setup required.
 
-```
-./nextassets_scanner-v0.0.1-macos-arm64 -t 64 -h 1.0.0.0/8,2.0.0.0/8 -p 198,2003
-```
+> The stack includes five infrastructure services: PostgreSQL 16, Redis 7, NATS 2 (JetStream, host port `14222` for cloud scanner nodes to connect back), and the platform backend (web UI mapped to host port `18080`).
+
+**All business configuration lives in the database `system_settings` table and is edited from the "System Settings" page in the web UI**, including:
+
+- Tencent Cloud AK/SK (`cloud.secret_id` / `cloud.secret_key`, used for cloud asset sync and elastic CVM nodes)
+- Public NATS URL (`platform.public_nats_url`, for external scanner nodes to connect back)
+- Scanner image, default scan parameters, and more
+
+## Adding Scanner Nodes
+
+1. Create a node on the node management page in the web UI; the platform generates a `docker run` command containing `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN`.
+2. Copy that command to your scanning machine and run it. The scanner (image `gh0xe9/nextassets-scanner`) connects back to the platform via NATS and starts receiving dispatched tasks automatically.
+3. Alternatively, run a built-in node locally: `docker compose --profile agent up -d` (node ID, token, and NATS URL are injected via the compose environment variables `NEXTASSETS_NODE_ID`, `NEXTASSETS_NODE_TOKEN`, `NEXTASSETS_NATS_URL` — see `docker-compose.yml`).
+
+**GeoLite2 note**: due to the MaxMind EULA, GeoLite2-City.mmdb / GeoLite2-ASN.mmdb are not distributed with this repository. Download them from MaxMind yourself and place them in `./nextassets_scanner/mmdb/` (the agent container mounts that directory read-only at `/app/mmdb`) for ASN and geolocation identification.
 
 ![image-20250713155509753](./assets/image-20250713155509753.png)
 
-6. View the corresponding scan results on the analysis platform. (Because the author scanned the whole network, the platform cache is set to 12 hours 🧐; it is recommended to use syntax search for the network segments you scanned early on, e.g. `ip="192.168.50.0/24"`.) The analysis platform initializes the database automatically — naming it `nextassets` is recommended. Query results are cached as well and refresh every 12 minutes, so it is best to wait until the scan finishes before querying.
+## Local Development
 
-```
-./nextassets_platform-v0.0.1-macos-arm64
-```
+- Backend: Go 1.26, `go run .` (requires a reachable PostgreSQL / Redis / NATS).
+- Frontend: pnpm 12 + Node 22, `pnpm install && pnpm dev`; the `pnpm build` output is embedded into the Go binary (`dict/`) when packaging.
 
-![image-20250713155517716](./assets/image-20250713155517716.png)
+## Architecture
 
-7. Finally, take a look at what you have scanned on the analysis platform. Have fun :)
-
-## Technical Implementation
-
-The system currently consists of three parts: the probe (scanner, initially complete), the analysis platform (situation aggregation, complete), and the assessment platform (basically implemented; capable of security analysis across all assets and integrating fscan for security risk detection).
+The system consists of two major parts: the **platform** (a single Go backend with an embedded frontend, handling situation aggregation and task dispatch) and the **scanner** (a distributed probe agent).
 
 ![image-20250709001409876](./assets/image-20250709001409876.png)
 
-The probe only needs to handle scanning, while components such as trend and hunter have far more to consider. The probe simply collects asset information and pushes it to the analysis platform, which classifies and further analyzes the probe data and visualizes the results.
+- Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
+- Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP) plus the embedded `fscan` SDK engine (weak passwords / POC / service identification).
+- Node management: scanner nodes are managed centrally in the web UI, with one-click Tencent Cloud CVM elastic node provisioning / destruction.
+- Task model: a project → task hierarchy, with assets automatically deduplicated across tasks while keeping their source-task tags.
 
-The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as the database and platform message queue are configured correctly.
+The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as it can reach the platform's NATS address.
 
 My own scanning setup: three VPS each from providers such as Amazon and Vultr, with nodes in Japan, the United States, Singapore, as well as Hong Kong, China and Taiwan, China. Scan tasks are launched from these nodes and the data is aggregated back to a single server.
 
@@ -126,7 +115,7 @@ There is a search box on the homepage; enter the corresponding syntax to search 
 ```bash
 ip	Query asset IP	ip="116.62.191.10"
 ip.port	Port (context.ports)	Supports IN, =, !=
-domain	Domain name	domain="iloli.moe"
+domain	Domain name	domain="example.com"
 hash	Asset hash	hash="c4ca4238a0b923820dcc509a6f75849b"
 country	Country	country="cn"
 province	Province	province="福建"

@@ -4,11 +4,6 @@
 
 > 차세대 전 인터넷 공격 표면 분석 플랫폼으로, 전 세계 분산 지역 측량, API 인터페이스 분석, 민감 정보 분석, 자동화 취약점 공격 등을 제공합니다.
 
-<!--
-bugbountymasterclass.com
-fakeusername: icecliffs
-fakepassword: icecliffs
--->
 
 ---
 
@@ -30,9 +25,9 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 
 > PS: 이 프로젝트가 익숙하게 보인다면 맞습니다! 유사점은 순전히 우연입니다.
 
-이전에 Python으로 매우 형편없는 버전을 작성했습니다: http://github.com/icecliffs/Cliffscan
+이전에 Python으로 매우 형편없는 버전을 작성했습니다: https://github.com/Gh0xE9/NextAssets
 
-버전은 SaaS 버전으로 진화했습니다. 승인된 자산 측량을 제공하며, 자세한 내용은 `contact@gh0xe9.top`으로 **[测绘申请] XXX单位外部攻击面测绘** 메모를 남겨 문의해 주세요. 아래는 일부 스크린샷입니다.
+버전은 SaaS 버전으로 진화했습니다. 승인된 자산 측량을 제공하며, 자세한 내용은 `contact@nextassets.example`으로 **[测绘申请] XXX单位外部攻击面测绘** 메모를 남겨 문의해 주세요. 아래는 일부 스크린샷입니다.
 
 ![](./assets/screen.jpg)
 
@@ -50,66 +45,60 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 
 ```bash
 # /etc/crontab
-0 3 * * 1 /tools/scanner -d blog.iloli.moe,iloli.moe --brute -t 64 -g "iloli站点"
+0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
 ![](./assets/muzumi.png)
 
 **⚠ 중요: 아래는 저장소 오프라인 버전 배포 가이드입니다**
 
-## 설치 및 배포
+## 빠른 시작
 
-1. 데이터베이스 서비스는 Docker에서 실행하는 것을 권장합니다. 호스트에서 문제가 생기면 본인은 책임지지 않습니다. Redis와 MySQL만 있으면 됩니다.
-2. 그런 다음 스캐너를 실행합니다: `nextassets_scanner-v0.0.1-macos-arm64`
-4. 이어서 NextAssets 스캐너의 config.yaml을 설정합니다. 예전에는 머신 코드를 NextAssets 인증 센터에 가져가 인증받고 라이선스를 설정 파일에 붙여 넣어야 했지만, 지금은 인증이 필요 없습니다 —— MySQL만 설정하면 바로 스캔할 수 있습니다.
-3. NextAssets 분석 플랫폼을 다운로드합니다: `nextassets_platform-v0.0.1-macos-arm64`
-4. 그런 다음 NextAssets 분석 플랫폼의 `config.yaml`을 설정합니다.
+Docker(Compose 플러그인 포함)만 있으면 됩니다. .env도, 설정 파일도 없습니다:
 
-```yaml
-server:
-  host: 127.0.0.1
-  port: 8080
-
-mysql:
-  host: 127.0.0.1
-  port: 3306
-  username: nextassets
-  password: 123456
-  database: nextassets
-
-redis:
-  host: 127.0.0.1
-  port: 6379
-  password: "123456"
+```bash
+git clone https://github.com/Gh0xE9/NextAssets.git
+cd NextAssets
+docker compose up -d
 ```
 
-5. 스캐너를 시작해 자산을 스캔합니다. ASN과 지리 위치 정보를 얻기 위해 GeoLite2-City.mmdb와 GeoLite2-ASN.mmdb를 다운로드하는 것을 권장합니다(특히 전체 네트워크를 스캔할 때). 매개변수는 직접 확인하세요. 쓰기 귀찮습니다.
+그런 다음 브라우저에서 `http://localhost:18080`을 열면 됩니다. 첫 시작 시 PostgreSQL에 자동으로 연결해 데이터베이스 마이그레이션을 완료하므로, 수동으로 데이터베이스를 만들거나 스키마를 가져올 필요가 없습니다.
 
-```
-./nextassets_scanner-v0.0.1-macos-arm64 -t 64 -h 1.0.0.0/8,2.0.0.0/8 -p 198,2003
-```
+> 플랫폼 스택은 5개의 인프라 서비스로 구성됩니다: PostgreSQL 16, Redis 7, NATS 2(JetStream, 클라우드 스캔 노드의 역접속을 위해 호스트 포트 `14222` 매핑), 그리고 플랫폼 백엔드(웹 UI는 호스트 포트 `18080`에 매핑).
+
+**모든 비즈니스 설정은 데이터베이스의 `system_settings` 테이블에 저장되며, 웹 UI의「시스템 설정」페이지에서 수정합니다**:
+
+- 텐센트 클라우드 AK/SK(`cloud.secret_id` / `cloud.secret_key`, 클라우드 자산 동기화 및 CVM 탄력적 노드에 사용)
+- 공개 NATS 주소(`platform.public_nats_url`, 외부 스캔 노드의 역접속용)
+- 스캐너 이미지, 기본 스캔 매개변수 등
+
+## 스캔 노드 추가
+
+1. 웹 UI의 노드 관리 페이지에서 노드를 생성하면, 플랫폼이 `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN`이 포함된 `docker run` 명령을 생성합니다.
+2. 이 명령을 스캔 머신에 복사해 실행하면, 스캐너(`gh0xe9/nextassets-scanner` 이미지)가 NATS를 통해 플랫폼에 역접속해 작업 dispatch를 자동으로 받습니다.
+3. 또는 로컬에서 내장 노드를 바로 실행할 수 있습니다: `docker compose --profile agent up -d`(노드 ID, 토큰, NATS 주소는 compose 환경 변수 `NEXTASSETS_NODE_ID`, `NEXTASSETS_NODE_TOKEN`, `NEXTASSETS_NATS_URL`로 주입됩니다. 자세한 내용은 `docker-compose.yml` 참조).
+
+**GeoLite2 안내**: MaxMind EULA에 따라 GeoLite2-City.mmdb / GeoLite2-ASN.mmdb는 저장소에 함께 배포되지 않습니다. MaxMind에서 직접 다운로드해 `./nextassets_scanner/mmdb/` 디렉터리에 넣으세요(agent 컨테이너가 해당 디렉터리를 읽기 전용으로 `/app/mmdb`에 마운트합니다). ASN 및 지리 위치 식별에 사용됩니다.
 
 ![image-20250713155509753](./assets/image-20250713155509753.png)
 
-6. 분석 플랫폼에서 해당 스캔 결과를 확인합니다. (작성자가 전체 네트워크를 스캔했기 때문에 플랫폼 캐시가 12시간으로 설정되어 있습니다 🧐. 초기에는 자신이 스캔한 네트워크 대역을 구문으로 검색하는 것을 권장합니다. 예: `ip="192.168.50.0/24"`.) 분석 플랫폼은 데이터베이스를 자동으로 초기화하며 —— 데이터베이스 이름은 nextassets로 두는 것을 권장합니다. 조회 결과에도 캐시가 적용되어 12분마다 갱신되므로, 스캔이 끝난 뒤에 조회하는 것이 가장 좋습니다.
+## 로컬 개발
 
-```
-./nextassets_platform-v0.0.1-macos-arm64
-```
+- 백엔드: Go 1.26, `go run .`(접근 가능한 PostgreSQL / Redis / NATS 필요).
+- 프런트엔드: pnpm 12 + Node 22, `pnpm install && pnpm dev`; `pnpm build` 결과물은 패키징 시 Go 바이너리(`dict/`)에 내장됩니다.
 
-![image-20250713155517716](./assets/image-20250713155517716.png)
+## 아키텍처
 
-7. 마지막으로 분석 플랫폼에서 무엇을 스캔했는지 확인해 보세요. 즐겁게 사용하세요 :)
-
-## 기술 구현
-
-현재 시스템은 크게 세 부분으로 나뉩니다: 프로브(스캐너, 초기 완료), 분석 플랫폼(상황 집계, 완료), 평가 플랫폼(기본 구현 완료, 모든 자산에 대한 보안 분석 수행 가능, fscan을 통합해 보안 위험 탐지).
+시스템은 크게 두 부분으로 나뉩니다: **플랫폼**(상황 집계와 작업 dispatch를 담당하는, 프런트엔드가 내장된 Go 백엔드 단일 서비스)과 **스캐너**(분산형 프로브 에이전트).
 
 ![image-20250709001409876](./assets/image-20250709001409876.png)
 
-프로브는 스캔만 담당하면 되지만, trend나 hunter 같은 구성 요소는 고려할 것이 훨씬 많습니다. 프로브는 자산 정보를 수집해 분석 플랫폼으로 전달하기만 하고, 분석 플랫폼이 프로브 데이터를 분류·추가 분석한 뒤 결과를 시각화합니다.
+- 플랫폼: 웹 UI, 자산 관리, 구문 검색, 시스템 설정. 모든 비즈니스 설정은 데이터베이스에 저장되며, NATS(JetStream)를 통해 스캔 노드에 작업을 dispatch하고 결과를 회수합니다.
+- 스캐너: `nextassets_scanner agent` 모드로 시작해 NATS에 연결해 작업을 수신하며, 듀얼 엔진 설계 — `nextassets` 자체 엔진(포트 스캔 / HTTP 프로브 / 스크린샷 / GeoIP) + `fscan` 임베디드 SDK 엔진(약한 비밀번호 / POC / 서비스 식별).
+- 노드 관리: 스캔 노드를 웹 UI에서 통합 관리하며, 텐센트 클라우드 CVM 탄력적 노드를 원클릭으로 생성 / 삭제할 수 있습니다.
+- 작업 모델: 프로젝트 → 작업 계층 구조, 자산은 작업 간 자동 중복 제거되며 출처 작업 태그가 유지됩니다.
 
-스캐너는 독립적으로 실행되며, 데이터베이스와 플랫폼 메시지 큐 설정이 올바르기만 하면 서로 다른 머신에 분산 배포할 수 있습니다.
+스캐너는 독립적으로 실행되며, 플랫폼의 NATS 주소에 접속할 수만 있으면 서로 다른 머신에 분산 배포할 수 있습니다.
 
 제가 사용한 스캔 구성: Amazon, Vultr 같은 업체에서 각각 VPS 3대를 마련했고, 노드는 일본, 미국, 싱가포르, 그리고 중국 홍콩, 중국 타이완 등 지역에 분포합니다. 이 노드들에서 스캔 작업을 시작하고, 데이터는 최종적으로 한 대의 서버로 집계됩니다.
 
@@ -126,7 +115,7 @@ redis:
 ```bash
 ip	자산 IP 조회	ip="116.62.191.10"
 ip.port	포트 (context.ports)	IN, =, != 지원
-domain	도메인	domain="iloli.moe"
+domain	도메인	domain="example.com"
 hash	자산 hash	hash="c4ca4238a0b923820dcc509a6f75849b"
 country	국가	country="cn"
 province	성(省)	province="福建"

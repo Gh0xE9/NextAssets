@@ -1,0 +1,85 @@
+package node
+
+import (
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// ScannerNode 扫描节点（agent）
+type ScannerNode struct {
+	ID            uint       `json:"id" gorm:"primaryKey;autoIncrement;column:id"`
+	Name          string     `json:"name" gorm:"size:100;not null;column:name"`
+	Token         string     `json:"token" gorm:"size:64;not null;column:token;uniqueIndex"`
+	Status        string     `json:"status" gorm:"size:20;default:'unknown';column:status;comment:online/offline/unknown"`
+	Region        string     `json:"region" gorm:"size:100;column:region"`
+	Version       string     `json:"version" gorm:"size:64;column:version"`
+	IP            string     `json:"ip" gorm:"size:45;column:ip"`
+	ActiveTasks   int        `json:"active_tasks" gorm:"default:0;column:active_tasks"`
+	LastHeartbeat *time.Time `json:"last_heartbeat" gorm:"column:last_heartbeat"`
+	CreatedAt     time.Time  `json:"created_at" gorm:"autoCreateTime;column:created_at"`
+	UpdatedAt     time.Time  `json:"updated_at" gorm:"autoUpdateTime;column:updated_at"`
+}
+
+func (ScannerNode) TableName() string { return "scanner_nodes" }
+
+// ScanTask 扫描任务
+type ScanTask struct {
+	ID            uint       `json:"id" gorm:"primaryKey;autoIncrement;column:id"`
+	Name          string     `json:"name" gorm:"size:200;column:name"`
+	NodeID        *uint      `json:"node_id" gorm:"column:node_id;comment:null=自动分配第一个在线节点"`
+	Engine        string     `json:"engine" gorm:"size:32;default:'nextassets';column:engine;comment:nextassets/fscan"`
+	Targets       string     `json:"targets" gorm:"type:text;column:targets;comment:JSON数组字符串"`
+	Params        string     `json:"params" gorm:"type:text;column:params;comment:JSON:ports,threads,brute,tags,screenshot,timeout_sec,engine,fscan_opts"`
+	ProjectID     *uint      `json:"project_id" gorm:"column:project_id;comment:所属项目，删除项目后保留原值（无外键约束）"`
+	Status        string     `json:"status" gorm:"size:20;default:'pending';column:status;comment:pending/dispatched/running/completed/failed/cancelled"`
+	Progress      int        `json:"progress" gorm:"default:0;column:progress"`
+	ResultSummary string     `json:"result_summary" gorm:"type:text;column:result_summary"`
+	Error         string     `json:"error" gorm:"type:text;column:error"`
+	CreatedAt     time.Time  `json:"created_at" gorm:"autoCreateTime;column:created_at"`
+	StartedAt     *time.Time `json:"started_at" gorm:"column:started_at"`
+	FinishedAt    *time.Time `json:"finished_at" gorm:"column:finished_at"`
+	UpdatedAt     time.Time  `json:"updated_at" gorm:"autoUpdateTime;column:updated_at"`
+}
+
+func (ScanTask) TableName() string { return "scan_tasks" }
+
+// AssetTask 资产-任务关联（同一资产被多个任务扫到时,资产全局唯一,来源在关联表）
+type AssetTask struct {
+	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
+	AssetID   int64     `json:"asset_id" gorm:"index:idx_at_asset"`
+	TaskID    uint      `json:"task_id" gorm:"index:idx_at_task"`
+	ProjectID *uint     `json:"project_id" gorm:"index:idx_at_project"`
+	FirstSeen time.Time `json:"first_seen" gorm:"autoCreateTime"`
+	LastSeen  time.Time `json:"last_seen" gorm:"autoUpdateTime"`
+}
+
+func (AssetTask) TableName() string { return "asset_tasks" }
+
+// VulnTask 漏洞-任务关联
+type VulnTask struct {
+	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
+	VulnID    int64     `json:"vuln_id" gorm:"index:idx_vt_vuln"`
+	TaskID    uint      `json:"task_id" gorm:"index:idx_vt_task"`
+	ProjectID *uint     `json:"project_id" gorm:"index:idx_vt_project"`
+	FirstSeen time.Time `json:"first_seen" gorm:"autoCreateTime"`
+}
+
+func (VulnTask) TableName() string { return "vuln_tasks" }
+
+// EnsureNodeTables 自动迁移节点/任务/系统配置表（在 main 中调用）
+func EnsureNodeTables(db *gorm.DB) error {
+	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{})
+}
+
+// 任务参数（存储在 Params 字段 / 下发到 agent 的 JSON）
+type TaskParams struct {
+	Ports      string            `json:"ports,omitempty"`
+	Threads    int               `json:"threads,omitempty"`
+	Brute      bool              `json:"brute,omitempty"`
+	Tags       []string          `json:"tags,omitempty"`
+	Screenshot bool              `json:"screenshot,omitempty"`
+	TimeoutSec int               `json:"timeout_sec,omitempty"`
+	Engine     string            `json:"engine,omitempty"`
+	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
+}
