@@ -56,6 +56,16 @@ type AssetTask struct {
 
 func (AssetTask) TableName() string { return "asset_tasks" }
 
+// ScanTaskLog 扫描任务日志(逐行落库,前端任务详情可完整回看)
+type ScanTaskLog struct {
+	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
+	TaskID    uint      `json:"task_id" gorm:"index:idx_stl_task"`
+	Line      string    `json:"line" gorm:"type:text"`
+	CreatedAt time.Time `json:"created_at" gorm:"autoCreateTime;index:idx_stl_time"`
+}
+
+func (ScanTaskLog) TableName() string { return "scan_task_logs" }
+
 // VulnTask 漏洞-任务关联
 type VulnTask struct {
 	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
@@ -69,7 +79,7 @@ func (VulnTask) TableName() string { return "vuln_tasks" }
 
 // EnsureNodeTables 自动迁移节点/任务/系统配置表（在 main 中调用）
 func EnsureNodeTables(db *gorm.DB) error {
-	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{})
+	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{}, &ScanTaskLog{})
 }
 
 // 任务参数（存储在 Params 字段 / 下发到 agent 的 JSON）

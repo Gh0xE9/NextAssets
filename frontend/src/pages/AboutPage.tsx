@@ -43,11 +43,6 @@ export default function AboutPage() {
               alt="Gh0xE9 Team"
               style={{ maxWidth: "100%", height: 56, objectFit: "contain" }}
             />
-            <div style={{ marginTop: 8 }}>
-              <Tag color="red" style={{ fontSize: 12 }}>
-                Gh0xE9 TEAM 出品
-              </Tag>
-            </div>
           </Col>
         </Row>
         <Divider />
@@ -124,12 +119,6 @@ export default function AboutPage() {
                   <Link to="https://github.com/Gh0xE9/NextAssets" target="_blank">
                     <GithubOutlined /> github.com/Gh0xE9/NextAssets
                   </Link>
-                </div>
-              </Col>
-              <Col xs={24} md={8}>
-                <Text type="secondary">技术栈</Text>
-                <div>
-                  <Text>Go / Gin / PostgreSQL / NATS JetStream / React / antd</Text>
                 </div>
               </Col>
               <Col xs={24} md={8}>

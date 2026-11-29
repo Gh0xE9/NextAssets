@@ -131,6 +131,8 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		}
 	case "log":
 		line := string(env.Data)
+		// 所有扫描结果持久化:日志逐行入库(scan_task_logs),Redis 仅作实时尾读缓存
+		db.Create(&ScanTaskLog{TaskID: env.TaskID, Line: line})
 		if err := data.RedisClient().RPush(ctx, fmt.Sprintf("scanlog:%d", env.TaskID), line).Err(); err == nil {
 			data.RedisClient().LTrim(ctx, fmt.Sprintf("scanlog:%d", env.TaskID), -2000, -1)
 		} else {

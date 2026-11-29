@@ -143,10 +143,19 @@ func (h *TasksHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
 		return
 	}
+	// 日志以数据库为准(全量持久化),Redis 仅作实时尾读补充
 	var logs []string
 	key := fmt.Sprintf("scanlog:%d", id)
 	ctx := context.Background()
-	if res, err := data.RedisClient().LRange(ctx, key, -200, -1).Result(); err == nil {
+	var logCount int64
+	h.db.Model(&node.ScanTaskLog{}).Where("task_id = ?", id).Count(&logCount)
+	if logCount > 0 {
+		var rows []node.ScanTaskLog
+		h.db.Where("task_id = ?", id).Order("id DESC").Limit(200).Find(&rows)
+		for _, r := range rows {
+			logs = append(logs, r.Line)
+		}
+	} else if res, err := data.RedisClient().LRange(ctx, key, -200, -1).Result(); err == nil {
 		logs = res
 	}
 	// 与列表保持一致:附带节点名与项目名
