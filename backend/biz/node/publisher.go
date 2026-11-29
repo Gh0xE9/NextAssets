@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"net"
+	"strings"
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
@@ -17,6 +19,7 @@ import (
 // TaskRequest 创建任务请求（API 层绑定）
 type TaskRequest struct {
 	Name       string            `json:"name"`
+	Slice      bool              `json:"slice"`
 	Targets    []string          `json:"targets" binding:"required,min=1"`
 	Ports      string            `json:"ports"`
 	Threads    int               `json:"threads"`
@@ -82,6 +85,83 @@ func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
 	return &n, nil
 }
 
+// incIP IPv4 地址自增
+func incIP(ip net.IP) {
+	for i := len(ip) - 1; i >= 0; i-- {
+		ip[i]++
+		if ip[i] > 0 {
+			break
+		}
+	}
+}
+
+// CreateTaskSliced 切片下发:把目标列表轮询切分给所有在线节点,
+// 每个节点生成一个子任务(同名 + 分片序号),实现多引擎并行扫描。
+func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
+	var nodes []ScannerNode
+	if err := p.db.Where("status = ?", "online").Order("id ASC").Find(&nodes).Error; err != nil || len(nodes) == 0 {
+		return nil, fmt.Errorf("没有在线节点可用")
+	}
+	if req.Engine == "" {
+		req.Engine = "nextassets"
+	}
+
+	created := make([]*ScanTask, 0, len(nodes))
+	// 目标切片:CIDR(/24 及更长)先展开为 IP 列表,其余原样;
+	// 然后轮询分配给在线节点
+	expand := []string{}
+	for _, tgt := range req.Targets {
+		if strings.Contains(tgt, "/") {
+			if _, ipNet, err := net.ParseCIDR(tgt); err == nil {
+				ones, bits := ipNet.Mask.Size()
+				if bits == 32 && ones >= 24 {
+					for ip := ipNet.IP.Mask(ipNet.Mask); ipNet.Contains(ip); incIP(ip) {
+						expand = append(expand, ip.String())
+					}
+					continue
+				}
+			}
+		}
+		expand = append(expand, tgt)
+	}
+	shards := make([][]string, len(nodes))
+	for i, tgt := range expand {
+		shards[i%len(nodes)] = append(shards[i%len(nodes)], tgt)
+	}
+	shardCount := 0
+	for i := range nodes {
+		if len(shards[i]) == 0 {
+			continue
+		}
+		shardCount++
+	}
+	if shardCount < 2 {
+		// 只有一个节点有目标:退化为单任务
+		t, err := p.CreateTask(req)
+		if err != nil {
+			return nil, err
+		}
+		return []*ScanTask{t}, nil
+	}
+	idx := 0
+	for i, n := range nodes {
+		if len(shards[i]) == 0 {
+			continue
+		}
+		idx++
+		sub := *req
+		sub.Targets = shards[i]
+		sub.NodeID = &nodes[i].ID
+		sub.Name = fmt.Sprintf("%s [分片 %d/%d @%s]", req.Name, idx, shardCount, n.Name)
+		t, err := p.CreateTask(&sub)
+		if err != nil {
+			return created, fmt.Errorf("分片 %d 下发失败: %v", idx, err)
+		}
+		created = append(created, t)
+	}
+	return created, nil
+}
+
 // CreateTask 创建并下发扫描任务
 func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 	node, err := p.pickNode(req.NodeID)
@@ -119,10 +199,10 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		Name:      req.Name,
 		NodeID:    &node.ID,
 		ProjectID: req.ProjectID,
-		Engine:  engine,
-		Targets: string(targetsJSON),
-		Params:  string(paramsJSON),
-		Status:  "pending",
+		Engine:    engine,
+		Targets:   string(targetsJSON),
+		Params:    string(paramsJSON),
+		Status:    "pending",
 	}
 	if err := p.db.Create(task).Error; err != nil {
 		return nil, fmt.Errorf("创建任务失败: %v", err)

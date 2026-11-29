@@ -13,6 +13,7 @@ import {
   Segmented,
   Select,
   Slider,
+  Alert,
   Space,
   Statistic,
   Steps,
@@ -21,7 +22,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { PlusOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { ClusterOutlined, PlusOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import type { AxiosError } from "axios";
 import { parseTargets, summarizeTargets, validTargetValues } from "../utils/parseTargets";
 import {
@@ -121,6 +122,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   // Step 1 目标
   const [targetsText, setTargetsText] = useState("");
   // Step 2 参数
+  const [sliceMode, setSliceMode] = useState(false);
   const [engine, setEngine] = useState<"nextassets" | "fscan">("nextassets");
   const [portMode, setPortMode] = useState<string>("常用Web 80,443,8080,8443");
   const [customPorts, setCustomPorts] = useState<string[]>([]);
@@ -637,9 +639,19 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             </Col>
             <Col xs={24} md={12}>
               <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>目标节点</Text>
+              <Space.Compact block style={{ marginBottom: 8 }}>
+              <Button
+                type={sliceMode ? "primary" : "default"}
+                icon={<ClusterOutlined />}
+                onClick={() => { setSliceMode(!sliceMode); if (!sliceMode) setNodeId(null); }}
+                title="把目标列表轮询切分给所有在线节点,多引擎并行扫描"
+              >
+                {sliceMode ? "分片下发:开" : "分片下发:关"}
+              </Button>
               <Select
                 style={{ width: "100%" }}
-                value={nodeId}
+                value={sliceMode ? null : nodeId}
+                disabled={sliceMode}
                 onChange={(v) => setNodeId(v)}
                 allowClear
                 placeholder="自动分配"
@@ -651,8 +663,17 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                   })),
                 ]}
               />
+              </Space.Compact>
             </Col>
           </Row>
+          {sliceMode && (
+            <Alert
+              type="info"
+              showIcon
+              message="分片下发已开启:目标列表将轮询切分给所有在线节点,每个节点一个子任务,多引擎并行扫描。"
+              style={{ marginBottom: 12 }}
+            />
+          )}
 
           {fixedProjectId == null && (
             <Row gutter={[16, 12]} style={{ marginTop: 12 }}>

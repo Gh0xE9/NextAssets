@@ -22,7 +22,7 @@ const (
 	version            = "0.0.1"
 	heartbeatInterval  = 15 * time.Second
 	defaultTaskTimeout = 24 * time.Hour
-	maxConcurrentTasks = 2 // 同一时间最多执行一个扫描任务
+	defaultMaxConcurrentTasks = 4 // 单节点默认并发任务数,可用 NEXTASSETS_MAX_TASKS 覆盖
 )
 
 // Task 平台下发的扫描任务，字段与平台契约一致。
@@ -173,7 +173,13 @@ func Run() error {
 	if err := js.DeleteConsumer("SCAN_TASKS", durable); err == nil {
 		log.Printf("[agent] 已重建 durable 消费者: %s(未完成任务将重新投递)", durable)
 	}
-	sem := make(chan struct{}, maxConcurrentTasks)
+	maxTasks := defaultMaxConcurrentTasks
+	if v := os.Getenv("NEXTASSETS_MAX_TASKS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 64 {
+			maxTasks = n
+		}
+	}
+	sem := make(chan struct{}, maxTasks)
 	if _, err := js.Subscribe(taskSubj, func(m *nats.Msg) {
 		// 平台已取消的任务:直接 ack 丢弃,避免占用并发槽
 		var probe struct {
@@ -190,12 +196,23 @@ func Run() error {
 			}
 			log.Printf("[agent] 收到任务 %d (待空闲槽位)", probe.TaskID)
 		}
-		// 并发槽带 3 秒获取超时:拿不到就延迟重投(10 秒后重试),绝不静默阻塞
-		select {
-		case sem <- struct{}{}:
-		case <-time.After(3 * time.Second):
-			m.NakWithDelay(10 * time.Second)
-			return
+		// 并发槽获取:等待期间轮询取消表(后端每 15s 心跳重发已取消任务),
+		// 被取消的任务立即 ack 释放槽位,僵尸阻塞不再可能
+		acquired := false
+		for !acquired {
+			a.cancelledMu.RLock()
+			isCancelled := a.cancelled[probe.TaskID]
+			a.cancelledMu.RUnlock()
+			if isCancelled {
+				log.Printf("[agent] 任务 %d 已取消(等待槽位期间),跳过", probe.TaskID)
+				_ = m.Ack()
+				return
+			}
+			select {
+			case sem <- struct{}{}:
+				acquired = true
+			case <-time.After(2 * time.Second):
+			}
 		}
 		defer func() { <-sem }()
 		if r := recover(); r != nil {

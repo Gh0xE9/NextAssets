@@ -37,6 +37,16 @@ func (h *TasksHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: targets 必填"})
 		return
 	}
+	// slice=true:目标切片轮询分配给所有在线节点,多引擎并行
+	if req.Slice {
+		tasks, err := h.pub.CreateTaskSliced(&req)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"tasks": tasks, "count": len(tasks)})
+		return
+	}
 	task, err := h.pub.CreateTask(&req)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

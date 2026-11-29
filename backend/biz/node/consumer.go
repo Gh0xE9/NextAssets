@@ -261,22 +261,16 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		if hb.Name != "" {
 			updates["name"] = hb.Name
 		}
-		// 节点从离线转为上线时,自动补发该节点所有已取消任务的取消通知,
-		// 让 agent(可能刚重启,内存取消集合为空)立即中止这些任务
-		wasOnline := node.Status == "online"
 		if err := db.Model(&node).Updates(updates).Error; err != nil {
 			log.Printf("更新节点心跳失败: %v", err)
 		}
-		if !wasOnline {
-			var cancelledIDs []uint
-			db.Model(&ScanTask{}).Where("node_id = ? AND status = ?", node.ID, "cancelled").Pluck("id", &cancelledIDs)
-			if nc := data.NATSConn(); nc != nil {
-				for _, tid := range cancelledIDs {
-					_ = nc.Publish(fmt.Sprintf("scan.cancel.%d", tid), []byte(fmt.Sprintf(`{"task_id":%d}`, tid)))
-				}
-				if len(cancelledIDs) > 0 {
-					log.Printf("节点 %d 上线,补发 %d 条取消通知", node.ID, len(cancelledIDs))
-				}
+		// 每次心跳都补发该节点所有已取消任务的取消通知:
+		// agent 重启后内存取消集合为空,重投的已取消任务会占槽执行——心跳补发让它们立即中止
+		var cancelledIDs []uint
+		db.Model(&ScanTask{}).Where("node_id = ? AND status = ?", node.ID, "cancelled").Pluck("id", &cancelledIDs)
+		if nc := data.NATSConn(); nc != nil && len(cancelledIDs) > 0 {
+			for _, tid := range cancelledIDs {
+				_ = nc.Publish(fmt.Sprintf("scan.cancel.%d", tid), []byte(fmt.Sprintf(`{"task_id":%d}`, tid)))
 			}
 		}
 		_ = msg.Ack()

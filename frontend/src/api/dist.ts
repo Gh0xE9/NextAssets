@@ -73,6 +73,7 @@ export interface DistProject {
 
 export interface CreateScanTaskParams {
   name?: string;
+  slice?: boolean;
   project_id?: number | string | null;
   targets: string[];
   ports?: string;
@@ -146,7 +147,7 @@ export const getScanTask = async (
 };
 
 export const createScanTask = (data: CreateScanTaskParams) =>
-  api.post<DistScanTask>("/api/v1/scan-tasks", data);
+  api.post<{ tasks?: DistScanTask[]; count?: number } | DistScanTask>("/api/v1/scan-tasks", data);
 
 export const cancelScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/cancel`);
