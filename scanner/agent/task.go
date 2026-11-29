@@ -18,19 +18,26 @@ const engineNextAssets = "nextassets"
 
 // executeTask 按engine执行任务；cancelCh关闭时中止。
 func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
-	timeout := defaultTaskTimeout
-	if t.TimeoutSec > 0 {
-		timeout = time.Duration(t.TimeoutSec) * time.Second
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	// timeout_sec <= 0(或不传)表示不限时:仅响应平台取消
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() {
-		select {
-		case <-cancelCh:
+	if t.TimeoutSec > 0 {
+		var cancelTimeout context.CancelFunc
+		ctx, cancelTimeout = context.WithTimeout(ctx, time.Duration(t.TimeoutSec)*time.Second)
+		defer cancelTimeout()
+		go func() {
+			select {
+			case <-cancelCh:
+				cancelTimeout()
+			case <-ctx.Done():
+			}
+		}()
+	} else {
+		go func() {
+			<-cancelCh
 			cancel()
-		case <-ctx.Done():
-		}
-	}()
+		}()
+	}
 
 	// 解析目标为 (ip, domain) 对
 	targets, err := expandTargets(t.Targets)

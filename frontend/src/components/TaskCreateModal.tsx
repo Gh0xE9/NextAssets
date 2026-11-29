@@ -72,6 +72,7 @@ const PORT_LABEL_TO_VALUE: Record<string, string> = Object.fromEntries(
 );
 
 const TIMEOUT_OPTIONS = [
+  { value: 0, label: "不限时（直至完成/手动取消）" },
   { value: 600, label: "600 秒（10 分钟）" },
   { value: 1800, label: "1800 秒（30 分钟）" },
   { value: 3600, label: "3600 秒（1 小时）" },
@@ -125,7 +126,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [customPorts, setCustomPorts] = useState<string[]>([]);
   const [portInput, setPortInput] = useState("");
   const [threads, setThreads] = useState(100);
-  const [timeoutMode, setTimeoutMode] = useState<number | "custom">(3600);
+  const [timeoutMode, setTimeoutMode] = useState<number | "custom">(0);
   const [customTimeout, setCustomTimeout] = useState<number>(3600);
   const [tags, setTags] = useState<string[]>([]);
   const [brute, setBrute] = useState(false);
@@ -195,8 +196,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setCustomPorts([]);
     setPortInput("");
     setThreads(100);
-    setTimeoutMode(3600);
-    setCustomTimeout(3600);
+    setTimeoutMode(0);
     setTags([]);
     setBrute(false);
     setScreenshot(false);
