@@ -1,6 +1,7 @@
 import { reportError } from "../api/client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useCurrentProject, setCurrentProjectId } from "../utils/currentProject";
 import {
   Button,
   Card,
