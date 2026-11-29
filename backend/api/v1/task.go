@@ -151,8 +151,13 @@ func (h *TasksHandler) Get(c *gin.Context) {
 	var logCount int64
 	h.db.Model(&node.ScanTaskLog{}).Where("task_id = ?", id).Count(&logCount)
 	if logCount > 0 {
+		// 时间正序返回(最新在底部,配合前端自动滚动);最多取最近 500 行
 		var rows []node.ScanTaskLog
-		h.db.Where("task_id = ?", id).Order("id DESC").Limit(200).Find(&rows)
+		var offset int64 = 0
+		if logCount > 500 {
+			offset = logCount - 500
+		}
+		h.db.Where("task_id = ?", id).Order("id ASC").Offset(int(offset)).Limit(500).Find(&rows)
 		for _, r := range rows {
 			logs = append(logs, extractLogMessage(r.Line))
 		}
