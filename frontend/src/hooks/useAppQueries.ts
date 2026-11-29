@@ -9,11 +9,9 @@ import type {
   NextRuns,
   ProjectDetailResponse,
   ProjectSummary,
-  ProjectTask,
   ProjectTaskGraph,
   ScanAgent,
   SchedulerStatus,
-  TaskListItem,
 } from "../api/types";
 
 type SchedulerDetailedStatus = {
@@ -109,28 +107,11 @@ export function useProjectDetailQuery(projectId?: number, refetchIntervalMs = 0)
   });
 }
 
-export function useProjectTasksQuery(projectId?: number, refetchIntervalMs = 0) {
-  return useQuery({
-    queryKey: ["project-tasks", projectId],
-    enabled: !!projectId,
-    queryFn: async () => (await api.get<ProjectTask[]>(`/api/projects/${projectId}/tasks`)).data ?? [],
-    refetchInterval: refetchIntervalMs > 0 ? refetchIntervalMs : false,
-  });
-}
-
 export function useProjectTaskGraphQuery(projectId?: number, refetchIntervalMs = 0) {
   return useQuery({
     queryKey: ["project-task-graph", projectId],
     enabled: !!projectId,
     queryFn: async () => (await api.get<ProjectTaskGraph>(`/api/projects/${projectId}/task-graph`)).data,
-    refetchInterval: refetchIntervalMs > 0 ? refetchIntervalMs : false,
-  });
-}
-
-export function useTasksQuery(refetchIntervalMs = 0) {
-  return useQuery({
-    queryKey: ["tasks"],
-    queryFn: async () => (await api.get<TaskListItem[]>("/api/tasks")).data ?? [],
     refetchInterval: refetchIntervalMs > 0 ? refetchIntervalMs : false,
   });
 }

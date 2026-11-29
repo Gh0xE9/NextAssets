@@ -51,13 +51,6 @@ export interface Asset {
   token_usage?: number;
 }
 
-export interface AssetsResponse {
-  total: number;
-  page: number;
-  page_size: number;
-  assets: Asset[];
-}
-
 export interface AssetOverviewResponse {
   vulnerability: {
     total: number;
@@ -382,38 +375,6 @@ export interface FingerprintListResponse {
   items: FingerprintRule[];
 }
 
-export interface TaskListItem {
-  id: number;
-  name: string;
-  task_type?: string;
-  query_type: string;
-  query_value: string;
-  enabled: boolean;
-  interval_minutes: number;
-  last_run_at?: string;
-  pages: number;
-  scan_ports?: string[];
-  enable_directory_scan?: boolean;
-  enable_api_endpoint?: boolean;
-  enable_js_endpoint?: boolean;
-  enable_sensitive_info?: boolean;
-  enable_spider?: boolean;
-  enable_recursive?: boolean;
-  enable_nuclei?: boolean;
-  enable_ssrf?: boolean;
-  enable_xss?: boolean;
-  enable_port_scan?: boolean;
-  enable_weak_password?: boolean;
-  weak_password_services?: string[];
-  max_concurrency?: number;
-  task_priority?: number;
-  proxy?: string;
-  cookies?: string;
-  headers?: Record<string, string>;
-  scanner_agent_id?: number | null;
-  scanner_agent?: { id: number; name: string } | null;
-}
-
 export interface AssetGroup {
   task_name: string;
   count: number;
@@ -557,24 +518,6 @@ export interface ProjectSummary {
 export interface ProjectDetailResponse {
   project: ProjectSummary;
   asset_count: number;
-}
-
-export interface ProjectTask {
-  id: number;
-  project_id?: number;
-  task_type: string;
-  name: string;
-  query_type: string;
-  query_value: string;
-  enabled: boolean;
-  interval_minutes: number;
-  last_run_at?: string;
-  pages: number;
-  scanner_agent_id?: number | null;
-  scanner_agent?: { id: number; name: string } | null;
-  asset_count?: number;
-  run_count?: number;
-  task_priority?: number;
 }
 
 export interface TaskGraphNode {

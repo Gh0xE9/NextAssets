@@ -1,29 +1,30 @@
 package v1
 
 import (
+	"context"
+	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/biz/service"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 
-	"context"
-	"encoding/json"
-	"time"
-
-	"crypto/md5"
-
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 type AssetHandler struct {
 	svc *service.AssetService
+	db  *gorm.DB
 }
 
-func NewAssetHandler(svc *service.AssetService) *AssetHandler {
-	return &AssetHandler{svc}
+func NewAssetHandler(svc *service.AssetService, db *gorm.DB) *AssetHandler {
+	return &AssetHandler{svc: svc, db: db}
 }
 
 func (h *AssetHandler) RegisterRoutes(r gin.IRoutes) {
@@ -46,16 +47,32 @@ func (h *AssetHandler) RegisterRoutes(r gin.IRoutes) {
 }
 
 func (h *AssetHandler) Create(c *gin.Context) {
-	var req model.Asset
+	var req struct {
+		model.Asset
+		ProjectID *uint `json:"project_id"`
+	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
 		return
 	}
-	if err := h.svc.CreateAsset(&req); err != nil {
+	asset := req.Asset
+	if asset.Hash == "" {
+		// 手工创建时前端提供确定性 hash;兜底再算一次
+		asset.Hash = fmt.Sprintf("%x", md5.Sum([]byte(asset.IP+"|"+asset.Domain)))
+	}
+	if err := h.svc.CreateAsset(&asset); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建失败"})
 		return
 	}
-	c.JSON(http.StatusOK, req)
+	// 手工创建的资产直接挂到当前项目(无扫描任务来源)
+	if req.ProjectID != nil && h.db != nil {
+		var n int64
+		h.db.Model(&node.AssetTask{}).Where("asset_id = ? AND project_id = ?", asset.ID, *req.ProjectID).Count(&n)
+		if n == 0 {
+			h.db.Create(&node.AssetTask{AssetID: asset.ID, TaskID: 0, ProjectID: req.ProjectID})
+		}
+	}
+	c.JSON(http.StatusOK, asset)
 }
 
 func (h *AssetHandler) Get(c *gin.Context) {
