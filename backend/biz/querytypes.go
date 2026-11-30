@@ -313,12 +313,23 @@ func (p *parser) expect(tt TokenType) Token {
 }
 
 // ParseExpr 入口
-func ParseExpr(tokens []Token) (Expr, error) {
+func ParseExpr(tokens []Token) (expr Expr, err error) {
+	// 空查询:返回 nil 表示不加条件
+	if len(tokens) == 0 || (len(tokens) == 1 && tokens[0].Type == TokenEOF) {
+		return nil, nil
+	}
 	p := &parser{tokens: tokens}
 	defer func() {
-		recover() // 捕获panic
+		// 语法错误必须返回错误,不能退化成「无条件」导致返回全部资产
+		if r := recover(); r != nil {
+			expr = nil
+			err = QueryErrorf("查询语法错误: %v", r)
+		}
 	}()
-	expr := p.parseOr()
+	expr = p.parseOr()
+	if t := p.peek(); t.Type != TokenEOF {
+		return nil, QueryErrorf("查询语法错误: 多余的内容 %q", t.Value)
+	}
 	return expr, nil
 }
 
@@ -377,8 +388,11 @@ func (p *parser) parseCond() Expr {
 		p.expect(TokenLParen)
 		var vals []string
 		for {
-			v := p.expect(TokenString).Value
-			vals = append(vals, v)
+			vt := p.next()
+			if vt.Type != TokenString && vt.Type != TokenNumber {
+				panic("IN 列表中期望字符串或数字,得到: " + vt.Value)
+			}
+			vals = append(vals, vt.Value)
 			if p.peek().Type == TokenComma {
 				p.next()
 				continue
@@ -418,24 +432,29 @@ func (p *parser) parseCond() Expr {
 	return &CondExpr{Field: field, Op: op, Value: val}
 }
 
-// 判断查询条件是否安全，防止全表扫描/死查询
+// assetColumns assets 表上可直接查询的列
+var assetColumns = map[string]bool{
+	"id": true, "ip": true, "domain": true, "status": true, "hash": true, "tags": true,
+	"create_time": true, "update_time": true, "country_code": true, "province": true, "country": true,
+}
+
+// dslAliasFields DSL 中带点号的内置字段(映射到 context JSON)
+var dslAliasFields = map[string]bool{"ip.port": true, "web.title": true, "web.similar_icon": true}
+
+var contextKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
+// IsContextField 字段是否落在 context JSON 上(需要限制分页量)
+func IsContextField(field string) bool {
+	return !assetColumns[field]
+}
+
+// IsSafeQuery 校验查询字段:列名、内置别名或合法的 context 键;拒绝空条件
 func IsSafeQuery(conds []QueryCond) bool {
-	allowedFields := map[string]bool{
-		"id": true, "ip": true, "domain": true, "status": true, "hash": true,
-		"create_time": true, "update_time": true, "country_code": true, "province": true, "country": true,
-	}
 	for _, cond := range conds {
-		if !allowedFields[cond.Field] {
-			return false // 禁止 context 任意key、非索引字段
+		if cond.Field == "" {
+			return false
 		}
-		// 只允许 ip/domain/country/province 字段模糊查询
-		if cond.Op == "~" && (strings.HasPrefix(cond.Value, "%") || strings.HasSuffix(cond.Value, "%")) {
-			if cond.Field != "ip" && cond.Field != "domain" && cond.Field != "country" && cond.Field != "province" {
-				return false
-			}
-		}
-		// 禁止无条件全表（字段、操作符、值都为 "" 时才禁止）
-		if cond.Field == "" && cond.Op == "" && cond.Value == "" {
+		if !assetColumns[cond.Field] && !dslAliasFields[cond.Field] && !contextKeyRe.MatchString(cond.Field) {
 			return false
 		}
 	}
@@ -525,4 +544,13 @@ type Activity struct {
 	Action string `json:"action"`
 	Asset  string `json:"asset"`
 	IP     string `json:"ip"`
+}
+
+// QueryError DSL 语法/字段错误(返回 400,而不是 500)
+type QueryError struct{ Msg string }
+
+func (e *QueryError) Error() string { return e.Msg }
+
+func QueryErrorf(format string, a ...any) error {
+	return &QueryError{Msg: fmt.Sprintf(format, a...)}
 }

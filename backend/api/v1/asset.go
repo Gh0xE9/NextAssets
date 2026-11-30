@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz"
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/biz/service"
@@ -403,6 +406,12 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	// 移除缓存，实时查询
 	assets, total, err := h.svc.QueryAssets(req.Query, offset, req.Size)
 	if err != nil {
+		var qe *biz.QueryError
+		if errors.As(err, &qe) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": qe.Msg})
+			return
+		}
+		log.Printf("[asset] 查询失败: %v", err)
 		c.JSON(500, gin.H{"error": "查询失败"})
 		return
 	}

@@ -432,7 +432,8 @@ type DashboardOverview struct {
 	TotalProjects        int64             `json:"total_projects"`
 	TotalTasks           int64             `json:"total_tasks"`
 	TotalFingerprints    int64             `json:"total_fingerprints"`
-	TotalRedteamCommands int64             `json:"total_redteam_commands"`
+	TotalRedteamCommands int64             `json:"total_redteam_commands"` // 兼容旧前端:与 total_vulns 相同
+	TotalVulns           int64             `json:"total_vulns"`
 	ProjectStats         []ProjectStatItem `json:"project_stats"`
 	TopTasks             []TaskStatItem    `json:"top_tasks"`
 }
@@ -571,11 +572,12 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		today := time.Now().Format("2006-01-02")
+		now := time.Now()
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT COUNT(*) as today_added
 			FROM assets
-			WHERE create_time::date = ?::date
+			WHERE create_time >= ?
 		`, today).Scan(&overview.TodayAdded).Error
 		if err != nil {
 			errChan <- fmt.Errorf("统计今日新增失败: %w", err)
@@ -586,11 +588,12 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		weekStart := time.Now().AddDate(0, 0, -int(time.Now().Weekday())).Format("2006-01-02")
+		now := time.Now()
+		weekStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -int(now.Weekday()))
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT COUNT(*) as week_added
 			FROM assets
-			WHERE create_time::date >= ?::date
+			WHERE create_time >= ?
 		`, weekStart).Scan(&overview.WeekAdded).Error
 		if err != nil {
 			errChan <- fmt.Errorf("统计本周新增失败: %w", err)
@@ -601,11 +604,12 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		monthStart := time.Now().Format("2006-01")
+		now := time.Now()
+		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT COUNT(*) as month_added
 			FROM assets
-			WHERE TO_CHAR(create_time, 'YYYY-MM') = ?
+			WHERE create_time >= ?
 		`, monthStart).Scan(&overview.MonthAdded).Error
 		if err != nil {
 			errChan <- fmt.Errorf("统计本月新增失败: %w", err)
@@ -625,12 +629,14 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	var totalProjects, totalTasks, totalFingerprints, totalRedteam int64
 	s.repo.DB().Table("projects").Count(&totalProjects)
 	s.repo.DB().Table("scan_tasks").Count(&totalTasks)
-	s.repo.DB().Table("system_settings").Where(`"key" LIKE 'fingerprint.%'`).Count(&totalFingerprints)
-	s.repo.DB().Table("system_settings").Where(`"key" LIKE 'redteam.%'`).Count(&totalRedteam)
+	// 指纹:已识别出指纹/组件的资产数(扫描节点写入 context.finger)
+	s.repo.DB().Table("assets").Where(`context LIKE '%"finger":"_%'`).Count(&totalFingerprints)
+	s.repo.DB().Table("vuln").Count(&totalRedteam)
 	overview.TotalProjects = totalProjects
 	overview.TotalTasks = totalTasks
 	overview.TotalFingerprints = totalFingerprints
 	overview.TotalRedteamCommands = totalRedteam
+	overview.TotalVulns = totalRedteam
 
 	// 项目资产分布(每项目去重资产数)
 	var projRows []struct {
@@ -1278,7 +1284,7 @@ func (s *AssetService) GetDomainsByIP(ip string) ([]string, error) {
 func (s *AssetService) QueryAssets(query string, offset, limit int) ([]model.Asset, int64, error) {
 	tokens, err := biz.Tokenize(query)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, biz.QueryErrorf("查询语法错误: %v", err)
 	}
 	expr, err := biz.ParseExpr(tokens)
 	if err != nil {
@@ -1296,7 +1302,7 @@ func (s *AssetService) ListAssetsSeek(lastID int64, limit int) ([]model.Asset, e
 func (s *AssetService) QueryAssetsSeek(query string, lastID int64, limit int) ([]model.Asset, error) {
 	tokens, err := biz.Tokenize(query)
 	if err != nil {
-		return nil, err
+		return nil, biz.QueryErrorf("查询语法错误: %v", err)
 	}
 	expr, err := biz.ParseExpr(tokens)
 	if err != nil {
@@ -1319,7 +1325,7 @@ func (s *AssetService) GetAssetsByTag(tagName string, offset, limit int) ([]mode
 func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 	tokens, err := biz.Tokenize(query)
 	if err != nil {
-		return nil, err
+		return nil, biz.QueryErrorf("查询语法错误: %v", err)
 	}
 	expr, err := biz.ParseExpr(tokens)
 	if err != nil {

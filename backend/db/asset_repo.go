@@ -184,12 +184,12 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 	// 递归提取所有条件，做安全检查
 	conds := extractCondsFromExpr(expr)
 	if !biz.IsSafeQuery(conds) {
-		return nil, 0, fmt.Errorf("不安全的查询表达式，已拒绝执行")
+		return nil, 0, biz.QueryErrorf("查询包含不支持的字段")
 	}
 
 	// 检查查询范围，避免过大范围查询
 	if err := checkQueryScope(expr, limit); err != nil {
-		return nil, 0, err
+		return nil, 0, biz.QueryErrorf("%v", err)
 	}
 
 	// 增加超时时间到30秒，适应大数据量查询
@@ -198,9 +198,8 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 	var err error
 	sqlWhere, args, err := BuildSQLFromExpr(expr)
 	if err != nil {
-		return nil, 0, fmt.Errorf("构建SQL失败: %w", err)
+		return nil, 0, biz.QueryErrorf("%v", err)
 	}
-	fmt.Printf("[DEBUG] QueryByExpr SQL: %s, args: %v\n", sqlWhere, args)
 
 	// 如果sqlWhere为空，使用默认条件避免SQL语法错误
 	if sqlWhere == "" {
@@ -214,10 +213,6 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 	}
 
 	// 检查是否包含context字段查询，如果是则限制分页量
-	if containsContextQuery(expr) && limit > 50 {
-		return nil, 0, fmt.Errorf("包含context字段查询时，分页量不能超过50")
-	}
-
 	db := r.db.WithContext(ctx).Model(&model.Asset{})
 	if sqlWhere != "" {
 		db = db.Where(sqlWhere, args...)
@@ -258,14 +253,7 @@ func containsContextQuery(expr biz.Expr) bool {
 	case *biz.NotExpr:
 		return containsContextQuery(e.Inner)
 	case *biz.CondExpr:
-		// 检查是否包含context相关字段
-		contextFields := []string{"ip.port", "web.title", "web.similar_icon", "protocol", "component"}
-		for _, field := range contextFields {
-			if e.Field == field {
-				return true
-			}
-		}
-		return false
+		return biz.IsContextField(e.Field)
 	}
 	return false
 }
@@ -394,7 +382,6 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 // BuildSQLFromExpr 递归将AST转为SQL片段和参数
 func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 	// 在每次递归返回前打印 SQL 片段和参数
-	fmt.Printf("[DEBUG] BuildSQLFromExpr: expr=%v\n", expr)
 
 	// 如果表达式为nil，返回默认条件
 	if expr == nil {
@@ -752,22 +739,15 @@ func (r *AssetRepo) ListAllTags() ([]model.TagStat, error) {
 func (r *AssetRepo) ListAssetsByTag(tagName string, offset, limit int) ([]model.Asset, int64, error) {
 	var tag model.TagStat
 	if err := r.db.Table("tags").Where("name = ?", tagName).First(&tag).Error; err != nil {
-		fmt.Printf("[DEBUG] 查找标签SQL: SELECT * FROM tags WHERE name = '%s'\n", tagName)
-		fmt.Printf("[DEBUG] 查找标签出错: %v\n", err)
 		return nil, 0, err
 	}
-	fmt.Printf("[DEBUG] 查找到标签: id=%d, name=%s\n", tag.ID, tag.Name)
 
 	// 查所有assets_id
 	var assetIDs []uint64
 	if err := r.db.Table("assets_tags").Where("tags_id = ?", tag.ID).Pluck("assets_id", &assetIDs).Error; err != nil {
-		fmt.Printf("[DEBUG] 查找assets_tags SQL: SELECT assets_id FROM assets_tags WHERE tags_id = %d\n", tag.ID)
-		fmt.Printf("[DEBUG] 查找assets_tags出错: %v\n", err)
 		return nil, 0, err
 	}
-	fmt.Printf("[DEBUG] 查找到assets_id: %v\n", assetIDs)
 	if len(assetIDs) == 0 {
-		fmt.Println("[DEBUG] 没有关联资产，返回空")
 		return []model.Asset{}, 0, nil
 	}
 
@@ -775,7 +755,6 @@ func (r *AssetRepo) ListAssetsByTag(tagName string, offset, limit int) ([]model.
 	var total int64
 	dbCount := r.db.Table("assets").Where("id IN ?", assetIDs)
 	dbCount.Count(&total)
-	fmt.Printf("[DEBUG] 统计资产总数SQL: SELECT COUNT(*) FROM assets WHERE id IN (%v) => %d\n", assetIDs, total)
 
 	// 查数据
 	var assets []model.Asset
@@ -784,8 +763,6 @@ func (r *AssetRepo) ListAssetsByTag(tagName string, offset, limit int) ([]model.
 		Offset(offset).Limit(limit).
 		Order("id DESC")
 	err := dbAssets.Find(&assets).Error
-	fmt.Printf("[DEBUG] 查询资产SQL: SELECT * FROM assets WHERE id IN (%v) ORDER BY id DESC LIMIT %d OFFSET %d\n", assetIDs, limit, offset)
-	fmt.Printf("[DEBUG] 查询到资产数量: %d\n", len(assets))
 
 	return assets, total, err
 }
