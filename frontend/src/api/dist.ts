@@ -234,8 +234,8 @@ export const createNode = (data: CreateNodeParams) =>
 export const updateNode = (id: number | string, data: Partial<CreateNodeParams>) =>
   api.put<ScanNode>(`/api/v1/nodes/${id}`, data);
 
-export const deleteNode = (id: number | string) =>
-  api.delete(`/api/v1/nodes/${id}`);
+export const deleteNode = (id: number | string, force = false) =>
+  api.delete(`/api/v1/nodes/${id}`, { params: force ? { force: "1" } : undefined });
 
 export const revokeNodeToken = (id: number | string) =>
   api.post<NodeConnectInfo>(`/api/v1/nodes/${id}/revoke`);
@@ -284,7 +284,7 @@ export const batchScanTasks = (data: { action: "cancel" | "pause" | "resume" | "
   api.post<{ ok: number; failed: number; errors?: string[] }>("/api/v1/scan-tasks/batch", data);
 
 export const batchDeleteNodes = (ids: Array<number | string>, force = false) =>
-  api.post<{ ok: number; failed: number; errors?: string[] }>("/api/v1/nodes/batch", { action: "delete", ids, force });
+  api.post<{ ok: number; failed: number; requeued?: number; forced?: boolean; errors?: string[] }>("/api/v1/nodes/batch", { action: "delete", ids, force });
 
 export const batchDeleteProjects = (ids: Array<number | string>) =>
   api.post<{ ok: number }>("/api/v1/projects/batch", { action: "delete", ids });

@@ -113,7 +113,7 @@ export function ColumnPickerButton({
 
 /* ---------- result count badges ---------- */
 
-export type ResultKind = "sensitive" | "api" | "urls" | "js";
+export type ResultKind = "sensitive" | "api" | "urls" | "js" | "vulns";
 
 /** Asset detail tab opened by each count. */
 const RESULT_TAB: Record<ResultKind, string> = {
@@ -121,6 +121,7 @@ const RESULT_TAB: Record<ResultKind, string> = {
   api: "api",
   urls: "spider",
   js: "js",
+  vulns: "vulns",
 };
 
 export const RESULT_LABEL: Record<ResultKind, () => string> = {
@@ -128,6 +129,7 @@ export const RESULT_LABEL: Record<ResultKind, () => string> = {
   api: () => $t("API 接口"),
   urls: () => "URL",
   js: () => $t("JS 文件"),
+  vulns: () => $t("漏洞"),
 };
 
 const RESULT_COLOR: Record<ResultKind, string> = {
@@ -135,6 +137,7 @@ const RESULT_COLOR: Record<ResultKind, string> = {
   api: "blue",
   urls: "cyan",
   js: "purple",
+  vulns: "red",
 };
 
 export function ResultCountBadge({ assetId, kind, value }: { assetId?: number | string; kind: ResultKind; value?: number }) {
@@ -168,7 +171,7 @@ export function resultCountColumns<T extends CountedAsset>(): Array<{
   sorter: (a: T, b: T) => number;
   render: (_: unknown, r: T) => ReactNode;
 }> {
-  const kinds: ResultKind[] = ["sensitive", "api", "urls", "js"];
+  const kinds: ResultKind[] = ["sensitive", "api", "urls", "js", "vulns"];
   return kinds.map((kind) => ({
     title: RESULT_LABEL[kind](),
     key: `count_${kind}`,

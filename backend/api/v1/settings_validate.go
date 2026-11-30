@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaws"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	"github.com/Gh0xE9/NextAssets/backend/biz/watch"
 	"net"
 	"net/url"
 	"regexp"
@@ -105,9 +106,33 @@ func validateSetting(k, v string) string {
 		}
 	case "notify.events":
 		for _, e := range strings.Split(v, ",") {
-			if _, ok := node.ChangeTypeLabels["en"][strings.TrimSpace(e)]; !ok && strings.TrimSpace(e) != "" {
-				return "Notification events must be new_port / offline / online / title_change"
+			e = strings.TrimSpace(e)
+			if e == "" {
+				continue
 			}
+			if _, ok := node.EventNames["en"][e]; !ok {
+				return "Unknown notification event: " + e
+			}
+		}
+	case "watch.enabled":
+		if v != "true" && v != "false" {
+			return "watch.enabled must be true or false"
+		}
+	case "watch.interval_min":
+		if n, err := strconv.Atoi(v); err != nil || n < 15 || n > 24*60 {
+			return "The watch interval must be between 15 and 1440 minutes"
+		}
+	case "watch.cert_windows":
+		if len(watch.ParseWindows(v)) == 0 {
+			return "Enter expiry windows in days, e.g. 30,14,7"
+		}
+	case "watch.critical_ports":
+		if len(watch.ParsePortList(v)) == 0 {
+			return "Enter at least one critical port, e.g. 22,3389,445"
+		}
+	case "watch.alert_cooldown_hours":
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 30*24 {
+			return "The alert cooldown must be between 1 and 720 hours"
 		}
 	case "notify.lang":
 		if v != "zh" && v != "en" {

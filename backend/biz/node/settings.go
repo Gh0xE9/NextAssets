@@ -44,8 +44,14 @@ var settingDefaults = map[string]string{
 	"scan.auto_resume":       "true",
 	
 	"notify.enabled": "false",
-	"notify.events":  "new_port,offline,title_change,online",
+	"notify.events":  "new_port,offline,title_change,online,task_completed,task_failed,node_offline,new_vuln,cert_expiry,critical_port",
 	"notify.lang":    "zh",
+
+	"watch.enabled":               "true",
+	"watch.interval_min":          "60",
+	"watch.cert_windows":          "30,14,7",
+	"watch.critical_ports":        "21,22,23,25,110,143,445,1433,1521,2049,2375,2376,3306,3389,5432,5900,6379,9200,11211,27017",
+	"watch.alert_cooldown_hours":  "24",
 	
 	"aws.access_key_id":       "",
 	"aws.secret_access_key":   "",

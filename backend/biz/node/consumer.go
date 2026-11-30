@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/vulnlink"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 	"github.com/nats-io/nats.go/jetstream"
 	"gorm.io/gorm"
@@ -185,6 +186,19 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 				log.Printf("failed to store vulnerability (task=%d): %v", env.TaskID, err)
 			} else {
 				linkVulnTask(db, vuln.ID, env.TaskID)
+				n, err := vulnlink.LinkVuln(db, vuln, env.TaskID)
+				if err != nil {
+					log.Printf("failed to link vulnerability to assets (task=%d vuln=%d): %v", env.TaskID, vuln.ID, err)
+				}
+				var ids []int64
+				if n > 0 {
+					var rows []model.VulnAssets
+					db.Where("vuln_id = ?", vuln.ID).Find(&rows)
+					for _, r := range rows {
+						ids = append(ids, r.AssetsID)
+					}
+				}
+				NotifyNewVuln(db, env.TaskID, vuln.Name, vuln.Risk, ids)
 			}
 		}
 	case "log":
@@ -261,6 +275,10 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		now := time.Now()
 		db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 			Updates(map[string]interface{}{"status": "failed", "error": errMsg, "finished_at": &now})
+		var failed ScanTask
+		if db.First(&failed, env.TaskID).Error == nil {
+			NotifyTaskFinished(db, &failed, false)
+		}
 		InvalidateDashboardCache()
 	default:
 		log.Printf("unknown result type: %s (task=%d)", env.Type, env.TaskID)
@@ -404,6 +422,9 @@ func startNodeSweeper(db *gorm.DB) {
 			Where("status = ? AND last_heartbeat IS NOT NULL AND last_heartbeat < ?", "online", threshold).
 			Update("status", "offline").Error; err != nil {
 			log.Printf("offline-node sweep failed: %v", err)
+		}
+		if len(goingOffline) > 0 {
+			NotifyNodeOffline(db, goingOffline)
 		}
 		interruptNodeTasks(db, goingOffline)
 

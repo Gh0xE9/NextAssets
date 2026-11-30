@@ -16,11 +16,32 @@ import (
 )
 
 type AssetRepo struct {
-	db *gorm.DB
+	db            *gorm.DB
+	scopeProjects []uint
+	scoped        bool
 }
 
 func NewAssetRepo(db *gorm.DB) *AssetRepo {
-	return &AssetRepo{db}
+	return &AssetRepo{db: db}
+}
+
+// RestrictToProjects returns a shallow copy that only sees assets linked to
+// the given projects. An empty list matches nothing.
+func (r *AssetRepo) RestrictToProjects(ids []uint) *AssetRepo {
+	out := *r
+	out.scoped = true
+	out.scopeProjects = append([]uint(nil), ids...)
+	return &out
+}
+
+func (r *AssetRepo) applyAssetScope(db *gorm.DB) *gorm.DB {
+	if r == nil || !r.scoped {
+		return db
+	}
+	if len(r.scopeProjects) == 0 {
+		return db.Where("1 = 0")
+	}
+	return db.Where("id IN (SELECT asset_id FROM asset_tasks WHERE project_id IN ?)", r.scopeProjects)
 }
 
 func (r *AssetRepo) Create(asset *model.Asset) error {
@@ -49,13 +70,13 @@ func (r *AssetRepo) GetByHash(hash string) (*model.Asset, error) {
 
 func (r *AssetRepo) GetByIP(ip string) ([]model.Asset, error) {
 	var assets []model.Asset
-	err := r.db.Where("ip = ?", ip).Find(&assets).Error
+	err := r.applyAssetScope(r.db.Model(&model.Asset{})).Where("ip = ?", ip).Find(&assets).Error
 	return assets, err
 }
 
 func (r *AssetRepo) GetByDomain(domain string) ([]model.Asset, error) {
 	var assets []model.Asset
-	err := r.db.Where("domain = ?", domain).Find(&assets).Error
+	err := r.applyAssetScope(r.db.Model(&model.Asset{})).Where("domain = ?", domain).Find(&assets).Error
 	return assets, err
 }
 
@@ -64,11 +85,11 @@ func (r *AssetRepo) List(offset, limit int) ([]model.Asset, int64, error) {
 	defer cancel()
 	var assets []model.Asset
 	var total int64
-	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Count(&total).Error; err != nil {
+	if err := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{})).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	if err := r.db.WithContext(ctx).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
+	if err := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{})).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
 	return assets, total, nil
@@ -79,7 +100,7 @@ func (r *AssetRepo) ListByStatus(status int8, offset, limit int) ([]model.Asset,
 	defer cancel()
 	var assets []model.Asset
 	var total int64
-	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("status = ?", status).Count(&total).Error; err != nil {
+	if err := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{})).Where("status = ?", status).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	if err := r.db.WithContext(ctx).Where("status = ?", status).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
@@ -238,7 +259,7 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 		return r.queryWithCIDROptimization(sqlWhere, args, offset, limit)
 	}
 
-	db := r.db.WithContext(ctx).Model(&model.Asset{})
+	db := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{}))
 	if sqlWhere != "" {
 		db = db.Where(sqlWhere, args...)
 	}
@@ -318,6 +339,14 @@ func containsCIDRQuery(expr biz.Expr) bool {
 func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{}, offset, limit int) ([]model.Asset, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if r.scoped {
+		if len(r.scopeProjects) == 0 {
+			sqlWhere = sqlWhere + " AND 1=0"
+		} else {
+			sqlWhere = sqlWhere + " AND id IN (SELECT asset_id FROM asset_tasks WHERE project_id IN ?)"
+			args = append(append([]interface{}{}, args...), r.scopeProjects)
+		}
+	}
 
 	countSQL := fmt.Sprintf(`
 		SELECT COUNT(*) 
@@ -376,7 +405,7 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 		args = []interface{}{}
 	}
 
-	db := r.db.WithContext(ctx).Model(&model.Asset{})
+	db := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{}))
 	db = db.Where(sqlWhere, args...)
 	if lastID > 0 {
 		db = db.Where("id < ?", lastID)

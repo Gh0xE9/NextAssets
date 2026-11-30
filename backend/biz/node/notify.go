@@ -357,3 +357,195 @@ func TestNotifyMessage(lang string) NotifyMessage {
 		Payload:  map[string]any{"event": "test", "time": now},
 	}
 }
+
+// EventNames is the set of notification events the console can subscribe to.
+var EventNames = map[string]map[string]string{
+	"zh": {
+		"new_port": "新增端口", "offline": "资产下线", "online": "资产恢复", "title_change": "标题变化",
+		"task_completed": "任务完成", "task_failed": "任务失败", "node_offline": "节点离线",
+		"new_vuln": "新发现风险", "cert_expiry": "证书即将过期", "critical_port": "高危端口暴露",
+	},
+	"en": {
+		"new_port": "New port", "offline": "Asset offline", "online": "Asset back online", "title_change": "Title changed",
+		"task_completed": "Task completed", "task_failed": "Task failed", "node_offline": "Node offline",
+		"new_vuln": "New risk found", "cert_expiry": "Certificate expiring", "critical_port": "Critical port exposed",
+	},
+}
+
+func EventAllowed(db *gorm.DB, event string) bool {
+	if GetSetting(db, "notify.enabled") != "true" || len(NotifyChannels(db)) == 0 {
+		return false
+	}
+	for _, e := range strings.Split(GetSetting(db, "notify.events"), ",") {
+		if strings.TrimSpace(e) == event {
+			return true
+		}
+	}
+	return false
+}
+
+func NotifyEvent(db *gorm.DB, event string, msg NotifyMessage) []NotifyResult {
+	if !EventAllowed(db, event) {
+		return nil
+	}
+	if msg.Payload == nil {
+		msg.Payload = map[string]any{}
+	}
+	msg.Payload["event"] = event
+	return SendNotify(db, "", msg)
+}
+
+func NotifyTaskFinished(db *gorm.DB, t *ScanTask, ok bool) {
+	if t == nil {
+		return
+	}
+	event := "task_completed"
+	if !ok {
+		event = "task_failed"
+	}
+	lang := NotifyLang(db)
+	project := eventProjectName(db, t.ProjectID, lang)
+	var title, body string
+	if lang == "en" {
+		if ok {
+			title = fmt.Sprintf("NextAssets task completed · %s", project)
+			body = fmt.Sprintf("Task #%d %s finished successfully.", t.ID, t.Name)
+		} else {
+			title = fmt.Sprintf("NextAssets task failed · %s", project)
+			body = fmt.Sprintf("Task #%d %s failed.", t.ID, t.Name)
+			if t.Error != "" {
+				body += " " + sanitizeNotifyText(t.Error)
+			}
+		}
+	} else {
+		if ok {
+			title = fmt.Sprintf("NextAssets 任务完成 · %s", project)
+			body = fmt.Sprintf("任务 #%d %s 已成功完成。", t.ID, t.Name)
+		} else {
+			title = fmt.Sprintf("NextAssets 任务失败 · %s", project)
+			body = fmt.Sprintf("任务 #%d %s 执行失败。", t.ID, t.Name)
+			if t.Error != "" {
+				body += " " + sanitizeNotifyText(t.Error)
+			}
+		}
+	}
+	NotifyEvent(db, event, NotifyMessage{
+		Title: title, Markdown: "### " + title + "\n\n" + body, Text: body,
+		Payload: map[string]any{"task_id": t.ID, "task_name": t.Name, "project_id": t.ProjectID, "ok": ok},
+	})
+}
+
+func NotifyNodeOffline(db *gorm.DB, ids []uint) {
+	if len(ids) == 0 {
+		return
+	}
+	var nodes []ScannerNode
+	if err := db.Where("id IN ?", ids).Find(&nodes).Error; err != nil || len(nodes) == 0 {
+		return
+	}
+	lang := NotifyLang(db)
+	var names []string
+	for _, n := range nodes {
+		label := n.Name
+		if label == "" {
+			label = fmt.Sprintf("#%d", n.ID)
+		}
+		names = append(names, label)
+	}
+	var title, body string
+	if lang == "en" {
+		title = "NextAssets node offline"
+		body = fmt.Sprintf("%d scanner node(s) went offline: %s. Unfinished work will be requeued when the node is marked lost.", len(nodes), strings.Join(names, ", "))
+	} else {
+		title = "NextAssets 节点离线"
+		body = fmt.Sprintf("%d 个扫描节点已离线: %s。节点被标记丢失后，未完成的工作会重新排队。", len(nodes), strings.Join(names, ", "))
+	}
+	NotifyEvent(db, "node_offline", NotifyMessage{
+		Title: title, Markdown: "### " + title + "\n\n" + body, Text: body,
+		Payload: map[string]any{"node_ids": ids, "names": names},
+	})
+}
+
+func NotifyNewVuln(db *gorm.DB, taskID uint, name, risk string, assetIDs []int64) {
+	lang := NotifyLang(db)
+	var t ScanTask
+	_ = db.First(&t, taskID).Error
+	project := eventProjectName(db, t.ProjectID, lang)
+	risk = sanitizeNotifyText(risk)
+	name = sanitizeNotifyText(name)
+	var title, body string
+	if lang == "en" {
+		title = fmt.Sprintf("NextAssets new risk · %s", project)
+		body = fmt.Sprintf("A %s finding was reported: %s (task #%d).", risk, name, taskID)
+	} else {
+		title = fmt.Sprintf("NextAssets 新发现风险 · %s", project)
+		body = fmt.Sprintf("任务 #%d 报告了一条 %s 风险: %s。", taskID, risk, name)
+	}
+	NotifyEvent(db, "new_vuln", NotifyMessage{
+		Title: title, Markdown: "### " + title + "\n\n" + body, Text: body,
+		Payload: map[string]any{"task_id": taskID, "name": name, "risk": risk, "asset_ids": assetIDs},
+	})
+}
+
+func NotifyWatchAlerts(db *gorm.DB, kind string, findings int, preview string) {
+	event := "cert_expiry"
+	if kind == "port" {
+		event = "critical_port"
+	}
+	lang := NotifyLang(db)
+	var title, body string
+	if lang == "en" {
+		if kind == "port" {
+			title = "NextAssets critical port exposure"
+			body = fmt.Sprintf("%d watched port(s) are exposed on known assets.", findings)
+		} else {
+			title = "NextAssets certificate expiry"
+			body = fmt.Sprintf("%d certificate(s) are expiring or have expired.", findings)
+		}
+	} else {
+		if kind == "port" {
+			title = "NextAssets 高危端口暴露"
+			body = fmt.Sprintf("已知资产上发现 %d 个被监视的开放端口。", findings)
+		} else {
+			title = "NextAssets 证书即将过期"
+			body = fmt.Sprintf("有 %d 张证书即将过期或已经过期。", findings)
+		}
+	}
+	if preview != "" {
+		body += "\n" + sanitizeNotifyText(preview)
+	}
+	NotifyEvent(db, event, NotifyMessage{
+		Title: title, Markdown: "### " + title + "\n\n" + body, Text: body,
+		Payload: map[string]any{"kind": kind, "count": findings},
+	})
+}
+
+func eventProjectName(db *gorm.DB, id *uint, lang string) string {
+	if id == nil {
+		if lang == "en" {
+			return "No project"
+		}
+		return "未归属项目"
+	}
+	var p Project
+	if db.Select("name").First(&p, *id).Error == nil && p.Name != "" {
+		return p.Name
+	}
+	return fmt.Sprintf("#%d", *id)
+}
+
+// sanitizeNotifyText strips secrets and overly long payloads from notification bodies.
+func sanitizeNotifyText(s string) string {
+	s = strings.TrimSpace(s)
+	lower := strings.ToLower(s)
+	for _, needle := range []string{"password", "passwd", "secret", "token", "access_key", "api_key", "authorization"} {
+		if strings.Contains(lower, needle) {
+			// Keep the heading, drop anything that looks like a secret assignment.
+			return "[details omitted]"
+		}
+	}
+	if len(s) > 240 {
+		s = s[:240] + "…"
+	}
+	return s
+}

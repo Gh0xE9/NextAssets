@@ -14,6 +14,8 @@ import (
 
 	"github.com/Gh0xE9/NextAssets/backend/biz"
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/vulnlink"
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/biz/service"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
@@ -35,6 +37,9 @@ func (h *AssetHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("", h.Create)
 	r.GET("/stats", h.Stats)
 	r.POST("/full_stats", h.FullStats)
+	r.GET("/export", h.Export)
+	r.POST("/export", h.Export)
+	r.GET("/:id/vulns", h.ListVulns)
 	r.GET("/:id", h.Get)
 	r.PUT("/:id", h.Update)
 	r.DELETE("/:id", h.Delete)
@@ -82,6 +87,9 @@ func (h *AssetHandler) Create(c *gin.Context) {
 
 func (h *AssetHandler) Get(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	if !assetVisible(c, h.db, id) {
+		return
+	}
 	asset, err := h.svc.GetAssetByID(id)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
@@ -97,12 +105,15 @@ func (h *AssetHandler) GetByHash(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 		return
 	}
+	if !assetVisible(c, h.db, asset.ID) {
+		return
+	}
 	c.JSON(http.StatusOK, asset)
 }
 
 func (h *AssetHandler) GetByIP(c *gin.Context) {
 	ip := c.Param("ip")
-	assets, err := h.svc.GetAssetsByIP(ip)
+	assets, err := scopedAssetService(h, c).GetAssetsByIP(ip)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Query failed"})
 		return
@@ -112,7 +123,7 @@ func (h *AssetHandler) GetByIP(c *gin.Context) {
 
 func (h *AssetHandler) GetByDomain(c *gin.Context) {
 	domain := c.Param("domain")
-	assets, err := h.svc.GetAssetsByDomain(domain)
+	assets, err := scopedAssetService(h, c).GetAssetsByDomain(domain)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Query failed"})
 		return
@@ -143,7 +154,7 @@ func (h *AssetHandler) ListByStatus(c *gin.Context) {
 			}
 		}
 	}
-	assets, total, err := h.svc.ListAssetsByStatus(int8(status), offset, size)
+	assets, total, err := scopedAssetService(h, c).ListAssetsByStatus(int8(status), offset, size)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Query failed"})
 		return
@@ -160,6 +171,9 @@ func (h *AssetHandler) ListByStatus(c *gin.Context) {
 
 func (h *AssetHandler) Update(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	if !assetVisible(c, h.db, id) {
+		return
+	}
 	var req model.Asset
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
@@ -175,6 +189,9 @@ func (h *AssetHandler) Update(c *gin.Context) {
 
 func (h *AssetHandler) Delete(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
+	if !assetVisible(c, h.db, id) {
+		return
+	}
 	if err := h.svc.DeleteAsset(id); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Delete failed"})
 		return
@@ -218,7 +235,7 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 				return
 			}
 		}
-		stats, err := h.svc.GetFullStatsWithQuery(req.Query)
+		stats, err := scopedAssetService(h, c).GetFullStatsWithQuery(req.Query)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Statistics failed"})
 			return
@@ -353,6 +370,14 @@ func (h *AssetHandler) ListTags(c *gin.Context) {
 	})
 }
 
+
+func scopedAssetService(h *AssetHandler, c *gin.Context) *service.AssetService {
+	if ids, ok := auth.ProjectScope(c); ok {
+		return h.svc.RestrictToProjects(ids)
+	}
+	return h.svc
+}
+
 func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	type QueryReq struct {
 		Query  string `json:"query"`
@@ -374,7 +399,7 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	}
 
 	if req.LastID > 0 {
-		assets, err := h.svc.QueryAssetsSeek(req.Query, req.LastID, req.Size)
+		assets, err := scopedAssetService(h, c).QueryAssetsSeek(req.Query, req.LastID, req.Size)
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Query failed"})
 			return
@@ -397,7 +422,7 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 		return
 	}
 
-	assets, total, err := h.svc.QueryAssets(req.Query, offset, req.Size)
+	assets, total, err := scopedAssetService(h, c).QueryAssets(req.Query, offset, req.Size)
 	if err != nil {
 		var qe *biz.QueryError
 		if errors.As(err, &qe) {
@@ -507,4 +532,40 @@ func mergeTagList(existing string, add []string) string {
 		}
 	}
 	return s
+}
+
+func (h *AssetHandler) ListVulns(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ID"})
+		return
+	}
+	if !assetVisible(c, h.db, id) {
+		return
+	}
+	vulns, err := vulnlink.ListForAsset(h.db, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list vulnerabilities"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"list": vulns, "total": len(vulns)})
+}
+
+func assetVisible(c *gin.Context, db *gorm.DB, id int64) bool {
+	var a model.Asset
+	if err := db.First(&a, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
+		return false
+	}
+	u := auth.Current(c)
+	if u == nil || u.Role != auth.RoleProject {
+		return true
+	}
+	var pids []uint
+	db.Model(&node.AssetTask{}).Where("asset_id = ? AND project_id IS NOT NULL", id).Distinct("project_id").Pluck("project_id", &pids)
+	if !auth.CanAccessAsset(u, pids) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this asset"})
+		return false
+	}
+	return true
 }

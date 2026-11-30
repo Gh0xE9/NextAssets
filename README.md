@@ -163,17 +163,27 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 - **FOFA / Hunter / Quake**: in Settings, store official API credentials (encrypted, never echoed). On the Passive mapping page, select one or more platforms, enter your own query syntax, request the match count first, then pull a chosen number of assets to local storage
 - **Same scan pipeline**: import a pull job (or selected rows) into the existing task-create wizard, or dispatch a scan directly from the Passive mapping page. Either path uses the same target normalization, CIDR split, multi-node sharding, queue, and resume flow
 
+### Operations console
+
+- **Scan strategy templates**: built-in presets (common ports, Web, passive-pull-then-active-verify) plus user-saved templates (ports, engines, fscan options, node policy). Apply one in a click from the task-create wizard
+- **Scheduled scans**: cron or a fixed interval, shown in the console timezone (default Asia/Shanghai). Enable, disable, run now, and inspect run history and the next run time. Only the targets you specify are scanned
+- **Asset change diffs**: compare two completed scans (or successive scans of the same project) to see assets added, disappeared, and port / service changes
+- **Notifications**: DingTalk, Feishu, WeCom and webhook channels fire on task completion or failure, node offline, new risks, certificate expiry, watched ports and asset changes. Bodies never include secrets. Channels can be tested from Settings
+- **Exposure monitoring**: periodically evaluate the known inventory for certificate expiry windows and watched / critical open ports, surface findings on the Exposure monitoring page, and alert through the same channels. Defaults avoid repeat spam; windows and port lists are configurable. No new public probes are sent
+- **Full exports**: server-side CSV / JSON of all matching assets (current filters), a report for selected assets, and a task- or project-level full export — not only the rows loaded in the table
+- **Multi-user RBAC**: administrator, read-only, and project-only roles. The existing `admin` account is kept and cannot be locked out. User management lives in Settings; APIs enforce the same permissions as the UI
+
 ### Data & Visualization
 
 - **Asset management**: project → task → asset pipeline; assets auto-deduplicated across tasks (hash aggregation) with source-task tags and full CRUD
-- **Vulnerability store**: weak credentials, unauthorized access and POC hits are stored automatically, risk-rated and traceable to their tasks
+- **Vulnerability store**: weak credentials, unauthorized access and POC hits are stored automatically, risk-rated, linked to assets (with a backfill from IP / port / URL), and shown as per-asset counts in Asset Center and on the asset detail page
 - **DSL search**: exact and combined queries over `ip` / `domain` / `port` / `hash` / `country` and more
 - **Visualization**: site relation graph (task-asset force-directed graph), daily discovery trends, asset distribution stats
 - **Full logs**: scan process logs are persisted line-by-line to the database and fully reviewable in task details
 
 ### Deployment & Operations
 
-- **Out of the box**: `docker compose up -d` boots PostgreSQL / Redis / NATS / platform with automatic DB migration and zero config files
+- **Out of the box**: `./scripts/up.sh -d` (or `make up`) generates a first-run `.env` only when it is missing, then boots PostgreSQL / Redis / NATS / the platform with automatic DB migration. An existing `.env` is never overwritten
 - **Visual configuration**: named Tencent Cloud and AWS accounts, public NATS address, scanner image, default scan parameters — all stored in the database and editable in the web UI
 - **Screenshot evidence**: web assets are automatically screenshotted and archived
 - **English and Chinese UI**: the whole frontend is available in English and Simplified Chinese, defaults to English, and can be switched from the header or the sign-in page; backend, scanner and startup logs are in English; exported reports follow the UI language and the notification language is set under System Settings → Notifications
@@ -191,7 +201,7 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 
 Step-by-step deployment of the current version (platform + distributed scanner nodes, all images built locally). Every screenshot comes from a real deployment on Debian 13 with Docker 26.1 and Compose 2.26, with the terminal and browser on the same desktop. Passwords, tokens and the account seed are redacted in the screenshots.
 
-Copy `.env.example` to `.env` and fill in the required secrets before `docker compose up`. Automatic `.env` generation is a planned follow-up and is not included in this build.
+On a fresh host, run `./scripts/up.sh -d` (or `make up`). If `.env` is missing, `scripts/gen-env.sh` creates it from `.env.example` with random secrets and NATS callout keys. If `.env` already exists it is left untouched. Compose interpolation cannot invent secrets by itself, so generate the file first (the helper does this) and then start the stack. You can still copy `.env.example` and edit values by hand if you prefer.
 
 ### 0. Prerequisites
 
@@ -213,6 +223,17 @@ cd NextAssets
 > The screenshot clones from an internal mirror whose content matches the GitHub repository once synced.
 
 ### 2. Configure `.env`
+
+Generate the file once, then start (this is what `./scripts/up.sh` and `make up` do):
+
+```bash
+./scripts/gen-env.sh
+# optional: edit ADMIN_PASSWORD, WEB_BIND, NPM_REGISTRY, GOPROXY, …
+docker compose --profile agent build
+docker compose up -d
+```
+
+`gen-env.sh` is a no-op when `.env` already exists. It needs Go once (or a built `backend/nextassets` binary) so NATS callout keys can be generated. To fill an existing copy by hand instead:
 
 ```bash
 cp .env.example .env

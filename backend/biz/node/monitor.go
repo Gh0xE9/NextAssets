@@ -211,6 +211,10 @@ func detectOffline(db *gorm.DB, taskID uint) int {
 }
 
 func onTaskCompleted(db *gorm.DB, taskID uint) {
+	var done ScanTask
+	if db.First(&done, taskID).Error == nil {
+		NotifyTaskFinished(db, &done, true)
+	}
 	detectOffline(db, taskID)
 	var changes []AssetChange
 	db.Where("task_id = ?", taskID).Order("id ASC").Find(&changes)

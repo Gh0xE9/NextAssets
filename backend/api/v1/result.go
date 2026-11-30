@@ -58,6 +58,7 @@ type assetCounts struct {
 	URLs      int `json:"urls"`
 	DirScan   int `json:"dirscan"`
 	Spider    int `json:"spider"`
+	Vulns     int `json:"vulns"`
 }
 
 func countNonEmpty(items []any) int {
@@ -112,6 +113,19 @@ func loadAssetCounts(db *gorm.DB, assets []model.Asset) map[int64]assetCounts {
 		}
 		c.URLs = c.DirScan + c.Spider
 		out[r.AssetID] = c
+	}
+	var vrows []struct {
+		AssetsID int64
+		N        int
+	}
+	db.Table("vuln_assets").
+		Select("assets_id, COUNT(DISTINCT vuln_id) AS n").
+		Where("assets_id IN ?", ids).
+		Group("assets_id").Scan(&vrows)
+	for _, r := range vrows {
+		c := out[r.AssetsID]
+		c.Vulns = r.N
+		out[r.AssetsID] = c
 	}
 	return out
 }

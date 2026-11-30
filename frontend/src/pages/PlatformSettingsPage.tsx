@@ -21,7 +21,7 @@ import {
   message,
 } from "antd";
 import {
-  BellOutlined,
+  BellOutlined, TeamOutlined, SafetyCertificateOutlined,
   CloudOutlined,
   SyncOutlined,
   CloudServerOutlined,
@@ -32,7 +32,6 @@ import {
   SettingOutlined,
   ThunderboltOutlined,
   EllipsisOutlined,
-  SafetyCertificateOutlined,
   KeyOutlined,
 } from "@ant-design/icons";
 import { api, reportError } from "../api";
@@ -40,6 +39,8 @@ import { listProjectsV1, type CloudAccount, type DistProject } from "../api/dist
 import CloudAccountsPanel from "../components/CloudAccountsPanel";
 import { useAuth } from "../auth/AuthProvider";
 import ChangePasswordModal from "../components/ChangePasswordModal";
+import UsersPanel from "../components/UsersPanel";
+import { usePerm } from "../hooks/usePerm";
 
 import { $t, $td } from "../i18n";
 const { Text, Paragraph, Title } = Typography;
@@ -100,7 +101,7 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "scan.default_screenshot", label: $t("默认网站截图"), group: "scan", type: "switch", extra: $t("需要扫描节点安装 Chromium") },
   { key: "scan.retry_max", label: $t("失败自动重试次数"), group: "scan", type: "number", placeholder: "2", min: 0, max: 10, extra: $t("任务失败后从断点自动重试的次数,0 表示不重试") },
   { key: "scan.retry_backoff_sec", label: $t("重试退避(秒)"), group: "scan", type: "number", placeholder: "30", min: 5, max: 3600, extra: $t("第 n 次重试等待 退避 × 2^(n-1) 秒,最长 1 小时") },
-  { key: "notify.enabled", label: $t("启用变化通知"), group: "notify", type: "switch", extra: $t("定时复扫发现资产变化后推送到下方已配置的渠道") },
+  { key: "notify.enabled", label: $t("启用通知"), group: "notify", type: "switch", extra: $t("任务完成或失败、节点离线、新发现风险、证书到期、高危端口以及资产变化都会推送到已配置的渠道。通知正文不会包含密钥或口令。") },
   {
     key: "notify.lang",
     label: $t("通知语言"),
@@ -122,6 +123,12 @@ const FIELD_DEFS: FieldDef[] = [
       { value: "offline", label: $t("资产下线") },
       { value: "online", label: $t("资产恢复") },
       { value: "title_change", label: $t("标题变化") },
+      { value: "task_completed", label: $t("任务完成") },
+      { value: "task_failed", label: $t("任务失败") },
+      { value: "node_offline", label: $t("节点离线") },
+      { value: "new_vuln", label: $t("新发现风险") },
+      { value: "cert_expiry", label: $t("证书即将过期") },
+      { value: "critical_port", label: $t("高危端口暴露") },
     ],
   },
   { key: "notify.dingtalk_webhook", label: $t("钉钉机器人 Webhook"), group: "notify", type: "secret", placeholder: "https://oapi.dingtalk.com/robot/send?access_token=..." },
@@ -131,6 +138,11 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "notify.wecom_webhook", label: $t("企业微信机器人 Webhook"), group: "notify", type: "secret", placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
   { key: "notify.webhook_url", label: $t("通用 Webhook 地址"), group: "notify", type: "secret", placeholder: "https://example.internal/hooks/nextassets", extra: "POST JSON:event / project / task_id / changes[]" },
   { key: "notify.webhook_secret", label: $t("通用 Webhook 签名密钥"), group: "notify", type: "secret", extra: $t("设置后请求头带 X-NextAssets-Signature: sha256=HMAC(密钥, 时间戳.body)") },
+  { key: "watch.enabled", label: $t("启用暴露监测"), group: "watch", type: "switch", extra: $t("根据已采集的资产清单检查证书到期和受监视端口，不会对公网发起新的探测") },
+  { key: "watch.interval_min", label: $t("评估间隔(分钟)"), group: "watch", type: "number", placeholder: "60", min: 15, max: 1440 },
+  { key: "watch.cert_windows", label: $t("证书提醒窗口(天)"), group: "watch", placeholder: "30,14,7", extra: $t("进入更短窗口时才会再次告警，例如 30、14、7") },
+  { key: "watch.critical_ports", label: $t("监视端口"), group: "watch", placeholder: "22,3389,445,6379", extra: $t("已知资产上这些端口处于开放状态时告警") },
+  { key: "watch.alert_cooldown_hours", label: $t("告警冷却(小时)"), group: "watch", type: "number", placeholder: "24", min: 1, max: 720, extra: $t("同一发现在冷却期内不会重复推送") },
   
   { key: "aws.include_private", label: $t("包含私有 IP"), group: "aws", type: "switch", extra: $t("没有公网 IP 的实例按私有 IP 导入") },
   { key: "scan.auto_resume", label: $t("中断自动续扫"), group: "scan", type: "switch", extra: $t("节点离线或重启导致任务中断时,自动从断点续扫到在线节点") },
@@ -145,12 +157,13 @@ const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string 
   cloud: { label: $t("云节点"), icon: <CloudServerOutlined />, desc: $t("保存一个或多个腾讯云账号,并设置开通节点时的默认规格。在「分布式节点」页选择要用的账号进行下发。") },
   scanner: { label: $t("扫描节点"), icon: <SettingOutlined />, desc: $t("扫描节点镜像与接入地址,用于生成节点部署命令。") },
   ai: { label: $t("AI 助手"), icon: <RobotOutlined />, desc: $t("接入 OpenAI 兼容的大模型接口。") },
-  notify: { label: $t("通知"), icon: <BellOutlined />, desc: $t("资产变化推送到钉钉、飞书、企业微信群机器人或通用 Webhook。Webhook 地址含令牌,按密钥加密存储。") },
+  notify: { label: $t("通知"), icon: <BellOutlined />, desc: $t("把任务、节点、风险和监测事件推送到钉钉、飞书、企业微信或通用 Webhook。已配置的渠道可以单独测试。Webhook 地址含令牌,按密钥加密存储。") },
   scan: { label: $t("默认扫描参数"), icon: <ThunderboltOutlined />, desc: $t("新建任务向导会以这些值作为初始参数。") },
   recon: { label: $t("被动测绘"), icon: <CloudDownloadOutlined />, desc: $t("配置 FOFA / Hunter / Quake 官方 API 凭证，用于被动测绘拉取。密钥加密存储，接口不回显。") },
+  watch: { label: $t("暴露监测"), icon: <SafetyCertificateOutlined />, desc: $t("检查已知资产的证书到期时间和受监视的开放端口。评估结果在「暴露监测」页查看，告警走通知渠道。") },
 };
 
-const GROUP_KEYS = ["scan", "recon", "notify", "scanner", "cloud", "aws", "ai"];
+const GROUP_KEYS = ["scan", "recon", "notify", "watch", "scanner", "cloud", "aws", "ai"];
 
 interface AWSSyncResult {
   found: number;
@@ -185,6 +198,7 @@ function PlatformSettingsPage() {
   const [activeTab, setActiveTab] = useState("scan");
   const [pwOpen, setPwOpen] = useState(false);
   const { session } = useAuth();
+  const perm = usePerm();
 
   const applyToForm = useCallback(
     (data: SettingsMap) => {
@@ -485,9 +499,10 @@ function PlatformSettingsPage() {
         <div className="settings-pane">
           <Row gutter={[24, 24]}>
             <Col xs={24} lg={12}>
-              <Card size="small" title={$t("管理员账号")}>
+              <Card size="small" title={$t("当前账号")}>
                 <Descriptions column={1} size="small">
                   <Descriptions.Item label={$t("用户名")}>{session.username}</Descriptions.Item>
+                  <Descriptions.Item label={$t("角色")}>{session.role === "readonly" ? $t("只读") : session.role === "project" ? $t("项目成员") : $t("管理员")}</Descriptions.Item>
                   <Descriptions.Item label={$t("会话")}>{$t("HttpOnly Cookie,12 小时有效")}</Descriptions.Item>
                 </Descriptions>
                 <Button icon={<KeyOutlined />} onClick={() => setPwOpen(true)} style={{ marginTop: 12 }}>
@@ -506,6 +521,20 @@ function PlatformSettingsPage() {
               </Card>
             </Col>
           </Row>
+        </div>
+      ),
+    },
+    {
+      key: "users",
+      label: (
+        <Space>
+          <TeamOutlined />
+          <span>{$t("用户与权限")}</span>
+        </Space>
+      ),
+      children: (
+        <div className="settings-pane">
+          <UsersPanel />
         </div>
       ),
     },
@@ -538,7 +567,7 @@ function PlatformSettingsPage() {
       : []),
   ];
 
-  const showSave = activeTab !== "security";
+  const showSave = activeTab !== "security" && activeTab !== "users" && perm.canManageSettings;
 
   return (
     <div className="page-stack">

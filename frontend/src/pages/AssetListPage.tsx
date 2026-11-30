@@ -34,11 +34,13 @@ import {
   ReloadOutlined,
 } from "@ant-design/icons";
 import { api, reportError } from "../api";
+import { exportAssets, exportProject } from "../api/product";
 import type { AssetOverviewResponse } from "../api/types";
 import StatChips, { type StatChipItem } from "../components/StatChips";
 import AssetGraphEcharts from "../components/AssetGraphEcharts";
 import { useProjectsQuery } from "../hooks/useAppQueries";
 import { useCurrentProject } from "../utils/currentProject";
+import { usePerm } from "../hooks/usePerm";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import RowActions from "../components/RowActions";
 import SelectionBar from "../components/SelectionBar";
@@ -92,12 +94,13 @@ const ASSET_PICKABLE: PickableColumn[] = [
   { key: "count_api", title: $t("API 接口") },
   { key: "count_urls", title: "URL" },
   { key: "count_js", title: $t("JS 文件") },
+  { key: "count_vulns", title: $t("漏洞") },
   { key: "create_time", title: $t("首次发现") },
   { key: "actions", title: $t("操作"), locked: true },
 ];
 const ASSET_DEFAULT_COLUMNS = [
   "domain", "port", "service", "title", "country", "source_tasks",
-  "count_sensitive", "count_api", "count_urls", "create_time",
+  "count_sensitive", "count_api", "count_urls", "count_vulns", "create_time",
 ];
 
 interface V1AssetListResponse {
@@ -240,6 +243,7 @@ function renderSourceTasks(asset: V1Asset) {
 }
 
 function AssetListPage() {
+  const perm = usePerm();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlQuery = searchParams.get("q")?.trim() || "";
@@ -518,28 +522,38 @@ function AssetListPage() {
     }
   };
 
-  const handleExportSelected = () => {
-    const map = new Map((serverMode ? searchAssets : projectAssets).map((a) => [a.id, a]));
-    // include only selected keys that we currently know about (this page in search mode)
-    const rows = assetSel.selected.map((id) => map.get(Number(id)) || tableData.find((a) => a.id === id)).filter(Boolean) as V1Asset[];
-    if (!rows.length) {
-      message.warning($t("当前页没有可导出的选中资产"));
+  const handleExportSelected = async (format: "csv" | "json" = "csv") => {
+    const ids = assetSel.selected.map((id) => Number(id)).filter((n) => n > 0);
+    if (!ids.length) {
+      message.warning($t("请先选择要导出的资产"));
       return;
     }
-    downloadCSV(
-      "assets.csv",
-      ["ID", "IP", $t("域名"), $t("端口"), $t("服务"), $t("标题"), $t("国家"), $t("标签"), $t("敏感信息"), $t("API 接口"), "URL", $t("JS 文件")],
-      rows.map((a) => [
-        a.id, a.ip, a.domain, contextPort(a), contextService(a), contextTitle(a), a.country,
-        parseAssetTags(a.tags).join(";"),
-        a.counts?.sensitive, a.counts?.api, a.counts?.urls, a.counts?.js,
-      ]),
-    );
+    try {
+      const name = await exportAssets({ ids, format });
+      message.success($t("已导出 {0}", name));
+    } catch (err) {
+      reportError(err, $t("导出失败"));
+    }
+  };
+
+  const handleExportAll = async (format: "csv" | "json" = "csv") => {
+    try {
+      let name: string;
+      if (!isSearchMode && currentProjectId) {
+        name = await exportProject(currentProjectId, format);
+      } else {
+        name = await exportAssets({ query: urlQuery, format });
+      }
+      message.success($t("已导出全部匹配结果（最多 50000 条）: {0}", name));
+    } catch (err) {
+      reportError(err, $t("导出失败"));
+    }
   };
 
   const assetSelectionBar = (
     <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
-      <Button size="small" onClick={handleExportSelected}>{$t("导出选中")}</Button>
+      <Button size="small" onClick={() => void handleExportSelected("csv")}>{$t("导出选中 CSV")}</Button>
+      <Button size="small" onClick={() => void handleExportSelected("json")}>{$t("导出选中报告")}</Button>
       <Button size="small" onClick={() => { setTagDraft([]); setTagModalOpen(true); }}>{$t("添加标签")}</Button>
       <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDelete}>{$t("删除")}</Button>
     </SelectionBar>
@@ -595,6 +609,8 @@ function AssetListPage() {
           onChange={columnPicker.setVisible}
           onReset={columnPicker.reset}
         />
+        <Button onClick={() => void handleExportAll("csv")}>{$t("导出全部 CSV")}</Button>
+        <Button onClick={() => void handleExportAll("json")}>{$t("导出全部 JSON")}</Button>
       </Space>
     </div>
   );
@@ -806,9 +822,7 @@ function AssetListPage() {
             onChange={(e) => setSearchInput(e.target.value)}
             onSearch={handleSearch}
           />
-          <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-            {$t("新增资产")}
-          </Button>
+          {perm.canWrite && <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>{$t("新增资产")}</Button>}
           <ViewModeSegmented value={viewMode} onChange={setViewMode} />
         </Space>
       </div>

@@ -52,7 +52,7 @@ func Auth(svc *auth.Service, public ...string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Not signed in", "code": "unauthenticated"})
 			return
 		}
-		claims, err := svc.Verify(tok)
+		claims, user, err := svc.Verify(tok)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": err.Error(), "code": "unauthenticated"})
 			return
@@ -61,7 +61,7 @@ func Auth(svc *auth.Service, public ...string) gin.HandlerFunc {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Cross-site request rejected"})
 			return
 		}
-		c.Set("username", claims.Username)
+		auth.SetContext(c, user, claims)
 		c.Next()
 	}
 }
@@ -77,6 +77,85 @@ func Audit() gin.HandlerFunc {
 		if user == nil {
 			user = "-"
 		}
-		log.Printf("[audit] user=%v ip=%s %s %s -> %d", user, c.ClientIP(), c.Request.Method, c.Request.URL.Path, c.Writer.Status())
+		log.Printf("[audit] user=%v role=%s ip=%s %s %s -> %d", user, c.GetString("role"), c.ClientIP(), c.Request.Method, c.Request.URL.Path, c.Writer.Status())
 	}
+}
+
+// Authorize enforces role rules after Auth. Read-only accounts cannot
+// mutate; project-only accounts cannot manage the platform; only
+// administrators manage users, settings and nodes.
+func Authorize() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u := auth.Current(c)
+		if u == nil {
+			c.Next()
+			return
+		}
+		path := c.FullPath()
+		if path == "" {
+			path = c.Request.URL.Path
+		}
+		method := c.Request.Method
+
+		if strings.HasPrefix(path, "/api/v1/users") || strings.HasPrefix(path, "/api/users") {
+			if !u.IsAdmin() {
+				forbid(c, "Only administrators can manage users")
+				return
+			}
+			c.Next()
+			return
+		}
+
+		if isAdminWritePath(path, method) && !u.IsAdmin() {
+			forbid(c, "Only administrators can change platform settings, nodes or cloud resources")
+			return
+		}
+
+		if isMutating(method, path) && !u.CanWrite() {
+			forbid(c, "This account is read-only")
+			return
+		}
+		c.Next()
+	}
+}
+
+func isMutating(method, path string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	}
+	// Query/export/report endpoints use POST but do not change state.
+	switch path {
+	case "/api/v1/assets/query", "/api/v1/assets/export",
+		"/api/v1/auth/password", "/api/v1/auth/logout",
+		"/api/v1/diffs", "/api/v1/watch/evaluate":
+		return false
+	}
+	if strings.HasSuffix(path, "/export") || strings.HasSuffix(path, "/report") || strings.HasSuffix(path, "/query") {
+		return false
+	}
+	return true
+}
+
+func isAdminWritePath(path, method string) bool {
+	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+		return false
+	}
+	prefixes := []string{
+		"/api/v1/settings",
+		"/api/v1/cloud",
+		"/api/v1/autoscale",
+		"/api/v1/nodes",
+		"/api/v1/notify/test",
+	}
+	for _, p := range prefixes {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+func forbid(c *gin.Context, msg string) {
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": msg, "code": "forbidden"})
 }

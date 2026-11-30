@@ -40,6 +40,7 @@ import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions, CANCELLABLE, PAUSA
 import SelectionBar from "../components/SelectionBar";
 import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
 import { $t } from "../i18n";
+import { usePerm } from "../hooks/usePerm";
 import { formatDateTime } from "../utils/format";
 const { Text } = Typography;
 
@@ -63,6 +64,7 @@ function getErrMsg(err: unknown): string {
 }
 
 function ScanTaskPage() {
+  const perm = usePerm();
   const navigate = useNavigate();
 
   const [nodes, setNodes] = useState<ScanNode[]>([]);
@@ -290,9 +292,11 @@ function ScanTaskPage() {
           <Button icon={<ReloadOutlined />} onClick={() => loadTasks()} loading={loading}>
             {$t("刷新")}
           </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
-            {$t("新建扫描")}
-          </Button>
+          {perm.canWrite && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
+              {$t("新建扫描")}
+            </Button>
+          )}
         </Space>
       </div>
 

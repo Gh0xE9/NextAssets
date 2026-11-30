@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/service"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 
@@ -68,6 +69,15 @@ type DashboardOverview struct {
 }
 
 func (h *DashboardHandler) GetOverview(c *gin.Context) {
+	if ids, ok := auth.ProjectScope(c); ok {
+		overview, err := h.svc.GetDashboardOverviewForProjects(ids)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load the overview"})
+			return
+		}
+		c.JSON(http.StatusOK, overview)
+		return
+	}
 	ctx := context.Background()
 	redisCli := data.RedisClient()
 	cacheKey := "dashboard:overview:v2"

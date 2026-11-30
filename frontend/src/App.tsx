@@ -27,6 +27,8 @@ import {
   DeploymentUnitOutlined,
   ThunderboltOutlined,
   CloudDownloadOutlined,
+  ClockCircleOutlined,
+  SafetyCertificateOutlined,
   UserOutlined,
   LogoutOutlined,
   KeyOutlined,
@@ -47,6 +49,8 @@ const ScanTaskPage = lazy(() => import("./pages/ScanTaskPage"));
 const PassiveMappingPage = lazy(() => import("./pages/PassiveMappingPage"));
 const ProjectDetailPage = lazy(() => import("./pages/ProjectDetailPage"));
 const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage"));
+const SchedulesPage = lazy(() => import("./pages/SchedulesPage"));
+const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
 
 function App() {
   const screens = Grid.useBreakpoint();
@@ -72,6 +76,10 @@ function App() {
       ? "/notes"
       : location.pathname.startsWith("/changes")
       ? "/changes"
+      : location.pathname.startsWith("/monitoring")
+      ? "/monitoring"
+      : location.pathname.startsWith("/schedules")
+      ? "/schedules"
       : location.pathname.startsWith("/nodes")
       ? "/nodes"
       : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
@@ -89,6 +97,7 @@ function App() {
     () => [
       { key: "/", icon: <HomeOutlined />, text: $t("首页") },
       { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: $t("任务中心") },
+      { key: "/schedules", icon: <ClockCircleOutlined />, text: $t("扫描策略") },
       { key: "/passive", icon: <CloudDownloadOutlined />, text: $t("被动测绘") },
       { key: "/nodes", icon: <DeploymentUnitOutlined />, text: $t("分布式节点") },
       { key: "/projects", icon: <ProjectOutlined />, text: $t("项目管理") },
@@ -108,6 +117,7 @@ function App() {
           { key: "/assets", icon: <DatabaseOutlined />, text: $t("资产管理") },
           { key: "/notes", icon: <FileTextOutlined />, text: $t("资产备注") },
           { key: "/changes", icon: <HistoryOutlined />, text: $t("资产变更") },
+          { key: "/monitoring", icon: <SafetyCertificateOutlined />, text: $t("暴露监测") },
         ],
       },
     ],
@@ -164,6 +174,8 @@ function App() {
       "/assets": $t("资产管理"),
       "/notes": $t("资产备注"),
       "/changes": $t("资产变更"),
+      "/monitoring": $t("暴露监测"),
+      "/schedules": $t("扫描策略"),
     };
     const base = titles[selectedKey] ?? "NextAssets";
     document.title = selectedKey === "/" ? "NextAssets" : `${base} — NextAssets`;
@@ -259,6 +271,8 @@ function App() {
                 <Route path="/assets/:id" element={<AssetDetailPage />} />
                 <Route path="/notes" element={<AssetNotesPage />} />
                 <Route path="/changes" element={<AssetChangesPage />} />
+                <Route path="/monitoring" element={<MonitoringPage />} />
+                <Route path="/schedules" element={<SchedulesPage />} />
                 <Route path="/nodes" element={<NodeListPage />} />
                 <Route path="/scan-tasks" element={<ScanTaskPage />} />
                 <Route path="/passive" element={<PassiveMappingPage />} />

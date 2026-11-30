@@ -198,9 +198,14 @@ func (h *NodesHandler) Delete(c *gin.Context) {
 	}
 	var running int64
 	h.db.Model(&node.ScanTask{}).Where("node_id = ? AND status IN ?", id, []string{"pending", "dispatched", "running"}).Count(&running)
-	if running > 0 && c.Query("force") != "1" {
-		c.JSON(http.StatusConflict, gin.H{"error": "This node still has unfinished tasks; cancel them or wait for them to finish"})
+	force := c.Query("force") == "1"
+	if running > 0 && !force {
+		c.JSON(http.StatusConflict, gin.H{"error": "This node still has unfinished tasks; cancel them, wait for them to finish, or force-delete to requeue them"})
 		return
+	}
+	requeued := 0
+	if running > 0 && force {
+		requeued = node.ForceRequeueNodeTasks(h.db, []uint{uint(id)}, "node force-deleted")
 	}
 	if err := h.db.Delete(&node.ScannerNode{}, id).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete the node"})
@@ -208,7 +213,7 @@ func (h *NodesHandler) Delete(c *gin.Context) {
 	}
 	node.InvalidateNodeKey(uint(id))
 	kicked := node.KickNodeConnections(uint(id))
-	c.JSON(http.StatusOK, gin.H{"message": "Deleted", "nats_kicked": kicked})
+	c.JSON(http.StatusOK, gin.H{"message": "Deleted", "nats_kicked": kicked, "requeued": requeued, "forced": force})
 }
 
 func (h *NodesHandler) Tasks(c *gin.Context) {
@@ -266,8 +271,9 @@ func (h *NodesHandler) Batch(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
 		return
 	}
-	ok, failed := 0, 0
+	ok, failed, requeued := 0, 0, 0
 	errors := []string{}
+	var forcedIDs []uint
 	for _, id := range req.IDs {
 		var running int64
 		h.db.Model(&node.ScanTask{}).Where("node_id = ? AND status IN ?", id, []string{"pending", "dispatched", "running"}).Count(&running)
@@ -278,6 +284,9 @@ func (h *NodesHandler) Batch(c *gin.Context) {
 			}
 			continue
 		}
+		if running > 0 && req.Force {
+			forcedIDs = append(forcedIDs, id)
+		}
 		if err := h.db.Delete(&node.ScannerNode{}, id).Error; err != nil {
 			failed++
 			continue
@@ -286,5 +295,8 @@ func (h *NodesHandler) Batch(c *gin.Context) {
 		node.KickNodeConnections(id)
 		ok++
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "errors": errors, "action": "delete"})
+	if len(forcedIDs) > 0 {
+		requeued = node.ForceRequeueNodeTasks(h.db, forcedIDs, "node force-deleted")
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "requeued": requeued, "forced": req.Force, "errors": errors, "action": "delete"})
 }

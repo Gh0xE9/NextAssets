@@ -14,6 +14,11 @@ import (
 
 	"github.com/Gh0xE9/NextAssets/backend/api/v1"
 	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
+	"github.com/Gh0xE9/NextAssets/backend/biz/vulnlink"
+	"github.com/Gh0xE9/NextAssets/backend/biz/watch"
+	"github.com/Gh0xE9/NextAssets/backend/biz/scantpl"
+	"github.com/Gh0xE9/NextAssets/backend/biz/schedule"
+	"github.com/Gh0xE9/NextAssets/backend/biz/envgen"
 	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
@@ -62,6 +67,23 @@ func main() {
 		fmt.Printf("NATS_CALLOUT_SEED=%s\nNATS_CALLOUT_ISSUER=%s\n", seed, pub)
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "gen-env" {
+		dest := ".env"
+		example := ".env.example"
+		if len(os.Args) > 2 && os.Args[2] != "" {
+			dest = os.Args[2]
+		}
+		if len(os.Args) > 3 && os.Args[3] != "" {
+			example = os.Args[3]
+		}
+		res, err := envgen.Generate(dest, example)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Println(res.Message)
+		return
+	}
 	printBanner()
 
 	config.Init()
@@ -96,6 +118,18 @@ func main() {
 	if err := autoscale.Ensure(db); err != nil {
 		panic("Auto-scaling table initialization failed: " + err.Error())
 	}
+	if err := scantpl.Ensure(db); err != nil {
+		panic("Scan template table initialization failed: " + err.Error())
+	}
+	if err := schedule.Ensure(db); err != nil {
+		panic("Schedule table initialization failed: " + err.Error())
+	}
+	if err := watch.Ensure(db); err != nil {
+		panic("Watch table initialization failed: " + err.Error())
+	}
+	if err := vulnlink.Ensure(db); err != nil {
+		panic("Vulnerability-asset backfill failed: " + err.Error())
+	}
 
 	
 	data.InitNATS()
@@ -128,7 +162,7 @@ func main() {
 	
 	apiAuth := middleware.Auth(authSvc, "/api/v1/auth/login", "/api/v1/auth/logout")
 
-	api := r.Group("/api/v1", apiAuth, middleware.Audit())
+	api := r.Group("/api/v1", apiAuth, middleware.Authorize(), middleware.Audit())
 	authHandler.RegisterPrivate(api.Group("/auth"))
 
 	
@@ -159,6 +193,13 @@ func main() {
 
 	
 	v1.NewMonitorHandler(db, publisher).RegisterRoutes(api)
+	v1.NewTemplatesHandler(db).RegisterRoutes(api.Group("/templates"))
+	v1.NewSchedulesHandler(db, publisher).RegisterRoutes(api.Group("/schedules"))
+	v1.NewDiffHandler(db).RegisterRoutes(api)
+	v1.NewWatchHandler(db).RegisterRoutes(api)
+	v1.NewUsersHandler(authSvc).RegisterRoutes(api.Group("/users"))
+	schedule.StartRunner(db, publisher)
+	v1.StartWatchRunner(db)
 
 	
 	v1.NewReportHandler(db).RegisterRoutes(api)
@@ -192,7 +233,7 @@ func main() {
 
 	
 	compat := v1.NewCompatHandler(db, InitDashboardHandler(db), InitAssetHandler(db))
-	compat.RegisterRoutes(r.Group("/api", apiAuth, middleware.Audit()))
+	compat.RegisterRoutes(r.Group("/api", apiAuth, middleware.Authorize(), middleware.Audit()))
 
 	port := config.Get().Server.Port
 

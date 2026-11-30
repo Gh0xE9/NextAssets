@@ -26,6 +26,7 @@ import { ClusterOutlined, PlusOutlined, ThunderboltOutlined } from "@ant-design/
 import type { AxiosError } from "axios";
 import { parseTargets, summarizeTargets, validTargetValues } from "../utils/parseTargets";
 import { listFscanOpts, listPassiveJobs, resolvePassiveTargets, type FscanField, type PassiveJob } from "../api/passive";
+import { listTemplates, type ScanTemplate } from "../api/product";
 import {
   type DistProject,
   type DistScanTask,
@@ -158,6 +159,9 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
   const [passiveJobs, setPassiveJobs] = useState<PassiveJob[]>([]);
   const [importJobId, setImportJobId] = useState<number | null>(null);
   const [importing, setImporting] = useState(false);
+  const [templates, setTemplates] = useState<ScanTemplate[]>([]);
+  const [templateId, setTemplateId] = useState<number | undefined>();
+
 
   const [projectId, setProjectId] = useState<number | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -165,6 +169,34 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
   const [newProjectDesc, setNewProjectDesc] = useState("");
   const [newProjectSaving, setNewProjectSaving] = useState(false);
   const [nodeIds, setNodeIds] = useState<number[]>([]);
+
+  const applyTemplate = (id: number | undefined) => {
+    setTemplateId(id);
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    if (t.engine === "fscan" || t.engine === "nextassets") setEngine(t.engine);
+    if (t.ports) {
+      const preset = PORT_PRESETS.find((p) => p.value === t.ports);
+      if (preset) {
+        setPortMode(preset.label);
+        setCustomPorts([]);
+      } else {
+        setPortMode("__custom__");
+        setCustomPorts(t.ports.split(",").map((x) => x.trim()).filter(Boolean));
+      }
+    }
+    if (t.threads) setThreads(t.threads);
+    if (t.timeout_sec) {
+      const opt = TIMEOUT_OPTIONS.find((o) => o.value === t.timeout_sec);
+      if (opt) setTimeoutMode(t.timeout_sec);
+      else { setTimeoutMode("custom"); setCustomTimeout(t.timeout_sec); }
+    }
+    setScreenshot(!!t.screenshot);
+    setDirScan(!!t.dir_scan);
+    setCrawl(!!t.crawl);
+    setBrute(!!t.brute);
+  };
+
 
   useEffect(() => {
     if (!open) return;
@@ -178,6 +210,10 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
       try {
         const res = await listProjectsV1();
         setProjects(Array.isArray(res.data?.list) ? res.data.list : []);
+        try {
+          const tr = await listTemplates();
+          setTemplates(tr.data.items || []);
+        } catch { /* ignore */ }
       } catch (err) {
         console.error($t("加载项目失败"), err);
       }
@@ -448,6 +484,24 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
       {}
       {step === 0 && (
         <>
+          {templates.length > 0 && (
+            <div style={{ marginBottom: 12 }}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("使用策略模板")}</Text>
+              <Select
+                allowClear
+                showSearch
+                optionFilterProp="label"
+                style={{ minWidth: 320, width: "100%" }}
+                placeholder={$t("一键套用端口、引擎和扫描选项")}
+                value={templateId}
+                onChange={(v) => applyTemplate(v)}
+                options={templates.map((t) => ({
+                  value: t.id,
+                  label: t.builtin ? `${t.name} · ${$t("内置")}` : t.name,
+                }))}
+              />
+            </div>
+          )}
           {passiveJobs.length > 0 && (
             <div style={{ marginBottom: 12 }}>
               <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>

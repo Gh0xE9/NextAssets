@@ -1,8 +1,19 @@
 import api from "../api/client";
 
+export type UserRole = "admin" | "readonly" | "project";
+
 export interface SessionInfo {
+  id?: number;
   username: string;
+  display_name?: string;
+  role?: UserRole;
   must_change_password: boolean;
+  project_ids?: number[] | null;
+  is_admin?: boolean;
+  can_write?: boolean;
+  can_manage_users?: boolean;
+  can_manage_settings?: boolean;
+  can_manage_nodes?: boolean;
 }
 
 export async function fetchSession(): Promise<SessionInfo | null> {

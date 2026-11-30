@@ -1,4 +1,5 @@
 import { reportError } from "../api/client";
+import { listAssetVulns } from "../api/product";
 import { useEffect, useRef, useState } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, Asset } from "../api";
@@ -58,7 +59,7 @@ function AssetDetailPage() {
   const id = Number(params.id);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const SCAN_TABS = ["api", "sensitive", "js", "directory", "spider", "cors", "sourcemap", "fingerprint", "changes"];
+  const SCAN_TABS = ["api", "sensitive", "vulns", "js", "directory", "spider", "cors", "sourcemap", "fingerprint", "changes"];
   const urlTab = searchParams.get("tab") || "";
   const [scanTab, setScanTab] = useState<string>(SCAN_TABS.includes(urlTab) ? urlTab : "api");
 
@@ -66,6 +67,8 @@ function AssetDetailPage() {
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
   const [noteSaving, setNoteSaving] = useState(false);
+  const [vulns, setVulns] = useState<Array<{ id: number; name: string; description: string; risk: string; status: number }>>([]);
+
 
   async function saveNote() {
     if (!asset) return;
@@ -122,6 +125,13 @@ function AssetDetailPage() {
       ]);
       const assetData = assetRes.data?.asset || null;
       setAsset(assetData);
+      try {
+        const vr = await listAssetVulns(id);
+        setVulns(vr.data.list || []);
+      } catch {
+        setVulns([]);
+      }
+
       setChanges(changesRes.data);
       setApiEndpoints(apiEndpointsRes.data || assetRes.data?.api_endpoints || []);
       setJsEndpoints(jsEndpointsRes.data || []);
@@ -701,6 +711,29 @@ function AssetDetailPage() {
                       )) : <Empty />}
                     </div>
                   )
+                },
+                {
+                  key: "vulns",
+                  label: <>{$t("漏洞")} <Badge count={vulns.length} size="small" /></>,
+                  children: (
+                    <div className="scan-tab-body">
+                      {vulns.length ? (
+                        <Table
+                          rowKey="id"
+                          dataSource={vulns}
+                          pagination={{ pageSize: 20, hideOnSinglePage: true }}
+                          columns={[
+                            { title: $t("名称"), dataIndex: "name" },
+                            { title: $t("风险"), dataIndex: "risk", width: 100, render: (v: string) => <Tag color={v === "critical" || v === "高" || v === "high" ? "red" : v === "medium" || v === "中" ? "orange" : "gold"}>{v || "—"}</Tag> },
+                            { title: $t("描述"), dataIndex: "description", ellipsis: true },
+                          ]}
+                          expandable={{ expandedRowRender: (r) => <Paragraph style={{ margin: 0, whiteSpace: "pre-wrap" }}>{r.description}</Paragraph> }}
+                        />
+                      ) : (
+                        <Empty description={$t("尚未关联到该资产的漏洞")} />
+                      )}
+                    </div>
+                  ),
                 },
                 {
                   key: "js",

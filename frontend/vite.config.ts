@@ -15,12 +15,10 @@ export default defineConfig({
     },
   },
   build: {
-    chunkSizeWarningLimit: 4000,
+    chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
-        
-        
-        inlineDynamicImports: true,
+        // Route-level code splitting (pages are already React.lazy).
       },
     },
   },

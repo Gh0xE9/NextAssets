@@ -90,3 +90,23 @@ func BusyNodeIDs(db *gorm.DB, nodeIDs []uint) map[uint]bool {
 	}
 	return out
 }
+
+// ForceRequeueNodeTasks is used when a node is force-deleted: every unfinished
+// task (including fresh pending and pausing work) is handed back to the scheduler.
+func ForceRequeueNodeTasks(db *gorm.DB, nodeIDs []uint, why string) int {
+	n := RequeueNodeTasks(db, nodeIDs, why)
+	if len(nodeIDs) == 0 {
+		return n
+	}
+	var extra []ScanTask
+	db.Select("id", "status").Where("node_id IN ? AND status IN ?", nodeIDs, []string{"pending", "pausing", "paused"}).Find(&extra)
+	for _, t := range extra {
+		res := db.Model(&ScanTask{}).Where("id = ? AND status IN ?", t.ID, []string{"pending", "pausing", "paused"}).
+			Updates(map[string]any{"status": "interrupted", "error": why})
+		if res.RowsAffected > 0 {
+			n++
+			taskLog(db, t.ID, "Task requeued: "+why)
+		}
+	}
+	return n
+}

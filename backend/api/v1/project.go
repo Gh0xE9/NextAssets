@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 
 	"github.com/gin-gonic/gin"
@@ -28,7 +29,16 @@ func (h *ProjectHandler) RegisterRoutes(r gin.IRoutes) {
 
 func (h *ProjectHandler) List(c *gin.Context) {
 	var projects []node.Project
-	if err := h.db.Order("id DESC").Find(&projects).Error; err != nil {
+	q := h.db.Model(&node.Project{})
+	if u := auth.Current(c); u != nil && u.Role == auth.RoleProject {
+		ids := u.ProjectIDs()
+		if len(ids) == 0 {
+			c.JSON(http.StatusOK, gin.H{"list": []any{}, "total": 0})
+			return
+		}
+		q = q.Where("id IN ?", ids)
+	}
+	if err := q.Order("id DESC").Find(&projects).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query projects"})
 		return
 	}
@@ -51,6 +61,10 @@ type createProjectReq struct {
 }
 
 func (h *ProjectHandler) Create(c *gin.Context) {
+	if !auth.IsAdmin(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only administrators can create projects"})
+		return
+	}
 	var req createProjectReq
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: name is required"})
@@ -76,6 +90,10 @@ type updateProjectReq struct {
 }
 
 func (h *ProjectHandler) Update(c *gin.Context) {
+	if !auth.IsAdmin(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only administrators can edit projects"})
+		return
+	}
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
@@ -118,6 +136,10 @@ func (h *ProjectHandler) Update(c *gin.Context) {
 }
 
 func (h *ProjectHandler) Delete(c *gin.Context) {
+	if !auth.IsAdmin(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only administrators can delete projects"})
+		return
+	}
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
@@ -136,6 +158,10 @@ func (h *ProjectHandler) Delete(c *gin.Context) {
 }
 
 func (h *ProjectHandler) Batch(c *gin.Context) {
+	if !auth.IsAdmin(c) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Only administrators can change projects in bulk"})
+		return
+	}
 	var req struct {
 		Action string `json:"action"`
 		IDs    []uint `json:"ids"`

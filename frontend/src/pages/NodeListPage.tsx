@@ -73,6 +73,7 @@ import AutoScalePanel from "../components/AutoScalePanel";
 
 import { TASK_STATUS_MAP } from "../components/TaskControls";
 import { $t } from "../i18n";
+import { usePerm } from "../hooks/usePerm";
 import SelectionBar from "../components/SelectionBar";
 import { useRowSelection } from "../hooks/useRowSelection";
 import { formatDateTime } from "../utils/format";
@@ -423,6 +424,7 @@ function CloudProvisionForm({
 }
 
 function NodeListPage() {
+  const perm = usePerm();
   const [nodes, setNodes] = useState<ScanNode[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -557,15 +559,21 @@ function NodeListPage() {
     }
   };
 
-  const handleDelete = async (n: ScanNode) => {
+  const [deleteTarget, setDeleteTarget] = useState<ScanNode | null>(null);
+  const [deleteForce, setDeleteForce] = useState(false);
+  const [batchForce, setBatchForce] = useState(false);
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+
+  const handleDelete = async (n: ScanNode, force = false) => {
     try {
-      await deleteNode(n.id);
-      message.success($t("已删除节点「{0}」", n.name));
+      await deleteNode(n.id, force);
+      message.success(force ? $t("已强制删除节点「{0}」，未完成任务已重新排队", n.name) : $t("已删除节点「{0}」", n.name));
       void loadNodes(true);
     } catch (err) {
       reportError(err, $t("删除节点失败"));
     }
   };
+
 
   const openTasks = async (n: ScanNode) => {
     setNodeTasks({ node: n, tasks: [], loading: true });
@@ -602,15 +610,7 @@ function NodeListPage() {
         icon: <DeleteOutlined />,
         label: $t("删除"),
         danger: true,
-        onClick: () =>
-          Modal.confirm({
-            title: $t("删除节点「{0}」?", n.name),
-            content: $t("删除后该节点无法再接入平台。存在运行中任务时无法删除。"),
-            okText: $t("删除"),
-            okButtonProps: { danger: true },
-            cancelText: $t("取消"),
-            onOk: () => handleDelete(n),
-          }),
+        onClick: () => { setDeleteForce(false); setDeleteTarget(n); },
       },
     ],
   });
@@ -749,22 +749,20 @@ function NodeListPage() {
   const nodeSel = useRowSelection(filtered, (n: ScanNode) => n.id);
   const handleBatchDeleteNodes = () => {
     if (!nodeSel.selected.length) return;
-    Modal.confirm({
-      title: $t("确认删除选中的 {0} 个节点?", nodeSel.selected.length),
-      content: $t("有未完成任务的节点会被跳过,需要可勾选强制删除"),
-      okText: $t("删除"),
-      okType: "danger",
-      cancelText: $t("取消"),
-      onOk: async () => {
-        const { data } = await batchDeleteNodes(nodeSel.selected);
-        const ok = data.ok ?? 0;
-        const fail = data.failed ?? 0;
-        if (fail === 0) message.success($t("已删除 {0} 个节点", ok));
-        else message.warning($t("已删除 {0} 个节点,{1} 个因仍有任务被跳过", ok, fail));
-        nodeSel.clear();
-        void loadNodes(true);
-      },
-    });
+    setBatchForce(false);
+    setBatchDeleteOpen(true);
+  };
+
+  const confirmBatchDelete = async () => {
+    const { data } = await batchDeleteNodes(nodeSel.selected, batchForce);
+    const ok = data.ok ?? 0;
+    const fail = data.failed ?? 0;
+    const requeued = data.requeued ?? 0;
+    if (fail === 0) message.success(requeued ? $t("已删除 {0} 个节点，{1} 个未完成任务已重新排队", ok, requeued) : $t("已删除 {0} 个节点", ok));
+    else message.warning($t("已删除 {0} 个节点,{1} 个因仍有任务被跳过", ok, fail));
+    nodeSel.clear();
+    setBatchDeleteOpen(false);
+    void loadNodes(true);
   };
   const nodeList = loadError ? (
     <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => void loadNodes()}>{$t("重试")}</Button>} />
@@ -778,14 +776,16 @@ function NodeListPage() {
         </Space>
       }
     >
+      {perm.canManageNodes && (
       <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
         {$t("添加节点")}
       </Button>
+      )}
     </Empty>
   ) : viewMode === "list" ? (
     <>
     <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
-      <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>
+      {perm.canManageNodes && <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>}
     </SelectionBar>
     <Table
       rowSelection={nodeSel.rowSelection}
@@ -801,7 +801,7 @@ function NodeListPage() {
   ) : (
     <>
     <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
-      <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>
+      {perm.canManageNodes && <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>}
     </SelectionBar>
     <Row gutter={[16, 16]}>
       {filtered.map((n) => (
@@ -871,9 +871,11 @@ function NodeListPage() {
               <Button icon={<ReloadOutlined />} onClick={() => void loadNodes()} loading={loading}>
                 {$t("刷新")}
               </Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-                {$t("添加节点")}
-              </Button>
+              {perm.canManageNodes && (
+                <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                  {$t("添加节点")}
+                </Button>
+              )}
             </Space>
           }
           items={[
@@ -1068,6 +1070,38 @@ function NodeListPage() {
           scroll={{ x: "max-content" }}
           locale={{ emptyText: $t("该节点暂无任务") }}
         />
+      </Modal>
+
+      <Modal
+        title={deleteTarget ? $t("删除节点「{0}」?", deleteTarget.name) : $t("删除节点")}
+        open={!!deleteTarget}
+        onCancel={() => setDeleteTarget(null)}
+        okText={deleteForce ? $t("强制删除并重新排队") : $t("删除")}
+        okButtonProps={{ danger: true }}
+        onOk={async () => {
+          if (!deleteTarget) return;
+          await handleDelete(deleteTarget, deleteForce);
+          setDeleteTarget(null);
+        }}
+      >
+        <p>{$t("删除后该节点无法再接入平台。")}</p>
+        <Checkbox checked={deleteForce} onChange={(e) => setDeleteForce(e.target.checked)}>
+          {$t("强制删除：即使还有未完成任务也删除，并把未完成工作重新排队到其他节点")}
+        </Checkbox>
+      </Modal>
+
+      <Modal
+        title={$t("确认删除选中的 {0} 个节点?", nodeSel.selected.length)}
+        open={batchDeleteOpen}
+        onCancel={() => setBatchDeleteOpen(false)}
+        okText={batchForce ? $t("强制删除并重新排队") : $t("删除")}
+        okButtonProps={{ danger: true }}
+        onOk={() => confirmBatchDelete()}
+      >
+        <p>{$t("默认会跳过仍有未完成任务的节点。")}</p>
+        <Checkbox checked={batchForce} onChange={(e) => setBatchForce(e.target.checked)}>
+          {$t("强制删除这些节点，并把未完成工作重新排队")}
+        </Checkbox>
       </Modal>
     </div>
   );

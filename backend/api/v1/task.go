@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 
@@ -42,6 +43,14 @@ func (h *TasksHandler) control(fn func(uint) (*node.ScanTask, error)) gin.Handle
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 			return
 		}
+		var existing node.ScanTask
+		if err := h.db.First(&existing, id).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+			return
+		}
+		if !taskVisible(c, &existing) {
+			return
+		}
 		task, err := fn(uint(id))
 		if err != nil {
 			code := http.StatusBadRequest
@@ -59,6 +68,14 @@ func (h *TasksHandler) Create(c *gin.Context) {
 	var req node.TaskRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: targets is required"})
+		return
+	}
+	if req.ProjectID != nil && !auth.CanAccessProject(c, *req.ProjectID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
+		return
+	}
+	if u := auth.Current(c); u != nil && u.Role == auth.RoleProject && req.ProjectID == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Select a project this account can access"})
 		return
 	}
 
@@ -87,7 +104,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 	}
 
 	buildQuery := func() *gorm.DB {
-		q := h.db.Model(&node.ScanTask{})
+		q := auth.ScopeProjects(h.db.Model(&node.ScanTask{}), c, "project_id")
 		if ps := c.Query("project_id"); ps != "" {
 			var ids []uint
 			for _, part := range strings.Split(ps, ",") {
@@ -188,6 +205,9 @@ func (h *TasksHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
 		return
 	}
+	if !taskVisible(c, &task) {
+		return
+	}
 
 	var logs []string
 	key := fmt.Sprintf("scanlog:%d", id)
@@ -246,6 +266,14 @@ func (h *TasksHandler) Cancel(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
+	var existing node.ScanTask
+	if err := h.db.First(&existing, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	if !taskVisible(c, &existing) {
+		return
+	}
 	task, err := h.pub.CancelTask(uint(id))
 	if err != nil {
 		code := http.StatusBadRequest
@@ -283,6 +311,18 @@ func (h *TasksHandler) Batch(c *gin.Context) {
 	ok, failed := 0, 0
 	errors := []string{}
 	for _, id := range req.IDs {
+		var existing node.ScanTask
+		if err := h.db.First(&existing, id).Error; err != nil {
+			failed++
+			continue
+		}
+		if !taskAccessible(c, &existing) {
+			failed++
+			if len(errors) < 5 {
+				errors = append(errors, "access denied")
+			}
+			continue
+		}
 		var err error
 		switch req.Action {
 		case "cancel":
@@ -305,4 +345,28 @@ func (h *TasksHandler) Batch(c *gin.Context) {
 		ok++
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "errors": errors, "action": req.Action})
+}
+
+
+func taskAccessible(c *gin.Context, task *node.ScanTask) bool {
+	if task == nil {
+		return false
+	}
+	if task.ProjectID != nil {
+		return auth.CanAccessProject(c, *task.ProjectID)
+	}
+	u := auth.Current(c)
+	return u == nil || u.Role != auth.RoleProject
+}
+
+func taskVisible(c *gin.Context, task *node.ScanTask) bool {
+	if task == nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return false
+	}
+	if !taskAccessible(c, task) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this task"})
+		return false
+	}
+	return true
 }

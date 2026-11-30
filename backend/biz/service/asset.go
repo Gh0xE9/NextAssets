@@ -10,6 +10,8 @@ import (
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 	"strings"
 	"sync"
+
+	"gorm.io/gorm"
 	"time"
 )
 
@@ -19,6 +21,15 @@ type AssetService struct {
 
 func NewAssetService(repo *data.AssetRepo) *AssetService {
 	return &AssetService{repo}
+}
+
+// RestrictToProjects returns a service that only lists assets linked to the
+// given projects. An empty list matches nothing.
+func (s *AssetService) RestrictToProjects(ids []uint) *AssetService {
+	if s == nil || s.repo == nil {
+		return s
+	}
+	return &AssetService{repo: s.repo.RestrictToProjects(ids)}
 }
 
 func (s *AssetService) CreateAsset(asset *model.Asset) error {
@@ -703,6 +714,117 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		overview.DailyNew = append(overview.DailyNew, DailyStat{Date: d, Count: dayCounts[d]})
 	}
 
+	return &overview, nil
+}
+
+
+func (s *AssetService) GetDashboardOverviewForProjects(ids []uint) (*DashboardOverview, error) {
+	var overview DashboardOverview
+	if len(ids) == 0 {
+		overview.ProjectStats = []ProjectStatItem{}
+		overview.TopTasks = []TaskStatItem{}
+		overview.TodayNewAssets = []DashboardAssetSummary{}
+		overview.ThisWeekNewAssets = []DashboardAssetSummary{}
+		overview.ThisWeekUpdatedAssets = []DashboardAssetSummary{}
+		overview.DailyNew = []DailyStat{}
+		return &overview, nil
+	}
+	db := s.repo.DB()
+	assetQ := func() *gorm.DB {
+		return db.Model(&model.Asset{}).Where("id IN (SELECT asset_id FROM asset_tasks WHERE project_id IN ?)", ids)
+	}
+	assetQ().Count(&overview.TotalAssets)
+	assetQ().Where("ip != ''").Distinct("ip").Count(&overview.UniqueIPs)
+	assetQ().Where("domain != ''").Distinct("domain").Count(&overview.UniqueDomains)
+	assetQ().Where("country_code != ''").Distinct("country_code").Count(&overview.Countries)
+	assetQ().Where("status = ?", 1).Count(&overview.ActiveAssets)
+	assetQ().Where("status != ?", 1).Count(&overview.InactiveAssets)
+
+	today := dashboardDayStart(time.Now())
+	weekStart := dashboardWeekStart(today)
+	monthStart := dashboardMonthStart(today)
+	last7Start := today.AddDate(0, 0, -6)
+	assetQ().Where("create_time >= ?", today.UTC()).Count(&overview.TodayAdded)
+	assetQ().Where("create_time >= ?", weekStart.UTC()).Count(&overview.WeekAdded)
+	assetQ().Where("create_time >= ?", monthStart.UTC()).Count(&overview.MonthAdded)
+	assetQ().Where("update_time >= ? AND create_time < ?", last7Start.UTC(), last7Start.UTC()).Count(&overview.WeekUpdated)
+	assetQ().Where("create_time >= ?", last7Start.UTC()).Count(&overview.Last7Added)
+
+	db.Table("projects").Where("id IN ?", ids).Count(&overview.TotalProjects)
+	db.Table("scan_tasks").Where("project_id IN ?", ids).Count(&overview.TotalTasks)
+	db.Table("scan_tasks").Where("project_id IN ? AND status IN ?", ids, []string{"running", "dispatched", "pausing"}).Count(&overview.RunningTasks)
+	db.Table("scan_tasks").Where("project_id IN ? AND status IN ?", ids, []string{"pending", "retry_wait", "interrupted"}).Count(&overview.QueuedTasks)
+	assetQ().Where(`context LIKE '%"finger":"_%'`).Count(&overview.TotalFingerprints)
+	db.Table("vuln_assets").
+		Where("assets_id IN (SELECT asset_id FROM asset_tasks WHERE project_id IN ?)", ids).
+		Distinct("vuln_id").Count(&overview.TotalVulns)
+	overview.TotalRedteamCommands = overview.TotalVulns
+
+	var projRows []struct {
+		ID    uint
+		Name  string
+		Count int64
+	}
+	db.Table("projects").
+		Select("projects.id AS id, projects.name AS name, COUNT(DISTINCT asset_tasks.asset_id) AS count").
+		Joins("LEFT JOIN asset_tasks ON asset_tasks.project_id = projects.id").
+		Where("projects.id IN ?", ids).
+		Group("projects.id, projects.name").
+		Order("count DESC").Limit(8).Scan(&projRows)
+	for _, r := range projRows {
+		overview.ProjectStats = append(overview.ProjectStats, ProjectStatItem{ProjectID: r.ID, ProjectName: r.Name, AssetCount: r.Count})
+	}
+	var taskRows []struct {
+		ID    uint
+		Name  string
+		Count int64
+	}
+	db.Table("scan_tasks").
+		Select("scan_tasks.id AS id, scan_tasks.name AS name, COUNT(DISTINCT asset_tasks.asset_id) AS count").
+		Joins("LEFT JOIN asset_tasks ON asset_tasks.task_id = scan_tasks.id").
+		Where("scan_tasks.project_id IN ?", ids).
+		Group("scan_tasks.id, scan_tasks.name").
+		Order("count DESC").Limit(8).Scan(&taskRows)
+	for _, r := range taskRows {
+		overview.TopTasks = append(overview.TopTasks, TaskStatItem{TaskID: r.ID, TaskName: r.Name, AssetCount: r.Count})
+	}
+	var taskCounts []struct {
+		ProjectID uint
+		N         int64
+	}
+	db.Table("scan_tasks").Select("project_id AS project_id, count(*) AS n").
+		Where("project_id IN ?", ids).Group("project_id").Scan(&taskCounts)
+	byProject := map[uint]int64{}
+	for _, r := range taskCounts {
+		byProject[r.ProjectID] = r.N
+	}
+	for i := range overview.ProjectStats {
+		overview.ProjectStats[i].TaskCount = byProject[overview.ProjectStats[i].ProjectID]
+	}
+
+	var todayAssets, weekNew, weekUpdated []model.Asset
+	assetQ().Select("id", "ip", "domain", "hash", "context", "create_time", "update_time").
+		Where("create_time >= ?", today.UTC()).Order("id DESC").Limit(12).Find(&todayAssets)
+	assetQ().Select("id", "ip", "domain", "hash", "context", "create_time", "update_time").
+		Where("create_time >= ?", last7Start.UTC()).Order("id DESC").Limit(50).Find(&weekNew)
+	assetQ().Select("id", "ip", "domain", "hash", "context", "create_time", "update_time").
+		Where("update_time >= ? AND create_time < ?", last7Start.UTC(), last7Start.UTC()).
+		Order("update_time DESC").Limit(50).Find(&weekUpdated)
+	overview.TodayNewAssets = summarizeDashboardAssets(todayAssets)
+	overview.ThisWeekNewAssets = summarizeDashboardAssets(weekNew)
+	overview.ThisWeekUpdatedAssets = summarizeDashboardAssets(weekUpdated)
+
+	var createdAt []time.Time
+	assetQ().Where("create_time >= ?", last7Start.UTC()).Pluck("create_time", &createdAt)
+	dayCounts := map[string]int64{}
+	for _, ts := range createdAt {
+		dayCounts[ts.In(dashboardLocation()).Format("2006-01-02")]++
+	}
+	overview.DailyNew = make([]DailyStat, 0, 7)
+	for i := 0; i < 7; i++ {
+		d := last7Start.AddDate(0, 0, i).Format("2006-01-02")
+		overview.DailyNew = append(overview.DailyNew, DailyStat{Date: d, Count: dayCounts[d]})
+	}
 	return &overview, nil
 }
 

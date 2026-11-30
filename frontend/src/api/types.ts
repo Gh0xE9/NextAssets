@@ -70,6 +70,7 @@ export interface AssetResultTotals {
   urls: number;
   dirscan?: number;
   spider?: number;
+  vulns?: number;
 }
 
 export interface ScanAgent {
