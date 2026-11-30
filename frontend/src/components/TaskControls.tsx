@@ -4,17 +4,18 @@ import { useState } from "react";
 import { cancelScanTask, pauseScanTask, resumeScanTask, retryScanTask, DistScanTask } from "../api/dist";
 import { reportError } from "../api/client";
 
+import { $t } from "../i18n";
 /** 任务状态(含暂停 / 中断 / 等待重试) */
 export const TASK_STATUS_MAP: Record<string, { color: string; label: string }> = {
-  pending: { color: "orange", label: "待执行" },
-  dispatched: { color: "blue", label: "已下发" },
-  running: { color: "blue", label: "运行中" },
-  paused: { color: "gold", label: "已暂停" },
-  interrupted: { color: "volcano", label: "已中断" },
-  retry_wait: { color: "purple", label: "等待重试" },
-  completed: { color: "green", label: "已完成" },
-  failed: { color: "red", label: "失败" },
-  cancelled: { color: "default", label: "已取消" },
+  pending: { color: "orange", label: $t("待执行") },
+  dispatched: { color: "blue", label: $t("已下发") },
+  running: { color: "blue", label: $t("运行中") },
+  paused: { color: "gold", label: $t("已暂停") },
+  interrupted: { color: "volcano", label: $t("已中断") },
+  retry_wait: { color: "purple", label: $t("等待重试") },
+  completed: { color: "green", label: $t("已完成") },
+  failed: { color: "red", label: $t("失败") },
+  cancelled: { color: "default", label: $t("已取消") },
 };
 
 /** 需要轮询刷新的状态 */
@@ -43,30 +44,30 @@ export function TaskControlButtons({ task, onChanged, size = "small" }: { task: 
   return (
     <Space size={6} wrap>
       {PAUSABLE.includes(status) && (
-        <Tooltip title="停止执行并保存断点,已完成的目标不会重复扫描">
-          <Button size={size} icon={<PauseOutlined />} loading={busy === "pause"} onClick={() => run("pause", () => pauseScanTask(task.id), "任务已暂停")}>
-            暂停
+        <Tooltip title={$t("停止执行并保存断点,已完成的目标不会重复扫描")}>
+          <Button size={size} icon={<PauseOutlined />} loading={busy === "pause"} onClick={() => run("pause", () => pauseScanTask(task.id), $t("任务已暂停"))}>
+            {$t("暂停")}
           </Button>
         </Tooltip>
       )}
       {RESUMABLE.includes(status) && (
-        <Tooltip title="从断点继续,原节点不在线时自动换到其他在线节点">
-          <Button size={size} type="primary" ghost icon={<CaretRightOutlined />} loading={busy === "resume"} onClick={() => run("resume", () => resumeScanTask(task.id), "任务已恢复")}>
-            {status === "retry_wait" ? "立即重试" : "恢复"}
+        <Tooltip title={$t("从断点继续,原节点不在线时自动换到其他在线节点")}>
+          <Button size={size} type="primary" ghost icon={<CaretRightOutlined />} loading={busy === "resume"} onClick={() => run("resume", () => resumeScanTask(task.id), $t("任务已恢复"))}>
+            {status === "retry_wait" ? $t("立即重试") : $t("恢复")}
           </Button>
         </Tooltip>
       )}
       {status === "failed" && (
-        <Tooltip title="从断点重新执行未完成的目标">
-          <Button size={size} icon={<RedoOutlined />} loading={busy === "retry"} onClick={() => run("retry", () => retryScanTask(task.id), "已重新下发")}>
-            重试
+        <Tooltip title={$t("从断点重新执行未完成的目标")}>
+          <Button size={size} icon={<RedoOutlined />} loading={busy === "retry"} onClick={() => run("retry", () => retryScanTask(task.id), $t("已重新下发"))}>
+            {$t("重试")}
           </Button>
         </Tooltip>
       )}
       {CANCELLABLE.includes(status) && (
-        <Popconfirm title="确认取消该任务？取消后不能恢复" onConfirm={() => run("cancel", () => cancelScanTask(task.id), "取消请求已提交")} okText="取消任务" cancelText="返回">
+        <Popconfirm title={$t("确认取消该任务？取消后不能恢复")} onConfirm={() => run("cancel", () => cancelScanTask(task.id), $t("取消请求已提交"))} okText={$t("取消任务")} cancelText={$t("返回")}>
           <Button size={size} danger icon={<StopOutlined />} loading={busy === "cancel"}>
-            取消
+            {$t("取消")}
           </Button>
         </Popconfirm>
       )}

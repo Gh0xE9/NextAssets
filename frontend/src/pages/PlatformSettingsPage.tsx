@@ -36,6 +36,7 @@ import { api, reportError } from "../api";
 import { useAuth } from "../auth/AuthProvider";
 import ChangePasswordModal from "../components/ChangePasswordModal";
 
+import { $t, $td } from "../i18n";
 const { Text, Paragraph } = Typography;
 
 type SettingsMap = Record<string, string>;
@@ -44,7 +45,7 @@ interface FieldDef {
   key: string;
   label: string;
   group: string;
-  type?: "text" | "secret" | "number" | "switch" | "multi";
+  type?: "text" | "secret" | "number" | "switch" | "multi" | "select";
   options?: { value: string; label: string }[];
   placeholder?: string;
   extra?: string;
@@ -54,69 +55,80 @@ interface FieldDef {
 
 const FIELD_DEFS: FieldDef[] = [
   // 腾讯云弹性节点
-  { key: "cloud.secret_id", label: "SecretId", group: "cloud", type: "secret", placeholder: "腾讯云 API SecretId" },
-  { key: "cloud.secret_key", label: "SecretKey", group: "cloud", type: "secret", placeholder: "腾讯云 API SecretKey", extra: "建议使用只具备 CVM 创建/销毁权限的子账号" },
-  { key: "cloud.region", label: "默认区域", group: "cloud", placeholder: "ap-guangzhou" },
-  { key: "cloud.instance_type", label: "实例规格", group: "cloud", placeholder: "S5.MEDIUM4" },
-  { key: "cloud.image_id", label: "镜像 ID", group: "cloud", placeholder: "img-l8ogq96v" },
-  { key: "cloud.vpc_id", label: "VPC ID", group: "cloud", placeholder: "vpc-xxxxxx(可选)" },
-  { key: "cloud.security_group_id", label: "安全组 ID", group: "cloud", placeholder: "sg-xxxxxx(可选)" },
+  { key: "cloud.secret_id", label: "SecretId", group: "cloud", type: "secret", placeholder: $t("腾讯云 API SecretId") },
+  { key: "cloud.secret_key", label: "SecretKey", group: "cloud", type: "secret", placeholder: $t("腾讯云 API SecretKey"), extra: $t("建议使用只具备 CVM 创建/销毁权限的子账号") },
+  { key: "cloud.region", label: $t("默认区域"), group: "cloud", placeholder: "ap-guangzhou" },
+  { key: "cloud.instance_type", label: $t("实例规格"), group: "cloud", placeholder: "S5.MEDIUM4" },
+  { key: "cloud.image_id", label: $t("镜像 ID"), group: "cloud", placeholder: "img-l8ogq96v" },
+  { key: "cloud.vpc_id", label: "VPC ID", group: "cloud", placeholder: $t("vpc-xxxxxx(可选)") },
+  { key: "cloud.security_group_id", label: $t("安全组 ID"), group: "cloud", placeholder: $t("sg-xxxxxx(可选)") },
   // 扫描节点
   {
     key: "scanner.image",
-    label: "扫描节点镜像",
+    label: $t("扫描节点镜像"),
     group: "scanner",
     placeholder: "nextassets-scanner:latest",
-    extra: "docker compose build 后本地镜像名为 nextassets-scanner:latest;远程节点需先推送到可访问的镜像仓库",
+    extra: $t("docker compose build 后本地镜像名为 nextassets-scanner:latest;远程节点需先推送到可访问的镜像仓库"),
   },
   {
     key: "platform.public_nats_url",
-    label: "节点接入地址 (NATS)",
+    label: $t("节点接入地址 (NATS)"),
     group: "scanner",
     placeholder: "nats://203.0.113.10:14222",
-    extra: "扫描节点连接平台使用的地址;生成节点部署命令和云节点开通时使用",
+    extra: $t("扫描节点连接平台使用的地址;生成节点部署命令和云节点开通时使用"),
   },
   // AI 助手
-  { key: "ai.enabled", label: "启用 AI 助手", group: "ai", type: "switch", extra: "开启后 AI 助手将调用下方配置的模型" },
-  { key: "ai.api_base", label: "API Base", group: "ai", placeholder: "https://api.openai.com/v1", extra: "OpenAI 兼容接口地址(含 /v1),必须为 https;本机模型可用 http://localhost" },
+  { key: "ai.enabled", label: $t("启用 AI 助手"), group: "ai", type: "switch", extra: $t("开启后 AI 助手将调用下方配置的模型") },
+  { key: "ai.api_base", label: "API Base", group: "ai", placeholder: "https://api.openai.com/v1", extra: $t("OpenAI 兼容接口地址(含 /v1),必须为 https;本机模型可用 http://localhost") },
   { key: "ai.api_key", label: "API Key", group: "ai", type: "secret", placeholder: "sk-..." },
-  { key: "ai.model", label: "模型", group: "ai", placeholder: "gpt-4o-mini" },
+  { key: "ai.model", label: $t("模型"), group: "ai", placeholder: "gpt-4o-mini" },
   // 默认扫描参数
-  { key: "scan.default_ports", label: "默认端口", group: "scan", placeholder: "留空使用内置 Web 端口集", extra: "新建任务时的默认端口,例如 80,443,8000-9000" },
-  { key: "scan.default_threads", label: "默认并发线程", group: "scan", type: "number", placeholder: "200", min: 1, max: 2000 },
-  { key: "scan.default_timeout", label: "默认超时(秒)", group: "scan", type: "number", placeholder: "3600", min: 0, max: 604800, extra: "0 表示不限时" },
-  { key: "scan.default_screenshot", label: "默认网站截图", group: "scan", type: "switch", extra: "需要扫描节点安装 Chromium" },
-  { key: "scan.retry_max", label: "失败自动重试次数", group: "scan", type: "number", placeholder: "2", min: 0, max: 10, extra: "任务失败后从断点自动重试的次数,0 表示不重试" },
-  { key: "scan.retry_backoff_sec", label: "重试退避(秒)", group: "scan", type: "number", placeholder: "30", min: 5, max: 3600, extra: "第 n 次重试等待 退避 × 2^(n-1) 秒,最长 1 小时" },
-  { key: "notify.enabled", label: "启用变化通知", group: "notify", type: "switch", extra: "定时复扫发现资产变化后推送到下方已配置的渠道" },
+  { key: "scan.default_ports", label: $t("默认端口"), group: "scan", placeholder: $t("留空使用内置 Web 端口集"), extra: $t("新建任务时的默认端口,例如 80,443,8000-9000") },
+  { key: "scan.default_threads", label: $t("默认并发线程"), group: "scan", type: "number", placeholder: "200", min: 1, max: 2000 },
+  { key: "scan.default_timeout", label: $t("默认超时(秒)"), group: "scan", type: "number", placeholder: "3600", min: 0, max: 604800, extra: $t("0 表示不限时") },
+  { key: "scan.default_screenshot", label: $t("默认网站截图"), group: "scan", type: "switch", extra: $t("需要扫描节点安装 Chromium") },
+  { key: "scan.retry_max", label: $t("失败自动重试次数"), group: "scan", type: "number", placeholder: "2", min: 0, max: 10, extra: $t("任务失败后从断点自动重试的次数,0 表示不重试") },
+  { key: "scan.retry_backoff_sec", label: $t("重试退避(秒)"), group: "scan", type: "number", placeholder: "30", min: 5, max: 3600, extra: $t("第 n 次重试等待 退避 × 2^(n-1) 秒,最长 1 小时") },
+  { key: "notify.enabled", label: $t("启用变化通知"), group: "notify", type: "switch", extra: $t("定时复扫发现资产变化后推送到下方已配置的渠道") },
+  {
+    key: "notify.lang",
+    label: $t("通知语言"),
+    group: "notify",
+    type: "select",
+    options: [
+      { value: "zh", label: "中文" },
+      { value: "en", label: "English" },
+    ],
+    extra: $t("钉钉 / 飞书 / 企业微信 / Webhook 推送内容使用的语言"),
+  },
   {
     key: "notify.events",
-    label: "通知事件",
+    label: $t("通知事件"),
     group: "notify",
     type: "multi",
     options: [
-      { value: "new_port", label: "新增端口" },
-      { value: "offline", label: "资产下线" },
-      { value: "online", label: "资产恢复" },
-      { value: "title_change", label: "标题变化" },
+      { value: "new_port", label: $t("新增端口") },
+      { value: "offline", label: $t("资产下线") },
+      { value: "online", label: $t("资产恢复") },
+      { value: "title_change", label: $t("标题变化") },
     ],
   },
-  { key: "notify.dingtalk_webhook", label: "钉钉机器人 Webhook", group: "notify", type: "secret", placeholder: "https://oapi.dingtalk.com/robot/send?access_token=..." },
-  { key: "notify.dingtalk_secret", label: "钉钉加签密钥", group: "notify", type: "secret", placeholder: "SEC...", extra: "机器人安全设置选择「加签」时填写" },
-  { key: "notify.feishu_webhook", label: "飞书机器人 Webhook", group: "notify", type: "secret", placeholder: "https://open.feishu.cn/open-apis/bot/v2/hook/..." },
-  { key: "notify.feishu_secret", label: "飞书签名密钥", group: "notify", type: "secret", extra: "机器人安全设置开启「签名校验」时填写" },
-  { key: "notify.wecom_webhook", label: "企业微信机器人 Webhook", group: "notify", type: "secret", placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
-  { key: "notify.webhook_url", label: "通用 Webhook 地址", group: "notify", type: "secret", placeholder: "https://example.internal/hooks/nextassets", extra: "POST JSON:event / project / task_id / changes[]" },
-  { key: "notify.webhook_secret", label: "通用 Webhook 签名密钥", group: "notify", type: "secret", extra: "设置后请求头带 X-NextAssets-Signature: sha256=HMAC(密钥, 时间戳.body)" },
-  { key: "scan.auto_resume", label: "中断自动续扫", group: "scan", type: "switch", extra: "节点离线或重启导致任务中断时,自动从断点续扫到在线节点" },
+  { key: "notify.dingtalk_webhook", label: $t("钉钉机器人 Webhook"), group: "notify", type: "secret", placeholder: "https://oapi.dingtalk.com/robot/send?access_token=..." },
+  { key: "notify.dingtalk_secret", label: $t("钉钉加签密钥"), group: "notify", type: "secret", placeholder: "SEC...", extra: $t("机器人安全设置选择「加签」时填写") },
+  { key: "notify.feishu_webhook", label: $t("飞书机器人 Webhook"), group: "notify", type: "secret", placeholder: "https://open.feishu.cn/open-apis/bot/v2/hook/..." },
+  { key: "notify.feishu_secret", label: $t("飞书签名密钥"), group: "notify", type: "secret", extra: $t("机器人安全设置开启「签名校验」时填写") },
+  { key: "notify.wecom_webhook", label: $t("企业微信机器人 Webhook"), group: "notify", type: "secret", placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
+  { key: "notify.webhook_url", label: $t("通用 Webhook 地址"), group: "notify", type: "secret", placeholder: "https://example.internal/hooks/nextassets", extra: "POST JSON:event / project / task_id / changes[]" },
+  { key: "notify.webhook_secret", label: $t("通用 Webhook 签名密钥"), group: "notify", type: "secret", extra: $t("设置后请求头带 X-NextAssets-Signature: sha256=HMAC(密钥, 时间戳.body)") },
+  { key: "scan.auto_resume", label: $t("中断自动续扫"), group: "scan", type: "switch", extra: $t("节点离线或重启导致任务中断时,自动从断点续扫到在线节点") },
 ];
 
 const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string }> = {
-  cloud: { label: "云节点", icon: <CloudServerOutlined />, desc: "配置腾讯云凭证后,可在「分布式节点」页一键开通/销毁扫描节点。" },
-  scanner: { label: "扫描节点", icon: <SettingOutlined />, desc: "扫描节点镜像与接入地址,用于生成节点部署命令。" },
-  ai: { label: "AI 助手", icon: <RobotOutlined />, desc: "接入 OpenAI 兼容的大模型接口。" },
-  notify: { label: "通知", icon: <BellOutlined />, desc: "资产变化推送到钉钉、飞书、企业微信群机器人或通用 Webhook。Webhook 地址含令牌,按密钥加密存储。" },
-  scan: { label: "默认扫描参数", icon: <ThunderboltOutlined />, desc: "新建任务向导会以这些值作为初始参数。" },
+  cloud: { label: $t("云节点"), icon: <CloudServerOutlined />, desc: $t("配置腾讯云凭证后,可在「分布式节点」页一键开通/销毁扫描节点。") },
+  scanner: { label: $t("扫描节点"), icon: <SettingOutlined />, desc: $t("扫描节点镜像与接入地址,用于生成节点部署命令。") },
+  ai: { label: $t("AI 助手"), icon: <RobotOutlined />, desc: $t("接入 OpenAI 兼容的大模型接口。") },
+  notify: { label: $t("通知"), icon: <BellOutlined />, desc: $t("资产变化推送到钉钉、飞书、企业微信群机器人或通用 Webhook。Webhook 地址含令牌,按密钥加密存储。") },
+  scan: { label: $t("默认扫描参数"), icon: <ThunderboltOutlined />, desc: $t("新建任务向导会以这些值作为初始参数。") },
 };
 
 const GROUP_KEYS = ["scan", "notify", "scanner", "cloud", "ai"];
@@ -171,7 +183,7 @@ function PlatformSettingsPage() {
       applyToForm(data);
     } catch (err) {
       const e = err as { response?: { data?: { error?: string } } };
-      setLoadError(e.response?.data?.error ?? "加载系统设置失败");
+      setLoadError(e.response?.data?.error ?? $t("加载系统设置失败"));
     } finally {
       setLoading(false);
     }
@@ -186,10 +198,10 @@ function PlatformSettingsPage() {
     try {
       setTestingAI(true);
       const res = await api.post<{ success: boolean; message: string }>("/api/v1/ai/test");
-      if (res.data.success) message.success(res.data.message);
-      else message.error(res.data.message);
+      if (res.data.success) message.success($td(res.data.message));
+      else message.error($td(res.data.message));
     } catch (err) {
-      reportError(err, "测试失败");
+      reportError(err, $t("测试失败"));
     } finally {
       setTestingAI(false);
     }
@@ -201,10 +213,10 @@ function PlatformSettingsPage() {
       setTestingCh(channel);
       const res = await api.post<{ results: { channel: string; ok: boolean; error?: string }[] }>("/api/v1/notify/test", { channel });
       const r = res.data.results?.[0];
-      if (r?.ok) message.success(`${label}:测试消息已发送`);
-      else message.error(`${label}:${r?.error ?? "发送失败"}`);
+      if (r?.ok) message.success($t("{0}:测试消息已发送", label));
+      else message.error(`${label}:${r?.error ?? $t("发送失败")}`);
     } catch (err) {
-      reportError(err, "测试失败");
+      reportError(err, $t("测试失败"));
     } finally {
       setTestingCh(null);
     }
@@ -220,7 +232,7 @@ function PlatformSettingsPage() {
     try {
       values = await form.validateFields();
     } catch {
-      message.warning("请先修正表单中的错误");
+      message.warning($t("请先修正表单中的错误"));
       return;
     }
     const payload: SettingsMap = {};
@@ -236,9 +248,9 @@ function PlatformSettingsPage() {
       const res = await api.put<SettingsMap>("/api/v1/settings", { settings: payload, clear });
       setSettings(res.data);
       applyToForm(res.data);
-      message.success(clear.length ? "已清除" : "配置已保存");
+      message.success(clear.length ? $t("已清除") : $t("配置已保存"));
     } catch (err) {
-      reportError(err, "保存失败");
+      reportError(err, $t("保存失败"));
     } finally {
       setSaving(false);
     }
@@ -255,7 +267,7 @@ function PlatformSettingsPage() {
             <Space size={6}>
               <span>{def.label}</span>
               {def.type === "secret" &&
-                (isSet ? <Tag color="success">已设置 {stored?.replace(/^\*+/, "****")}</Tag> : <Tag>未设置</Tag>)}
+                (isSet ? <Tag color="success">{$t("已设置")} {stored?.replace(/^\*+/, "****")}</Tag> : <Tag>{$t("未设置")}</Tag>)}
             </Space>
           }
           extra={def.extra}
@@ -263,22 +275,24 @@ function PlatformSettingsPage() {
         >
           {def.type === "secret" ? (
             <Input.Password
-              placeholder={isSet ? "已设置,留空保持不变" : def.placeholder}
+              placeholder={isSet ? $t("已设置,留空保持不变") : def.placeholder}
               autoComplete="new-password"
               addonAfter={
                 isSet ? (
-                  <Popconfirm title={`确定清除 ${def.label}?`} onConfirm={() => void save([def.key])}>
-                    <a>清除</a>
+                  <Popconfirm title={$t("确定清除 {0}?", def.label)} onConfirm={() => void save([def.key])}>
+                    <a>{$t("清除")}</a>
                   </Popconfirm>
                 ) : undefined
               }
             />
           ) : def.type === "number" ? (
             <InputNumber min={def.min} max={def.max} style={{ width: "100%" }} placeholder={def.placeholder} />
+          ) : def.type === "select" ? (
+            <Select options={def.options} />
           ) : def.type === "multi" ? (
-            <Select mode="multiple" options={def.options} placeholder="选择需要推送的事件" />
+            <Select mode="multiple" options={def.options} placeholder={$t("选择需要推送的事件")} />
           ) : def.type === "switch" ? (
-            <Switch checkedChildren="开" unCheckedChildren="关" />
+            <Switch checkedChildren={$t("开")} unCheckedChildren={$t("关")} />
           ) : (
             <Input placeholder={def.placeholder} allowClear />
           )}
@@ -305,27 +319,27 @@ function PlatformSettingsPage() {
           {group === "notify" && (
             <Space wrap>
               {[
-                { ch: "dingtalk", label: "钉钉", key: "notify.dingtalk_webhook" },
-                { ch: "feishu", label: "飞书", key: "notify.feishu_webhook" },
-                { ch: "wecom", label: "企业微信", key: "notify.wecom_webhook" },
-                { ch: "webhook", label: "通用 Webhook", key: "notify.webhook_url" },
+                { ch: "dingtalk", label: $t("钉钉"), key: "notify.dingtalk_webhook" },
+                { ch: "feishu", label: $t("飞书"), key: "notify.feishu_webhook" },
+                { ch: "wecom", label: $t("企业微信"), key: "notify.wecom_webhook" },
+                { ch: "webhook", label: $t("通用 Webhook"), key: "notify.webhook_url" },
               ].map((c) => (
                 <Button key={c.ch} disabled={!settings[c.key]} loading={testingCh === c.ch} onClick={() => void testChannel(c.ch, c.label)}>
-                  测试{c.label}
+                  {$t("测试")}{c.label}
                 </Button>
               ))}
               <Text type="secondary" style={{ fontSize: 12 }}>
-                使用已保存的配置发送一条测试消息
+                {$t("使用已保存的配置发送一条测试消息")}
               </Text>
             </Space>
           )}
           {group === "ai" && (
             <Space>
               <Button onClick={() => void testAI()} loading={testingAI}>
-                测试连接
+                {$t("测试连接")}
               </Button>
               <Text type="secondary" style={{ fontSize: 12 }}>
-                使用已保存的配置发送一次最小请求
+                {$t("使用已保存的配置发送一次最小请求")}
               </Text>
             </Space>
           )}
@@ -337,30 +351,30 @@ function PlatformSettingsPage() {
       label: (
         <Space>
           <SafetyCertificateOutlined />
-          <span>账号与安全</span>
+          <span>{$t("账号与安全")}</span>
         </Space>
       ),
       children: (
         <div className="settings-pane">
           <Row gutter={[24, 24]}>
             <Col xs={24} lg={12}>
-              <Card size="small" title="管理员账号">
+              <Card size="small" title={$t("管理员账号")}>
                 <Descriptions column={1} size="small">
-                  <Descriptions.Item label="用户名">{session.username}</Descriptions.Item>
-                  <Descriptions.Item label="会话">HttpOnly Cookie,12 小时有效</Descriptions.Item>
+                  <Descriptions.Item label={$t("用户名")}>{session.username}</Descriptions.Item>
+                  <Descriptions.Item label={$t("会话")}>{$t("HttpOnly Cookie,12 小时有效")}</Descriptions.Item>
                 </Descriptions>
                 <Button icon={<KeyOutlined />} onClick={() => setPwOpen(true)} style={{ marginTop: 8 }}>
-                  修改密码
+                  {$t("修改密码")}
                 </Button>
               </Card>
             </Col>
             <Col xs={24} lg={12}>
-              <Card size="small" title="安全说明">
+              <Card size="small" title={$t("安全说明")}>
                 <ul className="settings-notes">
-                  <li>云凭证与 AI Key 只写不读,页面仅显示末 4 位。</li>
-                  <li>设置环境变量 NEXTASSETS_SECRET_KEY 后,密钥在数据库中加密存储。</li>
-                  <li>扫描节点 Token 只在创建或重置时显示一次,平台只保存哈希。</li>
-                  <li>节点上报的结果与心跳均需签名校验,非任务所属节点的结果会被丢弃。</li>
+                  <li>{$t("云凭证与 AI Key 只写不读,页面仅显示末 4 位。")}</li>
+                  <li>{$t("设置环境变量 NEXTASSETS_SECRET_KEY 后,密钥在数据库中加密存储。")}</li>
+                  <li>{$t("扫描节点 Token 只在创建或重置时显示一次,平台只保存哈希。")}</li>
+                  <li>{$t("节点上报的结果与心跳均需签名校验,非任务所属节点的结果会被丢弃。")}</li>
                 </ul>
               </Card>
             </Col>
@@ -375,17 +389,17 @@ function PlatformSettingsPage() {
             label: (
               <Space>
                 <EllipsisOutlined />
-                <span>其他 ({unknownKeys.length})</span>
+                <span>{$t("其他 (")}{unknownKeys.length})</span>
               </Space>
             ),
             children: (
               <div className="settings-pane">
-                <Alert type="info" showIcon style={{ marginBottom: 16 }} message="以下配置项由后端定义,前端暂未提供专门表单,值原样提交。" />
+                <Alert type="info" showIcon style={{ marginBottom: 16 }} message={$t("以下配置项由后端定义,前端暂未提供专门表单,值原样提交。")} />
                 <Row gutter={[24, 4]}>
                   {unknownKeys.map((key) => (
                     <Col key={key} xs={24} md={12} xl={8}>
                       <Form.Item name={key} label={key}>
-                        <Input placeholder="配置值" allowClear />
+                        <Input placeholder={$t("配置值")} allowClear />
                       </Form.Item>
                     </Col>
                   ))}
@@ -405,17 +419,17 @@ function PlatformSettingsPage() {
         title={
           <Space>
             <SettingOutlined />
-            <span>系统设置</span>
+            <span>{$t("系统设置")}</span>
           </Space>
         }
         extra={
           <Space wrap>
             <Button icon={<ReloadOutlined />} onClick={() => void loadSettings()} loading={loading}>
-              刷新
+              {$t("刷新")}
             </Button>
             {showSave && (
               <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void save()} disabled={loading || !!loadError}>
-                保存配置
+                {$t("保存配置")}
               </Button>
             )}
           </Space>
@@ -426,7 +440,7 @@ function PlatformSettingsPage() {
             type="error"
             showIcon
             message={loadError}
-            action={<Button size="small" onClick={() => void loadSettings()}>重试</Button>}
+            action={<Button size="small" onClick={() => void loadSettings()}>{$t("重试")}</Button>}
           />
         ) : loading && Object.keys(settings).length === 0 ? (
           <Skeleton active paragraph={{ rows: 6 }} />
@@ -435,7 +449,7 @@ function PlatformSettingsPage() {
             <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
             {showSave && (
               <Text type="secondary" style={{ fontSize: 12 }}>
-                保存会提交所有分组的配置;密钥类字段留空表示不修改。
+                {$t("保存会提交所有分组的配置;密钥类字段留空表示不修改。")}
               </Text>
             )}
           </Form>

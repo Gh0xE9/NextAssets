@@ -1,6 +1,7 @@
 import axios, { AxiosError } from "axios";
 import { message } from "antd";
 
+import { $t, $td, lang } from "../i18n";
 const baseURL = typeof import.meta.env.VITE_API_BASE_URL === "string" && import.meta.env.VITE_API_BASE_URL
   ? import.meta.env.VITE_API_BASE_URL
   : "";
@@ -10,7 +11,7 @@ export const api = axios.create({
   timeout: 60000,
   // 会话通过 HttpOnly Cookie 携带(同源),前端不接触 token
   withCredentials: true,
-  headers: { "Content-Type": "application/json" },
+  headers: { "Content-Type": "application/json", "X-Lang": lang },
 });
 
 let unauthorizedHandler: (() => void) | null = null;
@@ -29,7 +30,8 @@ api.interceptors.response.use(
       unauthorizedHandler?.();
       return Promise.reject(err);
     }
-    const msg = err.response?.data?.error ?? err.response?.data?.message ?? (status ? `请求失败 (HTTP ${status})` : "网络异常,请检查与平台的连接");
+    const raw = err.response?.data?.error ?? err.response?.data?.message;
+    const msg = raw ? $td(raw) : (status ? $t("请求失败 (HTTP {0})", status) : $t("网络异常,请检查与平台的连接"));
     if (err.response && err.response.status >= 400 && !err.config!.headers?.["X-Silent"]) {
       message.error(msg);
     }
@@ -53,11 +55,11 @@ export function isToastHandledByInterceptor(err: unknown): boolean {
  * 页面兜底错误提示：若拦截器已弹出过同样的错误（HTTP 4xx/5xx），则不再重复弹出，
  * 保证一次失败只出现一个 toast。仅在网络错误 / 静默请求等场景下弹出。
  */
-export function reportError(err: unknown, fallback = "操作失败") {
+export function reportError(err: unknown, fallback = $t("操作失败")) {
   if (isToastHandledByInterceptor(err)) return;
   const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
   const msg = e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? fallback;
-  message.error(msg);
+  message.error($td(msg));
 }
 
 export default api;

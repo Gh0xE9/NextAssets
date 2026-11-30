@@ -1,3 +1,5 @@
+
+import { $t } from "../i18n";
 export type SSEDelta = {
   type: "delta" | "done" | "error";
   content: string;
@@ -26,7 +28,7 @@ function extractDeltaFromPayload(payload: string): SSEDelta | null {
 
 export async function consumeSSEStream(resp: Response, onDelta: (delta: string) => void): Promise<string> {
   if (!resp.ok || !resp.body) {
-    throw new Error(`AI请求失败: ${resp.status}`);
+    throw new Error($t("AI请求失败: {0}", resp.status));
   }
   const reader = resp.body.getReader();
   const decoder = new TextDecoder("utf-8");
@@ -44,7 +46,7 @@ export async function consumeSSEStream(resp: Response, onDelta: (delta: string) 
       const parsed = extractDeltaFromPayload(payload);
       if (!parsed) continue;
       if (parsed.type === "done") return true;
-      if (parsed.type === "error") throw new Error(parsed.content || "AI流式响应失败");
+      if (parsed.type === "error") throw new Error(parsed.content || $t("AI流式响应失败"));
       if (parsed.content) {
         merged += parsed.content;
         onDelta(parsed.content);

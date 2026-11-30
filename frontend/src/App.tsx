@@ -15,6 +15,7 @@ import {
 import type { MenuProps } from "antd";
 import { useAuth } from "./auth/AuthProvider";
 import ChangePasswordModal from "./components/ChangePasswordModal";
+import LangSwitch from "./components/LangSwitch";
 import {
   MenuOutlined,
   HomeOutlined,
@@ -35,6 +36,7 @@ import {
   LogoutOutlined,
   KeyOutlined,
 } from "@ant-design/icons";
+import { $t } from "./i18n";
 import "./styles.css";
 const { Header, Content } = Layout;
 const { Title } = Typography;
@@ -61,9 +63,9 @@ function App() {
   const forcePw = session.must_change_password;
 
   const userMenu: MenuProps["items"] = [
-    { key: "pw", icon: <KeyOutlined />, label: "修改密码", onClick: () => setPwOpen(true) },
+    { key: "pw", icon: <KeyOutlined />, label: $t("修改密码"), onClick: () => setPwOpen(true) },
     { type: "divider" },
-    { key: "logout", icon: <LogoutOutlined />, label: "退出登录", danger: true, onClick: () => void logout() },
+    { key: "logout", icon: <LogoutOutlined />, label: $t("退出登录"), danger: true, onClick: () => void logout() },
   ];
 
   const selectedKey =
@@ -88,12 +90,12 @@ function App() {
 
   const standaloneItems = useMemo(
     () => [
-      { key: "/", icon: <HomeOutlined />, text: "首页" },
-      { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: "任务中心" },
-      { key: "/nodes", icon: <DeploymentUnitOutlined />, text: "分布式节点" },
-      { key: "/projects", icon: <ProjectOutlined />, text: "项目管理" },
-      { key: "/settings", icon: <SettingOutlined />, text: "系统设置" },
-      { key: "/about", icon: <InfoCircleOutlined />, text: "关于" },
+      { key: "/", icon: <HomeOutlined />, text: $t("首页") },
+      { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: $t("任务中心") },
+      { key: "/nodes", icon: <DeploymentUnitOutlined />, text: $t("分布式节点") },
+      { key: "/projects", icon: <ProjectOutlined />, text: $t("项目管理") },
+      { key: "/settings", icon: <SettingOutlined />, text: $t("系统设置") },
+      { key: "/about", icon: <InfoCircleOutlined />, text: $t("关于") },
     ],
     []
   );
@@ -103,11 +105,11 @@ function App() {
       {
         key: "grp-assets",
         icon: <DatabaseOutlined />,
-        label: "资产中心",
+        label: $t("资产中心"),
         children: [
-          { key: "/assets", icon: <DatabaseOutlined />, text: "资产管理" },
-          { key: "/notes", icon: <FileTextOutlined />, text: "资产备注" },
-          { key: "/changes", icon: <HistoryOutlined />, text: "资产变更" },
+          { key: "/assets", icon: <DatabaseOutlined />, text: $t("资产管理") },
+          { key: "/notes", icon: <FileTextOutlined />, text: $t("资产备注") },
+          { key: "/changes", icon: <HistoryOutlined />, text: $t("资产变更") },
         ],
       },
     ],
@@ -188,6 +190,7 @@ function App() {
               />
             )}
             <div className="header-user">
+              <LangSwitch compact={!screens.md} />
               <Dropdown menu={{ items: userMenu }} placement="bottomRight" trigger={["click"]}>
                 <Button type="text" className="header-user-btn">
                   <Avatar size={26} icon={<UserOutlined />} style={{ background: "#1677ff" }} />
@@ -199,7 +202,7 @@ function App() {
 
           {/* 移动端抽屉 */}
           <Drawer
-            title="导航"
+            title={$t("导航")}
             placement="right"
             width="min(320px, 85vw)"
             open={mobileNavOpen}
@@ -257,9 +260,9 @@ function App() {
                   element={
                     <Result
                       status="404"
-                      title="页面不存在"
-                      subTitle="您访问的页面不存在或已被移动。"
-                      extra={<Link to="/"><Button type="primary">返回首页</Button></Link>}
+                      title={$t("页面不存在")}
+                      subTitle={$t("您访问的页面不存在或已被移动。")}
+                      extra={<Link to="/"><Button type="primary">{$t("返回首页")}</Button></Link>}
                     />
                   }
                 />

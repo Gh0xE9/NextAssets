@@ -35,6 +35,7 @@ import {
   listProjectsV1,
 } from "../api/dist";
 
+import { $t } from "../i18n";
 const { TextArea } = Input;
 const { Text, Paragraph } = Typography;
 
@@ -51,7 +52,7 @@ function getErrMsg(err: unknown): string {
     e?.response?.data?.error ??
     e?.response?.data?.message ??
     (e as Error)?.message ??
-    "操作失败"
+    $t("操作失败")
   );
 }
 
@@ -61,11 +62,11 @@ const TOP1000_PORTS =
   ",1433,1521,1723,2049,2082,2083,2086,2087,2121,2181,2375,2376,2379,2425,2601,3000,3128,3260,3306,3389,3690,4443,4444,4567,4700,5000,5060,5222,5269,5432,5555,5601,5800,5900,5984,6000,6379,6443,6566,6666,6667,6881,7001,7002,7077,8000,8008,8009,8080,8081,8088,8089,8181,8443,8444,8649,8888,9000,9001,9090,9100,9200,9300,9418,9600,9999,10000,10050,10051,11211,15672,27017,27018,28017,50000,50070,55443,61616,18080,18081";
 
 const PORT_PRESETS = [
-  { value: "80,443,8080,8443", label: "常用Web 80,443,8080,8443" },
+  { value: "80,443,8080,8443", label: $t("常用Web 80,443,8080,8443") },
   { value: "top1000", label: "Top1000" },
-  { value: "1-65535", label: "全端口 1-65535" },
-  { value: "3306,5432,6379,9200,27017", label: "数据库 3306,5432,6379,9200,27017" },
-  { value: "22,80,135,139,443,445,3389", label: "内网常见 22,80,135,139,443,445,3389" },
+  { value: "1-65535", label: $t("全端口 1-65535") },
+  { value: "3306,5432,6379,9200,27017", label: $t("数据库 3306,5432,6379,9200,27017") },
+  { value: "22,80,135,139,443,445,3389", label: $t("内网常见 22,80,135,139,443,445,3389") },
 ];
 
 const PORT_LABEL_TO_VALUE: Record<string, string> = Object.fromEntries(
@@ -73,31 +74,31 @@ const PORT_LABEL_TO_VALUE: Record<string, string> = Object.fromEntries(
 );
 
 const TIMEOUT_OPTIONS = [
-  { value: 0, label: "不限时（直至完成/手动取消）" },
-  { value: 600, label: "600 秒（10 分钟）" },
-  { value: 1800, label: "1800 秒（30 分钟）" },
-  { value: 3600, label: "3600 秒（1 小时）" },
-  { value: 7200, label: "7200 秒（2 小时）" },
-  { value: "custom", label: "自定义" },
+  { value: 0, label: $t("不限时（直至完成/手动取消）") },
+  { value: 600, label: $t("600 秒（10 分钟）") },
+  { value: 1800, label: $t("1800 秒（30 分钟）") },
+  { value: 3600, label: $t("3600 秒（1 小时）") },
+  { value: 7200, label: $t("7200 秒（2 小时）") },
+  { value: "custom", label: $t("自定义") },
 ];
 
 const FSCAN_MODES = [
-  { value: "all", label: "all 全部" },
-  { value: "webscan", label: "webscan Web 扫描" },
-  { value: "hostscan", label: "hostscan 主机扫描" },
-  { value: "osscan", label: "osscan 系统扫描" },
-  { value: "brute", label: "brute 爆破" },
-  { value: "poc", label: "poc POC 检测" },
+  { value: "all", label: $t("all 全部") },
+  { value: "webscan", label: $t("webscan Web 扫描") },
+  { value: "hostscan", label: $t("hostscan 主机扫描") },
+  { value: "osscan", label: $t("osscan 系统扫描") },
+  { value: "brute", label: $t("brute 爆破") },
+  { value: "poc", label: $t("poc POC 检测") },
 ];
 
 const ENGINE_MAP: Record<string, { color: string; label: string }> = {
-  nextassets: { color: "geekblue", label: "NextAssets 引擎" },
-  fscan: { color: "purple", label: "fscan 引擎" },
+  nextassets: { color: "geekblue", label: $t("NextAssets 引擎") },
+  fscan: { color: "purple", label: $t("fscan 引擎") },
 };
 
 function engineTag(engine?: string) {
   const info =
-    ENGINE_MAP[engine ?? "nextassets"] ?? { color: "default", label: engine ?? "未知引擎" };
+    ENGINE_MAP[engine ?? "nextassets"] ?? { color: "default", label: engine ?? $t("未知引擎") };
   return <Tag color={info.color}>{info.label}</Tag>;
 }
 
@@ -124,7 +125,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   // Step 2 参数
   const [sliceMode, setSliceMode] = useState(false);
   const [engine, setEngine] = useState<"nextassets" | "fscan">("nextassets");
-  const [portMode, setPortMode] = useState<string>("常用Web 80,443,8080,8443");
+  const [portMode, setPortMode] = useState<string>($t("常用Web 80,443,8080,8443"));
   const [customPorts, setCustomPorts] = useState<string[]>([]);
   const [portInput, setPortInput] = useState("");
   const [threads, setThreads] = useState(100);
@@ -159,13 +160,13 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         const res = await listNodes();
         setNodes(Array.isArray(res.data) ? res.data : []);
       } catch (err) {
-        console.error("加载节点失败", err);
+        console.error($t("加载节点失败"), err);
       }
       try {
         const res = await listProjectsV1();
         setProjects(Array.isArray(res.data?.list) ? res.data.list : []);
       } catch (err) {
-        console.error("加载项目失败", err);
+        console.error($t("加载项目失败"), err);
       }
     })();
   }, [open]);
@@ -196,7 +197,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setTaskNameTouched(false);
     setTargetsText("");
     setEngine("nextassets");
-    setPortMode("常用Web 80,443,8080,8443");
+    setPortMode($t("常用Web 80,443,8080,8443"));
     setCustomPorts([]);
     setPortInput("");
     setThreads(100);
@@ -254,7 +255,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const addPortChip = () => {
     const raw = portInput.trim();
     if (!/^\d+(-\d+)?$/.test(raw)) {
-      message.warning("端口格式：单个端口如 443，或范围如 1000-2000");
+      message.warning($t("端口格式：单个端口如 443，或范围如 1000-2000"));
       return;
     }
     if (customPorts.includes(raw)) {
@@ -271,7 +272,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
 
   const createInlineProject = async () => {
     if (!newProjectName.trim()) {
-      message.warning("请输入项目名称");
+      message.warning($t("请输入项目名称"));
       return;
     }
     try {
@@ -280,7 +281,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         name: newProjectName.trim(),
         description: newProjectDesc.trim(),
       });
-      message.success("项目已创建");
+      message.success($t("项目已创建"));
       const created = res.data;
       const fres = await listProjectsV1();
       setProjects(Array.isArray(fres.data?.list) ? fres.data.list : []);
@@ -298,7 +299,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const goNext = () => {
     if (step === 0) {
       if (validTargetValues(parsedTargets).length === 0) {
-        message.warning("请输入至少一个有效的扫描目标（IP / 网段 / 域名 / URL）");
+        message.warning($t("请输入至少一个有效的扫描目标（IP / 网段 / 域名 / URL）"));
         return;
       }
       setStep(1);
@@ -306,11 +307,11 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     }
     if (step === 1) {
       if (portMode === "__custom__" && customPorts.length === 0) {
-        message.warning("自定义端口模式至少添加一个端口");
+        message.warning($t("自定义端口模式至少添加一个端口"));
         return;
       }
       if (timeoutMode === "custom" && (!customTimeout || customTimeout < 1)) {
-        message.warning("请输入有效的自定义超时时间（秒）");
+        message.warning($t("请输入有效的自定义超时时间（秒）"));
         return;
       }
       setStep(2);
@@ -321,12 +322,12 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const handleSubmit = async () => {
     const targets = validTargetValues(parsedTargets);
     if (targets.length === 0) {
-      message.warning("请输入至少一个有效的扫描目标（IP / 网段 / 域名 / URL）");
+      message.warning($t("请输入至少一个有效的扫描目标（IP / 网段 / 域名 / URL）"));
       return;
     }
     const name = taskNameTouched ? taskName.trim() : (taskName.trim() || defaultName);
     if (!name) {
-      message.warning("请输入任务名称");
+      message.warning($t("请输入任务名称"));
       return;
     }
     const fscanOpts: Record<string, string> =
@@ -360,7 +361,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         project_id: fixedProjectId != null ? Number(fixedProjectId) : projectId,
         fscan_opts: engine === "fscan" ? fscanOpts : undefined,
       });
-      message.success("扫描任务已下发");
+      message.success($t("扫描任务已下发"));
       emitTaskCreated();
       onClose();
       return created.data as DistScanTask;
@@ -375,18 +376,18 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
 
   return (
     <Modal
-      title="新建扫描"
+      title={$t("新建扫描")}
       open={open}
       width="min(920px, calc(100vw - 32px))"
       styles={{ body: { maxHeight: "65vh", overflowY: "auto", overflowX: "hidden" } }}
       onCancel={onClose}
       footer={
         <Space wrap>
-          <Button onClick={onClose}>取消</Button>
-          {step > 0 && <Button onClick={() => setStep(step - 1)}>上一步</Button>}
+          <Button onClick={onClose}>{$t("取消")}</Button>
+          {step > 0 && <Button onClick={() => setStep(step - 1)}>{$t("上一步")}</Button>}
           {step < 2 && (
             <Button type="primary" onClick={goNext}>
-              下一步
+              {$t("下一步")}
             </Button>
           )}
           {step === 2 && (
@@ -396,7 +397,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               loading={submitting}
               onClick={handleSubmit}
             >
-              确认下发
+              {$t("确认下发")}
             </Button>
           )}
         </Space>
@@ -406,7 +407,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         current={step}
         size="small"
         style={{ marginTop: 8, marginBottom: 24 }}
-        items={[{ title: "目标" }, { title: "参数" }, { title: "确认" }]}
+        items={[{ title: $t("目标") }, { title: $t("参数") }, { title: $t("确认") }]}
       />
 
       {/* Step 1 目标 */}
@@ -417,40 +418,40 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             value={targetsText}
             onChange={(e) => setTargetsText(e.target.value)}
             placeholder={
-              "支持混合粘贴，每行一个，自动识别：\n192.168.1.0/24 （网段）\n10.0.0.1 （IP）\nexample.com （域名）\nhttps://example.com/path （URL，自动提取域名）"
+              $t("支持混合粘贴，每行一个，自动识别：\n192.168.1.0/24 （网段）\n10.0.0.1 （IP）\nexample.com （域名）\nhttps://example.com/path （URL，自动提取域名）")
             }
           />
           {targetsText.trim() !== "" && (
-            <Card size="small" style={{ marginTop: 12 }} title="目标解析预览">
+            <Card size="small" style={{ marginTop: 12 }} title={$t("目标解析预览")}>
               <Row gutter={[16, 12]}>
                 <Col xs={12} sm={8} md={6}>
-                  <Statistic title="IP 个数" value={targetSummary.ips} valueStyle={{ fontSize: 20 }} />
+                  <Statistic title={$t("IP 个数")} value={targetSummary.ips} valueStyle={{ fontSize: 20 }} />
                 </Col>
                 <Col xs={12} sm={8} md={6}>
                   <Statistic
-                    title="网段个数"
+                    title={$t("网段个数")}
                     value={targetSummary.cidrs}
                     suffix={
                       targetSummary.cidrs > 0
-                        ? `（展开约 ${targetSummary.cidrHosts} 台主机）`
+                        ? $t("（展开约 {0} 台主机）", targetSummary.cidrHosts)
                         : ""
                     }
                     valueStyle={{ fontSize: 20 }}
                   />
                 </Col>
                 <Col xs={12} sm={8} md={4}>
-                  <Statistic title="域名个数" value={targetSummary.domains} valueStyle={{ fontSize: 20 }} />
+                  <Statistic title={$t("域名个数")} value={targetSummary.domains} valueStyle={{ fontSize: 20 }} />
                 </Col>
                 <Col xs={12} sm={8} md={4}>
                   <Statistic
-                    title="合计资产数"
+                    title={$t("合计资产数")}
                     value={targetSummary.totalHosts}
                     valueStyle={{ fontSize: 20, color: "#1677ff" }}
                   />
                 </Col>
                 <Col xs={12} sm={8} md={4}>
                   <Statistic
-                    title="无法识别"
+                    title={$t("无法识别")}
                     value={targetSummary.invalid}
                     valueStyle={{
                       fontSize: 20,
@@ -461,7 +462,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               </Row>
               {targetSummary.invalid > 0 && (
                 <Paragraph type="warning" style={{ marginTop: 8, marginBottom: 0 }}>
-                  有 {targetSummary.invalid} 条无法识别的输入将被忽略。
+                  {$t("有")} {targetSummary.invalid} {$t("条无法识别的输入将被忽略。")}
                 </Paragraph>
               )}
             </Card>
@@ -473,7 +474,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
       {step === 1 && (
         <>
           <div style={{ marginBottom: 16 }}>
-            <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>扫描引擎</Text>
+            <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("扫描引擎")}</Text>
             <Segmented
               value={engine}
               onChange={(v) => setEngine(v as "nextassets" | "fscan")}
@@ -484,17 +485,17 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             />
           </div>
 
-          <Divider plain>公共参数</Divider>
+          <Divider plain>{$t("公共参数")}</Divider>
           <Row gutter={[16, 12]}>
             <Col xs={24} md={16}>
-              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>端口</Text>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("端口")}</Text>
               <Select
                 style={{ width: "100%" }}
                 value={portMode}
                 onChange={(v) => setPortMode(v)}
                 options={[
                   ...PORT_PRESETS.map((p) => ({ value: p.label, label: p.label })),
-                  { value: "__custom__", label: "自定义" },
+                  { value: "__custom__", label: $t("自定义") },
                 ]}
               />
               {portMode === "__custom__" && (
@@ -504,13 +505,13 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                       value={portInput}
                       onChange={(e) => setPortInput(e.target.value)}
                       onPressEnter={addPortChip}
-                      placeholder='单个端口 "443" 或范围 "1000-2000"，回车添加'
+                      placeholder={$t("单个端口 \"443\" 或范围 \"1000-2000\"，回车添加")}
                     />
-                    <Button onClick={addPortChip}>添加</Button>
+                    <Button onClick={addPortChip}>{$t("添加")}</Button>
                   </Space.Compact>
                   <div style={{ marginTop: 8 }}>
                     {customPorts.length === 0 ? (
-                      <Text type="secondary">尚未添加端口</Text>
+                      <Text type="secondary">{$t("尚未添加端口")}</Text>
                     ) : (
                       <Space wrap size={4}>
                         {customPorts.map((p) => (
@@ -525,13 +526,13 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               )}
             </Col>
             <Col xs={24} md={8}>
-              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>并发线程：{threads}</Text>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("并发线程：")}{threads}</Text>
               <Slider min={1} max={1000} value={threads} onChange={(v) => setThreads(v)} />
             </Col>
           </Row>
           <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
             <Col xs={24} md={8}>
-              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>超时</Text>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("超时")}</Text>
               <Select
                 style={{ width: "100%" }}
                 value={timeoutMode}
@@ -545,18 +546,18 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                   max={86400}
                   value={customTimeout}
                   onChange={(v) => setCustomTimeout(v ?? 3600)}
-                  addonAfter="秒"
+                  addonAfter={$t("秒")}
                 />
               )}
             </Col>
             <Col xs={24} md={16}>
-              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>标签</Text>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("标签")}</Text>
               <Select
                 mode="tags"
                 style={{ width: "100%" }}
                 value={tags}
                 onChange={(v) => setTags(v)}
-                placeholder="输入后回车添加标签，可多个"
+                placeholder={$t("输入后回车添加标签，可多个")}
                 open={false}
               />
             </Col>
@@ -564,34 +565,34 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
 
           {engine === "nextassets" && (
             <>
-              <Divider plain>NextAssets 引擎</Divider>
+              <Divider plain>{$t("NextAssets 引擎")}</Divider>
               <Row gutter={[16, 12]}>
                 <Col xs={24} sm={12} md={8}>
                   <Space>
-                    <Text>网站截图</Text>
+                    <Text>{$t("网站截图")}</Text>
                     <Switch
                       checked={screenshot}
                       onChange={setScreenshot}
-                      checkedChildren="开"
-                      unCheckedChildren="关"
+                      checkedChildren={$t("开")}
+                      unCheckedChildren={$t("关")}
                     />
                   </Space>
                 </Col>
                 <Col xs={24} sm={12} md={8}>
                   <Space>
-                    <Text>目录探测</Text>
-                    <Switch checked={dirScan} onChange={setDirScan} checkedChildren="开" unCheckedChildren="关" />
+                    <Text>{$t("目录探测")}</Text>
+                    <Switch checked={dirScan} onChange={setDirScan} checkedChildren={$t("开")} unCheckedChildren={$t("关")} />
                   </Space>
                 </Col>
                 <Col xs={24} sm={12} md={8}>
                   <Space>
-                    <Text>同源爬虫</Text>
-                    <Switch checked={crawl} onChange={setCrawl} checkedChildren="开" unCheckedChildren="关" />
+                    <Text>{$t("同源爬虫")}</Text>
+                    <Switch checked={crawl} onChange={setCrawl} checkedChildren={$t("开")} unCheckedChildren={$t("关")} />
                   </Space>
                 </Col>
                 <Col span={24}>
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    Web 服务默认做 CORS 响应头检查与 Source Map 识别;目录探测使用内置常见路径字典并限速,爬虫只访问同源链接(2 层 / 30 页)。
+                    {$t("Web 服务默认做 CORS 响应头检查与 Source Map 识别;目录探测使用内置常见路径字典并限速,爬虫只访问同源链接(2 层 / 30 页)。")}
                   </Text>
                 </Col>
               </Row>
@@ -600,10 +601,10 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
 
           {engine === "fscan" && (
             <>
-              <Divider plain>fscan 引擎</Divider>
+              <Divider plain>{$t("fscan 引擎")}</Divider>
               <Row gutter={[16, 12]}>
                 <Col xs={24} sm={12} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>扫描模式（-m）</Text>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("扫描模式（-m）")}</Text>
                   <Select
                     style={{ width: "100%" }}
                     value={fscanMode}
@@ -612,7 +613,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                   />
                 </Col>
                 <Col xs={24} sm={12} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>Web 超时（wt，秒）</Text>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("Web 超时（wt，秒）")}</Text>
                   <InputNumber
                     style={{ width: "100%" }}
                     min={1}
@@ -622,36 +623,36 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                   />
                 </Col>
                 <Col xs={24} sm={12} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>代理（proxy，可选）</Text>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("代理（proxy，可选）")}</Text>
                   <Input
                     value={fscanProxy}
                     onChange={(e) => setFscanProxy(e.target.value)}
-                    placeholder="例如 http://127.0.0.1:8080"
+                    placeholder={$t("例如 http://127.0.0.1:8080")}
                   />
                 </Col>
               </Row>
               <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
                 <Col xs={24} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>POC 名称过滤（pocname，可选）</Text>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("POC 名称过滤（pocname，可选）")}</Text>
                   <Input
                     value={fscanPocname}
                     onChange={(e) => setFscanPocname(e.target.value)}
-                    placeholder="例如 shiro"
+                    placeholder={$t("例如 shiro")}
                   />
                 </Col>
                 <Col xs={24} md={16}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>开关组</Text>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("开关组")}</Text>
                   <Space wrap size={16}>
                     <span>
-                      <Text style={{ marginRight: 8 }}>禁用爆破 -nobr</Text>
+                      <Text style={{ marginRight: 8 }}>{$t("禁用爆破 -nobr")}</Text>
                       <Switch size="small" checked={fscanNobr} onChange={setFscanNobr} />
                     </span>
                     <span>
-                      <Text style={{ marginRight: 8 }}>禁用POC -nopoc</Text>
+                      <Text style={{ marginRight: 8 }}>{$t("禁用POC -nopoc")}</Text>
                       <Switch size="small" checked={fscanNopoc} onChange={setFscanNopoc} />
                     </span>
                     <span>
-                      <Text style={{ marginRight: 8 }}>禁用ping -np</Text>
+                      <Text style={{ marginRight: 8 }}>{$t("禁用ping -np")}</Text>
                       <Switch size="small" checked={fscanNp} onChange={setFscanNp} />
                     </span>
                   </Space>
@@ -668,7 +669,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
           <Row gutter={[16, 12]}>
             <Col xs={24} md={12}>
               <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
-                任务名称 <Text type="danger">*</Text>
+                {$t("任务名称")} <Text type="danger">*</Text>
               </Text>
               <Input
                 value={taskName || defaultName}
@@ -676,20 +677,20 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                   setTaskName(e.target.value);
                   setTaskNameTouched(true);
                 }}
-                placeholder={defaultName || "例如：内网扫描 - 周期巡检"}
+                placeholder={defaultName || $t("例如：内网扫描 - 周期巡检")}
                 maxLength={128}
               />
             </Col>
             <Col xs={24} md={12}>
-              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>目标节点</Text>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("目标节点")}</Text>
               <Space.Compact block style={{ marginBottom: 8 }}>
               <Button
                 type={sliceMode ? "primary" : "default"}
                 icon={<ClusterOutlined />}
                 onClick={() => { setSliceMode(!sliceMode); if (!sliceMode) setNodeId(null); }}
-                title="把目标列表轮询切分给所有在线节点,多引擎并行扫描"
+                title={$t("把目标列表轮询切分给所有在线节点,多引擎并行扫描")}
               >
-                {sliceMode ? "分片下发:开" : "分片下发:关"}
+                {sliceMode ? $t("分片下发:开") : $t("分片下发:关")}
               </Button>
               <Select
                 style={{ width: "100%" }}
@@ -697,13 +698,13 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                 disabled={sliceMode}
                 onChange={(v) => setNodeId(v)}
                 allowClear
-                placeholder="自动分配"
+                placeholder={$t("自动分配")}
                 options={[
-                  { value: null, label: "自动分配" },
+                  { value: null, label: $t("自动分配") },
                   ...nodes.map((n) => ({
                     value: n.id,
                     disabled: n.status !== "online",
-                    label: `${n.name}${n.region ? `(${n.region})` : ""}${n.status !== "online" ? " · 离线" : ""}`,
+                    label: `${n.name}${n.region ? `(${n.region})` : ""}${n.status !== "online" ? $t(" · 离线") : ""}`,
                   })),
                 ]}
               />
@@ -714,7 +715,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             <Alert
               type="warning"
               showIcon
-              message="当前没有在线的扫描节点,任务会保持「待执行」,节点上线后自动下发。"
+              message={$t("当前没有在线的扫描节点,任务会保持「待执行」,节点上线后自动下发。")}
               style={{ marginBottom: 12 }}
             />
           )}
@@ -722,7 +723,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             <Alert
               type="info"
               showIcon
-              message="分片下发已开启:目标列表将轮询切分给所有在线节点,每个节点一个子任务,多引擎并行扫描。"
+              message={$t("分片下发已开启:目标列表将轮询切分给所有在线节点,每个节点一个子任务,多引擎并行扫描。")}
               style={{ marginBottom: 12 }}
             />
           )}
@@ -730,13 +731,13 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
           {fixedProjectId == null && (
             <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
               <Col xs={24} md={12}>
-                <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>所属项目（可选）</Text>
+                <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("所属项目（可选）")}</Text>
                 <Select
                   style={{ width: "100%" }}
                   value={projectId}
                   onChange={(v) => setProjectId(v ?? null)}
                   allowClear
-                  placeholder="不选择则不归属项目"
+                  placeholder={$t("不选择则不归属项目")}
                   options={projects.map((p) => ({ value: Number(p.id), label: p.name }))}
                 />
                 <Button
@@ -746,18 +747,18 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                   style={{ paddingLeft: 0, marginTop: 4 }}
                   onClick={() => setNewProjectOpen(true)}
                 >
-                  新建项目
+                  {$t("新建项目")}
                 </Button>
                 {newProjectOpen && (
                   <Card size="small" style={{ marginTop: 8 }}>
                     <Input
-                      placeholder="项目名称"
+                      placeholder={$t("项目名称")}
                       value={newProjectName}
                       onChange={(e) => setNewProjectName(e.target.value)}
                       style={{ marginBottom: 8 }}
                     />
                     <Input
-                      placeholder="项目描述（可选）"
+                      placeholder={$t("项目描述（可选）")}
                       value={newProjectDesc}
                       onChange={(e) => setNewProjectDesc(e.target.value)}
                       style={{ marginBottom: 8 }}
@@ -769,10 +770,10 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                         loading={newProjectSaving}
                         onClick={createInlineProject}
                       >
-                        创建
+                        {$t("创建")}
                       </Button>
                       <Button size="small" onClick={() => setNewProjectOpen(false)}>
-                        取消
+                        {$t("取消")}
                       </Button>
                     </Space>
                   </Card>
@@ -783,11 +784,11 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
 
           <Divider />
           <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small" bordered={false}>
-            <Descriptions.Item label="引擎">{engineTag(engine)}</Descriptions.Item>
-            <Descriptions.Item label="并发线程">{threads}</Descriptions.Item>
-            <Descriptions.Item label="超时">{effectiveTimeout} 秒</Descriptions.Item>
+            <Descriptions.Item label={$t("引擎")}>{engineTag(engine)}</Descriptions.Item>
+            <Descriptions.Item label={$t("并发线程")}>{threads}</Descriptions.Item>
+            <Descriptions.Item label={$t("超时")}>{effectiveTimeout} {$t("秒")}</Descriptions.Item>
             {engine === "fscan" ? (
-              <Descriptions.Item label="fscan 参数" span={{ xs: 1, sm: 2, md: 3 }}>
+              <Descriptions.Item label={$t("fscan 参数")} span={{ xs: 1, sm: 2, md: 3 }}>
                 <Space wrap size={4}>
                   <Tag color="purple">-m {fscanMode}</Tag>
                   {fscanNobr && <Tag color="purple">-nobr</Tag>}
@@ -799,21 +800,21 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                 </Space>
               </Descriptions.Item>
             ) : (
-              <Descriptions.Item label="引擎选项" span={{ xs: 1, sm: 2, md: 3 }}>
+              <Descriptions.Item label={$t("引擎选项")} span={{ xs: 1, sm: 2, md: 3 }}>
                 <Space wrap size={4}>
-                  <Tag color={screenshot ? "geekblue" : "default"}>网站截图 {screenshot ? "开" : "关"}</Tag>
-                  <Tag color={dirScan ? "geekblue" : "default"}>目录探测 {dirScan ? "开" : "关"}</Tag>
-                  <Tag color={crawl ? "geekblue" : "default"}>同源爬虫 {crawl ? "开" : "关"}</Tag>
+                  <Tag color={screenshot ? "geekblue" : "default"}>{$t("网站截图")} {screenshot ? $t("开") : $t("关")}</Tag>
+                  <Tag color={dirScan ? "geekblue" : "default"}>{$t("目录探测")} {dirScan ? $t("开") : $t("关")}</Tag>
+                  <Tag color={crawl ? "geekblue" : "default"}>{$t("同源爬虫")} {crawl ? $t("开") : $t("关")}</Tag>
                 </Space>
               </Descriptions.Item>
             )}
-            <Descriptions.Item label="端口" span={{ xs: 1, sm: 2, md: 3 }}>
+            <Descriptions.Item label={$t("端口")} span={{ xs: 1, sm: 2, md: 3 }}>
               <Paragraph style={{ marginBottom: 0 }} ellipsis={{ rows: 2 }} copyable={resolvedPorts.length < 200}>
                 {resolvedPorts || "-"}
               </Paragraph>
             </Descriptions.Item>
             {tags.length > 0 && (
-              <Descriptions.Item label="标签" span={{ xs: 1, sm: 2, md: 3 }}>
+              <Descriptions.Item label={$t("标签")} span={{ xs: 1, sm: 2, md: 3 }}>
                 <Space wrap size={4}>
                   {tags.map((t) => (
                     <Tag key={t}>{t}</Tag>
@@ -821,12 +822,12 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                 </Space>
               </Descriptions.Item>
             )}
-            <Descriptions.Item label="目标统计" span={{ xs: 1, sm: 2, md: 3 }}>
-              IP {targetSummary.ips} 个
-              {targetSummary.cidrs > 0 && `，网段 ${targetSummary.cidrs} 个（约 ${targetSummary.cidrHosts} 台主机）`}
-              ，域名 {targetSummary.domains} 个，
+            <Descriptions.Item label={$t("目标统计")} span={{ xs: 1, sm: 2, md: 3 }}>
+              {$t("IP {0} 个", targetSummary.ips)}
+              {targetSummary.cidrs > 0 && $t("，网段 {0} 个（约 {1} 台主机）", targetSummary.cidrs, targetSummary.cidrHosts)}
+              {$t("，域名 {0} 个，", targetSummary.domains)}
               <Text strong style={{ color: "#1677ff" }}>
-                合计约 {targetSummary.totalHosts} 个资产
+                {$t("合计约 {0} 个资产", targetSummary.totalHosts)}
               </Text>
             </Descriptions.Item>
           </Descriptions>

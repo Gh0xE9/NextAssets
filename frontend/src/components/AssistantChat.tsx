@@ -3,6 +3,7 @@ import { SendOutlined } from "@ant-design/icons";
 import ReactMarkdown from "react-markdown";
 import type { ReactNode } from "react";
 
+import { $t } from "../i18n";
 export type AssistantChatMessage = {
   role: "user" | "assistant";
   content: string;
@@ -52,7 +53,7 @@ function AssistantMessageBubble({ message }: { message: AssistantChatMessage }) 
             color: isAssistant ? "#64748b" : "rgba(255,255,255,0.78)",
           }}
         >
-          {isAssistant ? "NextAssets AI" : "我"}
+          {isAssistant ? "NextAssets AI" : $t("我")}
         </Typography.Text>
         <div style={{ color: "inherit" }}>
           {isAssistant ? (
@@ -79,7 +80,7 @@ export function AssistantChat({
   messages,
   input,
   loading,
-  placeholder = "输入消息...",
+  placeholder = $t("输入消息..."),
   height = 320,
   style,
   extra,
@@ -103,7 +104,7 @@ export function AssistantChat({
         }}
       >
         {messages.length === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="开始一个 AI 指挥会话" />
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("开始一个 AI 指挥会话")} />
         ) : (
           messages.map((message, index) => (
             <AssistantMessageBubble key={`${message.role}-${index}`} message={message} />
@@ -133,7 +134,7 @@ export function AssistantChat({
           onClick={onSubmit}
           style={{ height: "auto", minWidth: 78, borderRadius: "0 14px 14px 0" }}
         >
-          发送
+          {$t("发送")}
         </Button>
       </Space.Compact>
     </div>

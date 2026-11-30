@@ -1,3 +1,5 @@
+
+import { $t } from "../i18n";
 // 资产目标智能解析：把用户粘贴的混合文本拆分为可下发的扫描目标。
 // 支持:IPv4、CIDR 网段(自动展开统计主机数)、域名、URL(规范化提取 host)。
 
@@ -46,7 +48,7 @@ export function parseTargets(text: string): ParsedTarget[] {
       try {
         host = new URL(raw).hostname;
       } catch {
-        out.push({ raw, kind: "url", value: raw, invalid: "URL 无法解析" });
+        out.push({ raw, kind: "url", value: raw, invalid: $t("URL 无法解析") });
         continue;
       }
       const key = `host:${host}`;
@@ -65,7 +67,7 @@ export function parseTargets(text: string): ParsedTarget[] {
         seen.add(raw);
         out.push({ raw, kind: "cidr", value: raw, hosts });
       } else {
-        out.push({ raw, kind: "cidr", value: raw, invalid: "CIDR 格式无效(支持 8-32 位掩码)" });
+        out.push({ raw, kind: "cidr", value: raw, invalid: $t("CIDR 格式无效(支持 8-32 位掩码)") });
       }
       continue;
     }
@@ -86,7 +88,7 @@ export function parseTargets(text: string): ParsedTarget[] {
       continue;
     }
 
-    out.push({ raw, kind: "ip", value: raw, invalid: "无法识别的目标格式" });
+    out.push({ raw, kind: "ip", value: raw, invalid: $t("无法识别的目标格式") });
   }
 
   return out;

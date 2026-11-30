@@ -5,21 +5,22 @@ import { PlayCircleOutlined, ReloadOutlined, SettingOutlined } from "@ant-design
 import { type AssetChangeRow, type ProjectMonitor, getProjectMonitor, listAssetChanges, runProjectMonitor, updateProjectMonitor } from "../api/dist";
 import { reportError } from "../api/client";
 
+import { $t, $td } from "../i18n";
 const { Text } = Typography;
 
 export const CHANGE_TYPE_MAP: Record<string, { color: string; label: string }> = {
-  new_port: { color: "green", label: "新增端口" },
-  offline: { color: "red", label: "资产下线" },
-  online: { color: "cyan", label: "资产恢复" },
-  title_change: { color: "orange", label: "标题变化" },
+  new_port: { color: "green", label: $t("新增端口") },
+  offline: { color: "red", label: $t("资产下线") },
+  online: { color: "cyan", label: $t("资产恢复") },
+  title_change: { color: "orange", label: $t("标题变化") },
 };
 
 const fmt = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN", { hour12: false }) : "-");
 
 function intervalText(min: number) {
-  if (min % 1440 === 0) return `每 ${min / 1440} 天`;
-  if (min % 60 === 0) return `每 ${min / 60} 小时`;
-  return `每 ${min} 分钟`;
+  if (min % 1440 === 0) return $t("每 {0} 天", min / 1440);
+  if (min % 60 === 0) return $t("每 {0} 小时", min / 60);
+  return $t("每 {0} 分钟", min);
 }
 
 /** 变更记录表(项目内或全局) */
@@ -41,7 +42,7 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
       setTotal(res.data.total ?? 0);
       setStats(res.data.stats ?? {});
     } catch (err) {
-      reportError(err, "加载变更记录失败");
+      reportError(err, $t("加载变更记录失败"));
     } finally {
       setLoading(false);
     }
@@ -69,10 +70,10 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
               setType(v);
               setPage(1);
             }}
-            options={[{ value: "", label: "全部类型" }, ...Object.entries(CHANGE_TYPE_MAP).map(([k, v]) => ({ value: k, label: v.label }))]}
+            options={[{ value: "", label: $t("全部类型") }, ...Object.entries(CHANGE_TYPE_MAP).map(([k, v]) => ({ value: k, label: v.label }))]}
           />
           <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>
-            刷新
+            {$t("刷新")}
           </Button>
         </Space>
       </div>
@@ -82,13 +83,13 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
         loading={loading}
         dataSource={rows}
         scroll={{ x: "max-content" }}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无变更记录。开启定时复扫后,每次复扫完成会与上一次结果对比" /> }}
-        pagination={{ current: page, pageSize, total, showSizeChanger: true, onChange: (p, s) => { setPage(p); setPageSize(s); }, showTotal: (t) => `共 ${t} 条变更` }}
+        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无变更记录。开启定时复扫后,每次复扫完成会与上一次结果对比")} /> }}
+        pagination={{ current: page, pageSize, total, showSizeChanger: true, onChange: (p, s) => { setPage(p); setPageSize(s); }, showTotal: (t) => $t("共 {0} 条变更", t) }}
         columns={[
-          { title: "时间", dataIndex: "created_at", width: 170, render: fmt },
-          { title: "类型", dataIndex: "change_type", width: 100, render: (v: string) => <Tag color={CHANGE_TYPE_MAP[v]?.color}>{CHANGE_TYPE_MAP[v]?.label ?? v}</Tag> },
+          { title: $t("时间"), dataIndex: "created_at", width: 170, render: fmt },
+          { title: $t("类型"), dataIndex: "change_type", width: 100, render: (v: string) => <Tag color={CHANGE_TYPE_MAP[v]?.color}>{CHANGE_TYPE_MAP[v]?.label ?? v}</Tag> },
           {
-            title: "资产",
+            title: $t("资产"),
             key: "asset",
             width: 200,
             render: (_: unknown, r) => (
@@ -99,20 +100,20 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
             ),
           },
           {
-            title: "变化",
+            title: $t("变化"),
             key: "diff",
             render: (_: unknown, r) => {
               if (r.change_type === "title_change")
                 return (
                   <span>
-                    <Text delete type="secondary">{r.old_value || "(空)"}</Text> → <Text strong>{r.new_value || "(空)"}</Text>
+                    <Text delete type="secondary">{r.old_value || $t("(空)")}</Text> → <Text strong>{r.new_value ? $td(r.new_value) : $t("(空)")}</Text>
                   </span>
                 );
-              if (r.change_type === "offline") return <span>{r.old_value || "-"} → <Text type="danger">{r.new_value}</Text></span>;
-              return <span>{r.new_value || "-"}</span>;
+              if (r.change_type === "offline") return <span>{r.old_value || "-"} → <Text type="danger">{$td(r.new_value)}</Text></span>;
+              return <span>{r.new_value ? $td(r.new_value) : "-"}</span>;
             },
           },
-          { title: "任务", dataIndex: "task_id", width: 90, render: (v: number) => (v ? <a onClick={() => navigate(`/tasks/${v}`)}>#{v}</a> : "-") },
+          { title: $t("任务"), dataIndex: "task_id", width: 90, render: (v: number) => (v ? <a onClick={() => navigate(`/tasks/${v}`)}>#{v}</a> : "-") },
         ]}
       />
     </div>
@@ -133,7 +134,7 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
       const res = await getProjectMonitor(projectId);
       setCfg(res.data);
     } catch (err) {
-      reportError(err, "加载监控配置失败");
+      reportError(err, $t("加载监控配置失败"));
     }
   }, [projectId]);
 
@@ -170,9 +171,9 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
       });
       setCfg(res.data);
       setOpen(false);
-      message.success("监控配置已保存");
+      message.success($t("监控配置已保存"));
     } catch (err) {
-      reportError(err, "保存失败");
+      reportError(err, $t("保存失败"));
     } finally {
       setSaving(false);
     }
@@ -182,10 +183,10 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
     setRunning(true);
     try {
       const res = await runProjectMonitor(projectId);
-      message.success(`已下发 ${res.data.count} 个复扫任务`);
+      message.success($t("已下发 {0} 个复扫任务", res.data.count));
       load();
     } catch (err) {
-      reportError(err, "复扫失败");
+      reportError(err, $t("复扫失败"));
     } finally {
       setRunning(false);
     }
@@ -198,67 +199,67 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
           size="small"
           title={
             <Space>
-              定时复扫
-              {cfg?.enabled ? <Tag color="green">已开启</Tag> : <Tag>未开启</Tag>}
+              {$t("定时复扫")}
+              {cfg?.enabled ? <Tag color="green">{$t("已开启")}</Tag> : <Tag>{$t("未开启")}</Tag>}
             </Space>
           }
           extra={
             <Space>
               <Button icon={<SettingOutlined />} onClick={openEdit}>
-                配置
+                {$t("配置")}
               </Button>
               <Button type="primary" icon={<PlayCircleOutlined />} loading={running} disabled={!cfg?.targets?.length} onClick={runNow}>
-                立即复扫
+                {$t("立即复扫")}
               </Button>
             </Space>
           }
         >
           <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 4 }}>
-            <Descriptions.Item label="周期">{cfg?.interval_min ? intervalText(cfg.interval_min) : "-"}</Descriptions.Item>
-            <Descriptions.Item label="端口">{cfg?.ports || "-"}</Descriptions.Item>
-            <Descriptions.Item label="上次复扫">{fmt(cfg?.last_run)}</Descriptions.Item>
-            <Descriptions.Item label="下次复扫">{cfg?.enabled ? fmt(cfg?.next_run) : "-"}</Descriptions.Item>
-            <Descriptions.Item label="目标" span={4}>
+            <Descriptions.Item label={$t("周期")}>{cfg?.interval_min ? intervalText(cfg.interval_min) : "-"}</Descriptions.Item>
+            <Descriptions.Item label={$t("端口")}>{cfg?.ports || "-"}</Descriptions.Item>
+            <Descriptions.Item label={$t("上次复扫")}>{fmt(cfg?.last_run)}</Descriptions.Item>
+            <Descriptions.Item label={$t("下次复扫")}>{cfg?.enabled ? fmt(cfg?.next_run) : "-"}</Descriptions.Item>
+            <Descriptions.Item label={$t("目标")} span={4}>
               {cfg?.targets?.length ? (
                 <Space size={[4, 4]} wrap>
                   {cfg.targets.slice(0, 30).map((t) => (
                     <Tag key={t}>{t}</Tag>
                   ))}
-                  {cfg.targets.length > 30 && <Text type="secondary">等 {cfg.targets.length} 个</Text>}
+                  {cfg.targets.length > 30 && <Text type="secondary">{$t("等 {0} 个", cfg.targets.length)}</Text>}
                 </Space>
               ) : (
-                <Text type="secondary">未配置</Text>
+                <Text type="secondary">{$t("未配置")}</Text>
               )}
             </Descriptions.Item>
           </Descriptions>
         </Card>
       </Col>
       <Col span={24}>
-        <Card size="small" title="变更记录">
+        <Card size="small" title={$t("变更记录")}>
           <ChangeHistoryTable projectId={projectId} reloadKey={reloadKey} />
         </Card>
       </Col>
-      <Modal title="定时复扫配置" open={open} onOk={save} onCancel={() => setOpen(false)} okText="保存" cancelText="取消" confirmLoading={saving} destroyOnHidden width="min(620px, calc(100vw - 32px))">
+      <Modal title={$t("定时复扫配置")} open={open} onOk={save} onCancel={() => setOpen(false)} okText={$t("保存")} cancelText={$t("取消")} confirmLoading={saving} destroyOnHidden width="min(620px, calc(100vw - 32px))">
         <Alert
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message="每次复扫完成后与项目已有结果对比:新增端口、资产下线(本次端口范围内未再发现)、资产恢复、标题变化,并按「系统设置 - 通知」推送。"
+          message={$t("每次复扫完成后与项目已有结果对比:新增端口、资产下线(本次端口范围内未再发现)、资产恢复、标题变化,并按「系统设置 - 通知」推送。")}
         />
         <Form form={form} layout="vertical">
-          <Form.Item name="enabled" label="开启定时复扫" valuePropName="checked">
+          <Form.Item name="enabled" label={$t("开启定时复扫")} valuePropName="checked">
             <Switch />
           </Form.Item>
-          <Form.Item name="targets" label="监控目标" rules={[{ required: true, message: "请填写监控目标" }]} extra="每行一个 IP / CIDR / 域名">
+          <Form.Item name="targets" label={$t("监控目标")} rules={[{ required: true, message: $t("请填写监控目标") }]} extra={$t("每行一个 IP / CIDR / 域名")}>
             <Input.TextArea rows={5} placeholder={"192.168.1.10\n10.0.0.0/24"} />
           </Form.Item>
-          <Form.Item name="ports" label="端口范围" rules={[{ required: true, message: "请填写端口范围" }]} extra="下线判定只在该端口范围内进行,例如 22,80,443,8000-8100">
+          <Form.Item name="ports" label={$t("端口范围")} rules={[{ required: true, message: $t("请填写端口范围") }]} extra={$t("下线判定只在该端口范围内进行,例如 22,80,443,8000-8100")}>
             <Input placeholder="22,80,443,8080" />
           </Form.Item>
-          <Form.Item name="interval_min" label="复扫间隔(分钟)" rules={[{ required: true }]} extra="5 分钟到 30 天;1440 = 每天">
+          <Form.Item name="interval_min" label={$t("复扫间隔(分钟)")} rules={[{ required: true }]} extra={$t("5 分钟到 30 天;1440 = 每天")}>
             <InputNumber min={5} max={43200} style={{ width: 200 }} />
           </Form.Item>
-          <Form.Item name="slice" label="按在线节点切片下发" valuePropName="checked">
+          <Form.Item name="slice" label={$t("按在线节点切片下发")} valuePropName="checked">
             <Switch />
           </Form.Item>
         </Form>

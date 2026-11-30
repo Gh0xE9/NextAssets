@@ -50,6 +50,7 @@ import {
   useDeleteAgentMutation,
 } from "../hooks/useAppQueries";
 
+import { $t } from "../i18n";
 dayjs.extend(utc);
 dayjs.extend(timezone);
 dayjs.tz.setDefault("Asia/Shanghai");
@@ -83,15 +84,15 @@ function HomePage() {
 
   const assetSearchOptions = useMemo(
     () => [
-      { value: 'ip="10.0.0.1"', label: 'ip 查询资产 IP' },
-      { value: 'ip.port=443', label: 'ip.port 端口精确匹配' },
-      { value: 'ip.port IN (80,443,8080)', label: 'ip.port IN 多端口' },
-      { value: 'domain="example.com"', label: 'domain 域名查询' },
-      { value: 'hash="c4ca4238a0b923820dcc509a6f75849b"', label: 'hash 资产 hash' },
-      { value: 'country="cn"', label: 'country 国家' },
-      { value: 'province="福建"', label: 'province 省份' },
-      { value: 'create_time>="1989-01-01"', label: 'create_time 创建时间' },
-      { value: 'update_time>="1989-01-01"', label: 'update_time 更新时间' },
+      { value: 'ip="10.0.0.1"', label: $t("ip 查询资产 IP") },
+      { value: 'ip.port=443', label: $t("ip.port 端口精确匹配") },
+      { value: 'ip.port IN (80,443,8080)', label: $t("ip.port IN 多端口") },
+      { value: 'domain="example.com"', label: $t("domain 域名查询") },
+      { value: 'hash="c4ca4238a0b923820dcc509a6f75849b"', label: $t("hash 资产 hash") },
+      { value: 'country="cn"', label: $t("country 国家") },
+      { value: 'province="福建"', label: $t("province 省份") },
+      { value: 'create_time>="1989-01-01"', label: $t("create_time 创建时间") },
+      { value: 'update_time>="1989-01-01"', label: $t("update_time 更新时间") },
     ],
     []
   );
@@ -99,7 +100,7 @@ function HomePage() {
   const submitAssetSearch = (value?: string) => {
     const query = (value ?? assetSearchQuery).trim();
     if (!query) {
-      message.warning("请输入资产搜索条件");
+      message.warning($t("请输入资产搜索条件"));
       return;
     }
     navigate(`/assets?q=${encodeURIComponent(query)}`);
@@ -131,10 +132,10 @@ function HomePage() {
       .sort((a, b) => b.asset_count - a.asset_count)
       .slice(0, 8)
       .map((p) => ({
-        name: (p.project_name || `项目${p.project_id}`).slice(0, 10),
-        fullName: p.project_name || `项目 ${p.project_id}`,
-        资产: p.asset_count,
-        任务: p.task_count,
+        name: (p.project_name || $t("项目{0}", p.project_id)).slice(0, 10),
+        fullName: p.project_name || $t("项目 {0}", p.project_id),
+        [$t("资产")]: p.asset_count,
+        [$t("任务")]: p.task_count,
         Token: p.token_usage || 0,
       }));
   }, [overview]);
@@ -142,9 +143,9 @@ function HomePage() {
   const taskChartData = useMemo(() => {
     if (!overview?.top_tasks?.length) return [];
     return overview.top_tasks.slice(0, 8).map((t) => ({
-      name: (t.task_name || `任务${t.task_id}`).slice(0, 10),
+      name: (t.task_name || $t("任务{0}", t.task_id)).slice(0, 10),
       fullName: t.task_name,
-      资产: t.asset_count,
+      [$t("资产")]: t.asset_count,
       Token: t.token_usage || 0,
     }));
   }, [overview]);
@@ -170,18 +171,18 @@ function HomePage() {
 
   const projectBarConfig = useMemo(() => ({
     data: projectChartData,
-    xField: "资产",
+    xField: $t("资产"),
     yField: "name",
     color: CHART_COLORS,
-    tooltip: { formatter: (d: { name: string; 资产: number; fullName?: string }) => [`${d.fullName ?? d.name}`, `资产: ${d.资产}`] },
+    tooltip: { formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [`${d.fullName ?? d.name}`, $t("资产: {0}", d[$t("资产")])] },
   }), [projectChartData]);
 
   const taskBarConfig = useMemo(() => ({
     data: taskChartData,
-    xField: "资产",
+    xField: $t("资产"),
     yField: "name",
     color: CHART_COLORS,
-    tooltip: { formatter: (d: { fullName?: string; name: string; 资产: number }) => [`${d.fullName ?? d.name}`, `资产: ${d.资产}`] },
+    tooltip: { formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [`${d.fullName ?? d.name}`, $t("资产: {0}", d[$t("资产")])] },
   }), [taskChartData]);
 
   const dailyNewTrend = useMemo(() => {
@@ -213,7 +214,7 @@ function HomePage() {
         shape: "circle",
       },
       tooltip: {
-        formatter: (d: { date: string; value: number }) => [`${d.date}`, `新增: ${d.value}`],
+        formatter: (d: { date: string; value: number }) => [`${d.date}`, $t("新增: {0}", d.value)],
       },
     }),
     [dailyNewTrend]
@@ -221,10 +222,10 @@ function HomePage() {
 
   const realtimeSummaryData = useMemo(
     () => [
-      { type: "今日新增", value: overview?.today_added ?? 0 },
-      { type: "本周新增", value: overview?.week_added ?? 0 },
-      { type: "本月新增", value: overview?.month_added ?? 0 },
-      { type: "活跃资产", value: overview?.active_assets ?? 0 },
+      { type: $t("今日新增"), value: overview?.today_added ?? 0 },
+      { type: $t("本周新增"), value: overview?.week_added ?? 0 },
+      { type: $t("本月新增"), value: overview?.month_added ?? 0 },
+      { type: $t("活跃资产"), value: overview?.active_assets ?? 0 },
     ],
     [overview]
   );
@@ -244,8 +245,8 @@ function HomePage() {
 
   const weekMixData = useMemo(
     () => [
-      { type: "近7天新增", value: overview?.this_week_new_assets?.length ?? 0 },
-      { type: "近7天变更", value: overview?.this_week_updated_assets?.length ?? 0 },
+      { type: $t("近7天新增"), value: overview?.this_week_new_assets?.length ?? 0 },
+      { type: $t("近7天变更"), value: overview?.this_week_updated_assets?.length ?? 0 },
     ],
     [overview]
   );
@@ -280,17 +281,17 @@ function HomePage() {
   const workTips = useMemo(() => {
     const tips: { type: "success" | "info" | "warning" | "error"; text: string }[] = [];
     if (onlineAgentCount <= 0) {
-      tips.push({ type: "error", text: "当前没有在线扫描器，请先检查扫描节点状态。" });
+      tips.push({ type: "error", text: $t("当前没有在线扫描器，请先检查扫描节点状态。") });
     } else {
-      tips.push({ type: "success", text: `当前有 ${onlineAgentCount} 个扫描器在线，可直接下发任务。` });
+      tips.push({ type: "success", text: $t("当前有 {0} 个扫描器在线，可直接下发任务。", onlineAgentCount) });
     }
     tips.push({
       type: "info",
-      text: `今日新增资产 ${overview?.today_added ?? 0} 条，本周 ${overview?.week_added ?? 0} 条。`,
+      text: $t("今日新增资产 {0} 条，本周 {1} 条。", overview?.today_added ?? 0, overview?.week_added ?? 0),
     });
     const vulns = overview?.total_vulns ?? 0;
     if (vulns > 0) {
-      tips.push({ type: "warning", text: `当前共发现 ${vulns} 个风险项，建议在资产中心优先复核。` });
+      tips.push({ type: "warning", text: $t("当前共发现 {0} 个风险项，建议在资产中心优先复核。", vulns) });
     }
     return tips.slice(0, 3);
   }, [onlineAgentCount, overview]);
@@ -324,7 +325,7 @@ function HomePage() {
                 <Space size={8}>
                   <ClockCircleOutlined />
                   <Text strong style={{ fontVariantNumeric: "tabular-nums" }}>
-                    北京时间 {beijingTime}
+                    {$t("北京时间")} {beijingTime}
                   </Text>
                 </Space>
               </Col>
@@ -339,29 +340,29 @@ function HomePage() {
                   }}
                   loading={overviewLoading || agentsLoading || loading}
                 >
-                  刷新
+                  {$t("刷新")}
                 </Button>
               </Col>
             </Row>
             <Spin spinning={overviewLoading || agentsLoading}>
               <Row gutter={[16, 16]} style={{ marginTop: 8 }}>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="项目数量" value={overview?.total_projects ?? 0} prefix={<ProjectOutlined />} valueStyle={{ color: "#1677ff" }} />
+                  <Statistic title={$t("项目数量")} value={overview?.total_projects ?? 0} prefix={<ProjectOutlined />} valueStyle={{ color: "#1677ff" }} />
                 </Col>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="任务数量" value={overview?.total_tasks ?? 0} prefix={<DashboardOutlined />} valueStyle={{ color: "#52c41a" }} />
+                  <Statistic title={$t("任务数量")} value={overview?.total_tasks ?? 0} prefix={<DashboardOutlined />} valueStyle={{ color: "#52c41a" }} />
                 </Col>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="资产数量" value={overview?.total_assets ?? 0} prefix={<DatabaseOutlined />} valueStyle={{ color: "#722ed1" }} />
+                  <Statistic title={$t("资产数量")} value={overview?.total_assets ?? 0} prefix={<DatabaseOutlined />} valueStyle={{ color: "#722ed1" }} />
                 </Col>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="扫描器在线" value={onlineAgentCount} prefix={<ClusterOutlined />} valueStyle={{ color: onlineAgentCount > 0 ? "#13c2c2" : "#ff4d4f" }} />
+                  <Statistic title={$t("扫描器在线")} value={onlineAgentCount} prefix={<ClusterOutlined />} valueStyle={{ color: onlineAgentCount > 0 ? "#13c2c2" : "#ff4d4f" }} />
                 </Col>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="指纹资产" value={overview?.total_fingerprints ?? 0} prefix={<SafetyOutlined />} valueStyle={{ color: "#fa8c16" }} />
+                  <Statistic title={$t("指纹资产")} value={overview?.total_fingerprints ?? 0} prefix={<SafetyOutlined />} valueStyle={{ color: "#fa8c16" }} />
                 </Col>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="风险项" value={overview?.total_vulns ?? 0} prefix={<BugOutlined />} valueStyle={{ color: (overview?.total_vulns ?? 0) > 0 ? "#f5222d" : "#8c8c8c" }} />
+                  <Statistic title={$t("风险项")} value={overview?.total_vulns ?? 0} prefix={<BugOutlined />} valueStyle={{ color: (overview?.total_vulns ?? 0) > 0 ? "#f5222d" : "#8c8c8c" }} />
                 </Col>
               </Row>
               <Row gutter={[12, 12]} style={{ marginTop: 12 }}>
@@ -377,7 +378,7 @@ function HomePage() {
 
         <Card
           size="small"
-          title="资产搜索"
+          title={$t("资产搜索")}
           style={{ borderTop: "2px solid #1677ff" }}
         >
           <div
@@ -401,8 +402,8 @@ function HomePage() {
                 size="large"
                 allowClear
                 prefix={<SearchOutlined />}
-                placeholder={'输入 DSL，例如 ip="10.0.0.1"、domain="example.com"、ip.port IN (80,443)'}
-                enterButton="搜索资产"
+                placeholder={$t("输入 DSL，例如 ip=\"10.0.0.1\"、domain=\"example.com\"、ip.port IN (80,443)")}
+                enterButton={$t("搜索资产")}
                 onSearch={() => submitAssetSearch()}
               />
             </AutoComplete>
@@ -418,22 +419,22 @@ function HomePage() {
 
         <Card
           size="small"
-          title="快捷入口"
+          title={$t("快捷入口")}
         >
           <Space wrap>
-            <Link to="/projects"><Button icon={<ProjectOutlined />}>项目管理</Button></Link>
-            <Link to="/scan-tasks"><Button icon={<DashboardOutlined />}>扫描任务</Button></Link>
-            <Link to="/assets"><Button icon={<DatabaseOutlined />}>资产列表</Button></Link>
-            <Link to="/nodes"><Button icon={<ClusterOutlined />}>分布式节点</Button></Link>
+            <Link to="/projects"><Button icon={<ProjectOutlined />}>{$t("项目管理")}</Button></Link>
+            <Link to="/scan-tasks"><Button icon={<DashboardOutlined />}>{$t("扫描任务")}</Button></Link>
+            <Link to="/assets"><Button icon={<DatabaseOutlined />}>{$t("资产列表")}</Button></Link>
+            <Link to="/nodes"><Button icon={<ClusterOutlined />}>{$t("分布式节点")}</Button></Link>
           </Space>
         </Card>
 
         <Row gutter={[16, 16]}>
           <Col xs={24} sm={12} lg={8} xl={12} xxl={8} style={{ minWidth: 0 }}>
-            <Card size="small" title={<Space><FundOutlined /><span>项目资产分布</span></Space>} style={{ height: "100%", borderTop: "2px solid #1677ff" }}>
+            <Card size="small" title={<Space><FundOutlined /><span>{$t("项目资产分布")}</span></Space>} style={{ height: "100%", borderTop: "2px solid #1677ff" }}>
               {projectChartData.length === 0 ? (
                 <div style={{ height: 210, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Empty description="暂无项目数据" />
+                  <Empty description={$t("暂无项目数据")} />
                 </div>
               ) : (
                 <div style={{ height: 210 }}>
@@ -443,10 +444,10 @@ function HomePage() {
             </Card>
           </Col>
           <Col xs={24} sm={12} lg={8} xl={12} xxl={8} style={{ minWidth: 0 }}>
-            <Card size="small" title={<Space><ThunderboltOutlined /><span>任务资产Top</span></Space>} style={{ height: "100%", borderTop: "2px solid #52c41a" }}>
+            <Card size="small" title={<Space><ThunderboltOutlined /><span>{$t("任务资产Top")}</span></Space>} style={{ height: "100%", borderTop: "2px solid #52c41a" }}>
               {taskChartData.length === 0 ? (
                 <div style={{ height: 210, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Empty description="暂无任务数据" />
+                  <Empty description={$t("暂无任务数据")} />
                 </div>
               ) : (
                 <div style={{ height: 210 }}>
@@ -458,7 +459,7 @@ function HomePage() {
           <Col xs={24} sm={12} lg={8} xl={12} xxl={8} style={{ minWidth: 0 }}>
             <Card
               size="small"
-              title={<Space><ThunderboltOutlined /><span>实时资产动态</span></Space>}
+              title={<Space><ThunderboltOutlined /><span>{$t("实时资产动态")}</span></Space>}
               style={{ height: "100%", borderTop: "2px solid #faad14" }}
             >
               <div style={{ height: 210, overflow: "auto" }}>
@@ -473,20 +474,20 @@ function HomePage() {
                       >
                         <LinkOutlined style={{ flexShrink: 0 }} />
                         <Text ellipsis style={{ flex: 1, minWidth: 0 }}>{formatAssetDisplay(item)}</Text>
-                        <Tag color="green" style={{ flexShrink: 0, marginInlineEnd: 0 }}>新增</Tag>
+                        <Tag color="green" style={{ flexShrink: 0, marginInlineEnd: 0 }}>{$t("新增")}</Tag>
                       </Link>
                     </List.Item>
                   )}
-                  locale={{ emptyText: "暂无实时变更" }}
+                  locale={{ emptyText: $t("暂无实时变更") }}
                 />
               </div>
             </Card>
           </Col>
           <Col xs={24} sm={12} lg={12} xl={12} xxl={12} style={{ minWidth: 0 }}>
-            <Card size="small" title={<Space><FundOutlined /><span>每日新增趋势</span></Space>} style={{ height: "100%", borderTop: "2px solid #722ed1" }}>
+            <Card size="small" title={<Space><FundOutlined /><span>{$t("每日新增趋势")}</span></Space>} style={{ height: "100%", borderTop: "2px solid #722ed1" }}>
               {dailyNewTrend.length === 0 ? (
                 <div style={{ height: 210, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Empty description="暂无趋势数据" />
+                  <Empty description={$t("暂无趋势数据")} />
                 </div>
               ) : (
                 <div style={{ height: 210 }}>
@@ -496,7 +497,7 @@ function HomePage() {
             </Card>
           </Col>
           <Col xs={24} sm={12} lg={12} xl={12} xxl={12} style={{ minWidth: 0 }}>
-            <Card size="small" title="近7天新增/变更占比" style={{ height: "100%", borderTop: "2px solid #13c2c2" }}>
+            <Card size="small" title={$t("近7天新增/变更占比")} style={{ height: "100%", borderTop: "2px solid #13c2c2" }}>
               <div style={{ height: 210 }}>
                 <Pie {...weekMixConfig} />
               </div>
@@ -508,7 +509,7 @@ function HomePage() {
           <Col xs={24} lg={8} xl={10} xxl={8} style={{ minWidth: 0 }}>
             <Card
               size="small"
-              title={<Space><DollarOutlined /><span>API余额</span></Space>}
+              title={<Space><DollarOutlined /><span>{$t("API余额")}</span></Space>}
               style={{ height: "100%", borderTop: "2px solid #faad14" }}
               styles={{ body: { padding: 12 } }}
             >
@@ -522,11 +523,11 @@ function HomePage() {
                         suffix={b.total_tokens != null ? "tokens" : (b.error ? "" : b.unit)}
                         valueStyle={{ fontSize: 16, color: b.error ? "#ff4d4f" : b.total_tokens != null ? "#722ed1" : "#1677ff" }}
                       />
-                      {b.total_tokens != null ? <Text type="secondary" style={{ fontSize: 11 }}>输入 {formatTokens(b.prompt_tokens)} / 输出 {formatTokens(b.completion_tokens)}</Text> : null}
+                      {b.total_tokens != null ? <Text type="secondary" style={{ fontSize: 11 }}>{$t("输入")} {formatTokens(b.prompt_tokens)} {$t("/ 输出")} {formatTokens(b.completion_tokens)}</Text> : null}
                       {b.error ? <Text type="danger" style={{ fontSize: 11 }}>{b.error}</Text> : null}
                     </div>
                   ))}
-                  {balances.length === 0 && !loading ? <Empty description="暂无余额" image={Empty.PRESENTED_IMAGE_SIMPLE} /> : null}
+                  {balances.length === 0 && !loading ? <Empty description={$t("暂无余额")} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : null}
                 </Space>
               </Spin>
             </Card>
@@ -537,8 +538,8 @@ function HomePage() {
               title={
                 <Space wrap>
                   <ClusterOutlined />
-                  <span>扫描器通联</span>
-                  <Badge status="success" text={`${onlineAgentCount} 在线`} />
+                  <span>{$t("扫描器通联")}</span>
+                  <Badge status="success" text={$t("{0} 在线", onlineAgentCount)} />
                 </Space>
               }
               extra={<Button type="text" size="small" icon={<ReloadOutlined />} onClick={() => refetchAgents()} loading={agentsLoading} />}
@@ -546,7 +547,7 @@ function HomePage() {
             >
               <Spin spinning={agentsLoading}>
                 {distNodes.length === 0 ? (
-                  <Empty description="暂无扫描器" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+                  <Empty description={$t("暂无扫描器")} image={Empty.PRESENTED_IMAGE_SIMPLE} />
                 ) : (
                   <Row gutter={[12, 12]}>
                     {distNodes.map((a: any) => {
@@ -557,15 +558,15 @@ function HomePage() {
                             size="small"
                             style={{ height: "100%" }}
                             title={<Space size={8}><Badge status={online ? "success" : "error"} /><Text strong>{a.name}</Text></Space>}
-                            extra={<Tag color={online ? "green" : "red"}>{online ? "在线" : "离线"}</Tag>}
+                            extra={<Tag color={online ? "green" : "red"}>{online ? $t("在线") : $t("离线")}</Tag>}
                             styles={{ body: { padding: 10 } }}
                           >
                             <Space direction="vertical" size={4} style={{ width: "100%" }}>
                               <Text type="secondary" style={{ fontSize: 12 }}>
-                                心跳: {a.last_heartbeat ? new Date(a.last_heartbeat).toLocaleString() : "-"}
+                                {$t("心跳:")} {a.last_heartbeat ? new Date(a.last_heartbeat).toLocaleString() : "-"}
                               </Text>
                               <Text type="secondary" style={{ fontSize: 12 }}>
-                                IP: {a.ip || "未知"}
+                                IP: {a.ip || $t("未知")}
                               </Text>
                               {a.version ? <Tag>{a.version}</Tag> : null}
                               {a.description ? <Text ellipsis>{a.description}</Text> : null}

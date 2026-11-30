@@ -497,3 +497,8 @@ body {
   gap: 12px;
   min-height: 30px;
 }
+
+/* language switcher */
+.login-page { position: relative; }
+.login-lang { position: absolute; top: 16px; right: 20px; z-index: 10; }
+.header-user { gap: 4px; }

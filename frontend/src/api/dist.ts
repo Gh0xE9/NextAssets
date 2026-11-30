@@ -1,5 +1,6 @@
 import { api } from "./client";
 
+import { $t } from "../i18n";
 /** 分布式扫描节点 */
 export interface ScanNode {
   id: number | string;
@@ -369,7 +370,7 @@ export function assetBrief(a: { context?: unknown; port?: unknown; title?: unkno
 
 /** 国家显示:内网/回环等无地理信息的地址显示为「内网」 */
 export function countryLabel(country?: string | null): string {
-  if (!country || country === "unknown" || country.startsWith("unknown")) return "内网 / 未知";
+  if (!country || country === "unknown" || country.startsWith("unknown")) return $t("内网 / 未知");
   return country;
 }
 

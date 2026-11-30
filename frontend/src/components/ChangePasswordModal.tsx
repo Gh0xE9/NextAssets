@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert, Form, Input, Modal, message } from "antd";
 import { changePassword } from "../auth/session";
 
+import { $t } from "../i18n";
 interface Props {
   open: boolean;
   forced?: boolean;
@@ -20,12 +21,12 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
     setError(null);
     try {
       await changePassword(v.old_password, v.new_password);
-      message.success("密码已修改,其他已登录的会话已失效");
+      message.success($t("密码已修改,其他已登录的会话已失效"));
       form.resetFields();
       onChanged();
     } catch (err) {
       const e = err as { response?: { data?: { error?: string } } };
-      setError(e.response?.data?.error ?? "修改失败");
+      setError(e.response?.data?.error ?? $t("修改失败"));
     } finally {
       setSaving(false);
     }
@@ -33,10 +34,10 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
 
   return (
     <Modal
-      title="修改管理员密码"
+      title={$t("修改管理员密码")}
       open={open}
       onOk={submit}
-      okText="保存"
+      okText={$t("保存")}
       confirmLoading={saving}
       onCancel={forced ? undefined : onClose}
       closable={!forced}
@@ -49,20 +50,20 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="当前使用的是系统生成的初始密码,请先设置新密码再继续使用。"
+          message={$t("当前使用的是系统生成的初始密码,请先设置新密码再继续使用。")}
         />
       )}
       {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={error} />}
       <Form form={form} layout="vertical" requiredMark={false}>
-        <Form.Item name="old_password" label="当前密码" rules={[{ required: true, message: "请输入当前密码" }]}>
+        <Form.Item name="old_password" label={$t("当前密码")} rules={[{ required: true, message: $t("请输入当前密码") }]}>
           <Input.Password autoComplete="current-password" />
         </Form.Item>
         <Form.Item
           name="new_password"
-          label="新密码"
+          label={$t("新密码")}
           rules={[
-            { required: true, message: "请输入新密码" },
-            { min: 8, message: "至少 8 个字符" },
+            { required: true, message: $t("请输入新密码") },
+            { min: 8, message: $t("至少 8 个字符") },
           ]}
           hasFeedback
         >
@@ -70,16 +71,16 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
         </Form.Item>
         <Form.Item
           name="confirm"
-          label="确认新密码"
+          label={$t("确认新密码")}
           dependencies={["new_password"]}
           hasFeedback
           rules={[
-            { required: true, message: "请再次输入新密码" },
+            { required: true, message: $t("请再次输入新密码") },
             ({ getFieldValue }) => ({
               validator(_, value) {
                 return !value || getFieldValue("new_password") === value
                   ? Promise.resolve()
-                  : Promise.reject(new Error("两次输入的密码不一致"));
+                  : Promise.reject(new Error($t("两次输入的密码不一致")));
               },
             }),
           ]}

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Segmented } from "antd";
 import { AppstoreOutlined, BarsOutlined } from "@ant-design/icons";
 
+import { $t } from "../i18n";
 export type ViewMode = "card" | "list";
 
 const STORAGE_PREFIX = "view:";
@@ -51,8 +52,8 @@ export function ViewModeSegmented({
       value={value}
       onChange={(v) => onChange(v as ViewMode)}
       options={[
-        { value: "card" as ViewMode, icon: <AppstoreOutlined />, label: "块状" },
-        { value: "list" as ViewMode, icon: <BarsOutlined />, label: "列表" },
+        { value: "card" as ViewMode, icon: <AppstoreOutlined />, label: $t("块状") },
+        { value: "list" as ViewMode, icon: <BarsOutlined />, label: $t("列表") },
       ]}
     />
   );

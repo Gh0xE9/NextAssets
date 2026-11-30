@@ -5,6 +5,7 @@ import type { ColumnsType } from "antd/es/table";
 import { EditOutlined, FileTextOutlined, ReloadOutlined } from "@ant-design/icons";
 import { api, reportError } from "../api";
 
+import { $t } from "../i18n";
 const { Text, Paragraph } = Typography;
 
 interface NoteItem {
@@ -44,7 +45,7 @@ function AssetNotesPage() {
       setError(null);
     } catch (err) {
       const e = err as { response?: { data?: { error?: string } }; message?: string };
-      setError(e.response?.data?.error ?? e.message ?? "加载备注失败");
+      setError(e.response?.data?.error ?? e.message ?? $t("加载备注失败"));
     } finally {
       setLoading(false);
     }
@@ -58,11 +59,11 @@ function AssetNotesPage() {
     try {
       setSaving(true);
       await api.put(`/api/assets/${id}/note`, { note });
-      message.success(note ? "备注已保存" : "备注已删除");
+      message.success(note ? $t("备注已保存") : $t("备注已删除"));
       setEditing(null);
       void load();
     } catch (err) {
-      reportError(err, "保存备注失败");
+      reportError(err, $t("保存备注失败"));
     } finally {
       setSaving(false);
     }
@@ -70,7 +71,7 @@ function AssetNotesPage() {
 
   const columns: ColumnsType<NoteItem> = [
     {
-      title: "资产",
+      title: $t("资产"),
       key: "asset",
       width: 320,
       render: (_, r) => (
@@ -83,28 +84,28 @@ function AssetNotesPage() {
       ),
     },
     {
-      title: "服务",
+      title: $t("服务"),
       dataIndex: "service",
       width: 110,
       render: (v) => (v ? <Tag>{v}</Tag> : <Text type="secondary">-</Text>),
     },
     {
-      title: "备注",
+      title: $t("备注"),
       dataIndex: "note",
       render: (v: string) => (
-        <Paragraph style={{ margin: 0, whiteSpace: "pre-wrap" }} ellipsis={{ rows: 3, expandable: true, symbol: "展开" }}>
+        <Paragraph style={{ margin: 0, whiteSpace: "pre-wrap" }} ellipsis={{ rows: 3, expandable: true, symbol: $t("展开") }}>
           {v}
         </Paragraph>
       ),
     },
     {
-      title: "更新时间",
+      title: $t("更新时间"),
       dataIndex: "update_time",
       width: 170,
       render: (v) => (v ? new Date(v).toLocaleString("zh-CN", { hour12: false }) : "-"),
     },
     {
-      title: "操作",
+      title: $t("操作"),
       key: "op",
       width: 130,
       render: (_, r) => (
@@ -118,11 +119,11 @@ function AssetNotesPage() {
               setDraft(r.note);
             }}
           >
-            编辑
+            {$t("编辑")}
           </Button>
-          <Popconfirm title="删除这条备注?" okText="删除" cancelText="取消" onConfirm={() => void saveNote(r.id, "")}>
+          <Popconfirm title={$t("删除这条备注?")} okText={$t("删除")} cancelText={$t("取消")} onConfirm={() => void saveNote(r.id, "")}>
             <Button type="link" size="small" danger>
-              删除
+              {$t("删除")}
             </Button>
           </Popconfirm>
         </Space>
@@ -136,7 +137,7 @@ function AssetNotesPage() {
         title={
           <Space>
             <FileTextOutlined />
-            <span>资产备注</span>
+            <span>{$t("资产备注")}</span>
             {total > 0 && <Tag>{total}</Tag>}
           </Space>
         }
@@ -144,7 +145,7 @@ function AssetNotesPage() {
           <Space wrap>
             <Input.Search
               allowClear
-              placeholder="搜索 IP / 域名 / 备注内容"
+              placeholder={$t("搜索 IP / 域名 / 备注内容")}
               style={{ width: 260 }}
               onSearch={(v) => {
                 setPage(1);
@@ -152,13 +153,13 @@ function AssetNotesPage() {
               }}
             />
             <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
-              刷新
+              {$t("刷新")}
             </Button>
           </Space>
         }
       >
         {error ? (
-          <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} />
+          <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>{$t("重试")}</Button>} />
         ) : (
           <Table
             rowKey="id"
@@ -172,7 +173,7 @@ function AssetNotesPage() {
               total,
               showSizeChanger: true,
               hideOnSinglePage: total <= 20,
-              showTotal: (t) => `共 ${t} 条`,
+              showTotal: (t) => $t("共 {0} 条", t),
               onChange: (p, ps) => {
                 setPage(p);
                 setPageSize(ps);
@@ -182,7 +183,7 @@ function AssetNotesPage() {
               emptyText: (
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={keyword ? "没有匹配的备注" : "还没有资产备注。在资产详情页可以为资产添加备注。"}
+                  description={keyword ? $t("没有匹配的备注") : $t("还没有资产备注。在资产详情页可以为资产添加备注。")}
                 />
               ),
             }}
@@ -190,13 +191,13 @@ function AssetNotesPage() {
         )}
       </Card>
       <Modal
-        title={editing ? `编辑备注 · ${editing.title || editing.domain || editing.ip}` : ""}
+        title={editing ? $t("编辑备注 · {0}", editing.title || editing.domain || editing.ip) : ""}
         open={editing !== null}
         onCancel={() => setEditing(null)}
         onOk={() => editing && void saveNote(editing.id, draft.trim())}
         confirmLoading={saving}
-        okText="保存"
-        cancelText="取消"
+        okText={$t("保存")}
+        cancelText={$t("取消")}
         destroyOnHidden
       >
         <Input.TextArea rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} showCount autoFocus />

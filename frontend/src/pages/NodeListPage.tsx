@@ -61,32 +61,33 @@ import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import StatChips from "../components/StatChips";
 
 import { TASK_STATUS_MAP } from "../components/TaskControls";
+import { $t } from "../i18n";
 const { Text, Paragraph } = Typography;
 
 const REGION_OPTIONS = [
-  { value: "ap-guangzhou", label: "华南 · 广州 (ap-guangzhou)" },
-  { value: "ap-shanghai", label: "华东 · 上海 (ap-shanghai)" },
-  { value: "ap-beijing", label: "华北 · 北京 (ap-beijing)" },
-  { value: "ap-hongkong", label: "港澳台 · 香港 (ap-hongkong)" },
-  { value: "ap-tokyo", label: "亚太 · 东京 (ap-tokyo)" },
-  { value: "ap-singapore", label: "亚太 · 新加坡 (ap-singapore)" },
-  { value: "ap-seoul", label: "亚太 · 首尔 (ap-seoul)" },
-  { value: "na-siliconvalley", label: "北美 · 硅谷 (na-siliconvalley)" },
-  { value: "eu-frankfurt", label: "欧洲 · 法兰克福 (eu-frankfurt)" },
+  { value: "ap-guangzhou", label: $t("华南 · 广州 (ap-guangzhou)") },
+  { value: "ap-shanghai", label: $t("华东 · 上海 (ap-shanghai)") },
+  { value: "ap-beijing", label: $t("华北 · 北京 (ap-beijing)") },
+  { value: "ap-hongkong", label: $t("港澳台 · 香港 (ap-hongkong)") },
+  { value: "ap-tokyo", label: $t("亚太 · 东京 (ap-tokyo)") },
+  { value: "ap-singapore", label: $t("亚太 · 新加坡 (ap-singapore)") },
+  { value: "ap-seoul", label: $t("亚太 · 首尔 (ap-seoul)") },
+  { value: "na-siliconvalley", label: $t("北美 · 硅谷 (na-siliconvalley)") },
+  { value: "eu-frankfurt", label: $t("欧洲 · 法兰克福 (eu-frankfurt)") },
 ];
 
 const TASK_STATUS = TASK_STATUS_MAP;
 
 function relTime(value?: string | null) {
-  if (!value) return <Text type="secondary">从未</Text>;
+  if (!value) return <Text type="secondary">{$t("从未")}</Text>;
   const t = new Date(value);
   if (isNaN(t.getTime())) return <Text type="secondary">-</Text>;
   const secs = Math.max(0, Math.floor((Date.now() - t.getTime()) / 1000));
-  let label = "刚刚";
-  if (secs >= 86400) label = `${Math.floor(secs / 86400)} 天前`;
-  else if (secs >= 3600) label = `${Math.floor(secs / 3600)} 小时前`;
-  else if (secs >= 60) label = `${Math.floor(secs / 60)} 分钟前`;
-  else if (secs >= 10) label = `${secs} 秒前`;
+  let label = $t("刚刚");
+  if (secs >= 86400) label = $t("{0} 天前", Math.floor(secs / 86400));
+  else if (secs >= 3600) label = $t("{0} 小时前", Math.floor(secs / 3600));
+  else if (secs >= 60) label = $t("{0} 分钟前", Math.floor(secs / 60));
+  else if (secs >= 10) label = $t("{0} 秒前", secs);
   return (
     <Tooltip title={t.toLocaleString("zh-CN")}>
       <span>{label}</span>
@@ -97,18 +98,18 @@ function relTime(value?: string | null) {
 function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).then(
-      () => message.success("已复制"),
-      () => message.error("复制失败,请手动选择复制")
+      () => message.success($t("已复制")),
+      () => message.error($t("复制失败,请手动选择复制"))
     );
   } else {
-    message.warning("当前环境不支持自动复制,请手动选择复制");
+    message.warning($t("当前环境不支持自动复制,请手动选择复制"));
   }
 }
 
 function statusBadge(status?: string) {
-  if (status === "online") return <Badge status="success" text="在线" />;
-  if (status === "offline") return <Badge status="error" text="离线" />;
-  return <Badge status="default" text="未接入" />;
+  if (status === "online") return <Badge status="success" text={$t("在线")} />;
+  if (status === "offline") return <Badge status="error" text={$t("离线")} />;
+  return <Badge status="default" text={$t("未接入")} />;
 }
 
 function engineTags(engines?: string) {
@@ -118,7 +119,7 @@ function engineTags(engines?: string) {
     <Space size={4} wrap>
       {list.map((e) => (
         <Tag key={e} color={e === "fscan" ? "purple" : "geekblue"} style={{ marginInlineEnd: 0 }}>
-          {e === "nextassets" ? "内置引擎" : e}
+          {e === "nextassets" ? $t("内置引擎") : e}
         </Tag>
       ))}
     </Space>
@@ -129,9 +130,9 @@ function loadBar(n: ScanNode) {
   const active = n.active_tasks ?? 0;
   const max = n.max_tasks ?? 0;
   if (n.status !== "online") return <Text type="secondary">-</Text>;
-  if (!max) return <Text>{active} 个任务</Text>;
+  if (!max) return <Text>{active} {$t("个任务")}</Text>;
   return (
-    <Tooltip title={`${active} / ${max} 个并发任务`}>
+    <Tooltip title={$t("{0} / {1} 个并发任务", active, max)}>
       <Progress percent={Math.round((active / max) * 100)} size="small" format={() => `${active}/${max}`} style={{ width: 110, margin: 0 }} />
     </Tooltip>
   );
@@ -141,7 +142,7 @@ function loadBar(n: ScanNode) {
 function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | null; title: string; onClose: () => void }) {
   const [mode, setMode] = useState<"docker" | "binary">("docker");
   if (!info) return null;
-  const natsURL = info.nats_url || "nats://<平台地址>:14222";
+  const natsURL = info.nats_url || $t("nats://<平台地址>:14222");
   const image = info.scanner_image || "nextassets-scanner:latest";
   const envLines = [
     `NEXTASSETS_NATS_URL=${natsURL}`,
@@ -166,7 +167,7 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
       maskClosable={false}
       footer={
         <Button type="primary" onClick={onClose}>
-          我已保存
+          {$t("我已保存")}
         </Button>
       }
     >
@@ -174,24 +175,24 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message="Token 只显示这一次"
-        description="平台只保存 Token 的哈希,关闭后无法再次查看。遗失后可在节点操作中重置 Token。"
+        message={$t("Token 只显示这一次")}
+        description={$t("平台只保存 Token 的哈希,关闭后无法再次查看。遗失后可在节点操作中重置 Token。")}
       />
       {info.nats_auth === "node" ? (
         <Alert
           type="success"
           showIcon
           style={{ marginBottom: 16 }}
-          message={`NATS 节点级凭据:用户 ${info.nats_user || `node-${info.id}`},密码即节点 Token`}
-          description="该凭据只能访问本节点自己的任务、结果、心跳与取消通道;删除节点或重置 Token 后平台会立即断开其现有连接。"
+          message={$t("NATS 节点级凭据:用户 {0},密码即节点 Token", info.nats_user || `node-${info.id}`)}
+          description={$t("该凭据只能访问本节点自己的任务、结果、心跳与取消通道;删除节点或重置 Token 后平台会立即断开其现有连接。")}
         />
       ) : (
         <Alert
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="NATS 共享 Token 模式"
-          description="平台未配置 NATS_CALLOUT_SEED,所有节点共用一个 NATS Token。建议按 README 开启节点级凭据。"
+          message={$t("NATS 共享 Token 模式")}
+          description={$t("平台未配置 NATS_CALLOUT_SEED,所有节点共用一个 NATS Token。建议按 README 开启节点级凭据。")}
         />
       )}
       {!info.nats_url && (
@@ -201,35 +202,35 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
           style={{ marginBottom: 16 }}
           message={
             <span>
-              尚未配置节点接入地址,命令中的 NATS 地址为占位符。可在 <Link to="/settings">系统设置 · 扫描节点</Link> 中填写。
+              {$t("尚未配置节点接入地址,命令中的 NATS 地址为占位符。可在")} <Link to="/settings">{$t("系统设置 · 扫描节点")}</Link> {$t("中填写。")}
             </span>
           }
         />
       )}
       <Paragraph strong style={{ marginBottom: 6 }}>
-        节点 Token
+        {$t("节点 Token")}
       </Paragraph>
       <Space.Compact style={{ width: "100%", marginBottom: 16 }}>
         <Input readOnly value={info.token} style={{ fontFamily: "monospace" }} />
         <Button icon={<CopyOutlined />} onClick={() => copyText(info.token)}>
-          复制
+          {$t("复制")}
         </Button>
       </Space.Compact>
       <Space style={{ marginBottom: 8, justifyContent: "space-between", width: "100%" }}>
-        <Text strong>启动命令</Text>
+        <Text strong>{$t("启动命令")}</Text>
         <Segmented
           size="small"
           value={mode}
           onChange={(v) => setMode(v as "docker" | "binary")}
           options={[
             { value: "docker", label: "Docker" },
-            { value: "binary", label: "二进制" },
+            { value: "binary", label: $t("二进制") },
           ]}
         />
       </Space>
       <pre className="cmd-block">{cmd}</pre>
       <Button icon={<CopyOutlined />} onClick={() => copyText(cmd)} style={{ marginTop: 8 }}>
-        复制命令
+        {$t("复制命令")}
       </Button>
     </Modal>
   );
@@ -266,7 +267,7 @@ function NodeListPage() {
       setLoadError(null);
     } catch (err) {
       const e = err as { response?: { data?: { error?: string } }; message?: string };
-      setLoadError(e.response?.data?.error ?? e.message ?? "加载节点失败");
+      setLoadError(e.response?.data?.error ?? e.message ?? $t("加载节点失败"));
     } finally {
       setLoading(false);
     }
@@ -279,7 +280,7 @@ function NodeListPage() {
       setInstances(res.data?.items ?? []);
       setCloudConfigured(res.data?.configured !== false);
     } catch (err) {
-      reportError(err, "查询云主机失败");
+      reportError(err, $t("查询云主机失败"));
     } finally {
       setInstanceLoading(false);
     }
@@ -325,15 +326,15 @@ function NodeListPage() {
       setSaving(true);
       if (editing === "new") {
         const res = await createNode(values);
-        setConnect({ info: res.data, title: `节点「${res.data.name}」已创建` });
+        setConnect({ info: res.data, title: $t("节点「{0}」已创建", res.data.name) });
       } else if (editing) {
         await updateNode(editing.id, { name: values.name, region: values.region ?? "", remark: values.remark ?? "" });
-        message.success("节点已更新");
+        message.success($t("节点已更新"));
       }
       setEditing(null);
       void loadNodes(true);
     } catch (err) {
-      reportError(err, "保存节点失败");
+      reportError(err, $t("保存节点失败"));
     } finally {
       setSaving(false);
     }
@@ -342,20 +343,20 @@ function NodeListPage() {
   const handleRevoke = async (n: ScanNode) => {
     try {
       const res = await revokeNodeToken(n.id);
-      setConnect({ info: res.data, title: `已重置「${n.name}」的 Token` });
+      setConnect({ info: res.data, title: $t("已重置「{0}」的 Token", n.name) });
       void loadNodes(true);
     } catch (err) {
-      reportError(err, "重置 Token 失败");
+      reportError(err, $t("重置 Token 失败"));
     }
   };
 
   const handleDelete = async (n: ScanNode) => {
     try {
       await deleteNode(n.id);
-      message.success(`已删除节点「${n.name}」`);
+      message.success($t("已删除节点「{0}」", n.name));
       void loadNodes(true);
     } catch (err) {
-      reportError(err, "删除节点失败");
+      reportError(err, $t("删除节点失败"));
     }
   };
 
@@ -365,26 +366,26 @@ function NodeListPage() {
       const res = await getNodeTasks(n.id);
       setNodeTasks({ node: n, tasks: Array.isArray(res.data) ? res.data : [], loading: false });
     } catch (err) {
-      reportError(err, "加载节点任务失败");
+      reportError(err, $t("加载节点任务失败"));
       setNodeTasks({ node: n, tasks: [], loading: false });
     }
   };
 
   const nodeActions = (n: ScanNode) => ({
     items: [
-      { key: "tasks", icon: <UnorderedListOutlined />, label: "查看任务", onClick: () => void openTasks(n) },
-      { key: "edit", icon: <EditOutlined />, label: "编辑", onClick: () => openEdit(n) },
+      { key: "tasks", icon: <UnorderedListOutlined />, label: $t("查看任务"), onClick: () => void openTasks(n) },
+      { key: "edit", icon: <EditOutlined />, label: $t("编辑"), onClick: () => openEdit(n) },
       {
         key: "revoke",
         icon: <KeyOutlined />,
-        label: "重置 Token",
+        label: $t("重置 Token"),
         onClick: () =>
           Modal.confirm({
-            title: `重置「${n.name}」的 Token?`,
-            content: "旧 Token 立即失效,正在运行的节点需要使用新 Token 重新启动。",
-            okText: "重置",
+            title: $t("重置「{0}」的 Token?", n.name),
+            content: $t("旧 Token 立即失效,正在运行的节点需要使用新 Token 重新启动。"),
+            okText: $t("重置"),
             okButtonProps: { danger: true },
-            cancelText: "取消",
+            cancelText: $t("取消"),
             onOk: () => handleRevoke(n),
           }),
       },
@@ -392,15 +393,15 @@ function NodeListPage() {
       {
         key: "delete",
         icon: <DeleteOutlined />,
-        label: "删除",
+        label: $t("删除"),
         danger: true,
         onClick: () =>
           Modal.confirm({
-            title: `删除节点「${n.name}」?`,
-            content: "删除后该节点无法再接入平台。存在运行中任务时无法删除。",
-            okText: "删除",
+            title: $t("删除节点「{0}」?", n.name),
+            content: $t("删除后该节点无法再接入平台。存在运行中任务时无法删除。"),
+            okText: $t("删除"),
             okButtonProps: { danger: true },
-            cancelText: "取消",
+            cancelText: $t("取消"),
             onOk: () => handleDelete(n),
           }),
       },
@@ -409,7 +410,7 @@ function NodeListPage() {
 
   const columns: ColumnsType<ScanNode> = [
     {
-      title: "节点",
+      title: $t("节点"),
       key: "name",
       fixed: "left",
       render: (_, n) => (
@@ -423,9 +424,9 @@ function NodeListPage() {
         </Space>
       ),
     },
-    { title: "状态", dataIndex: "status", width: 100, render: (v) => statusBadge(v) },
+    { title: $t("状态"), dataIndex: "status", width: 100, render: (v) => statusBadge(v) },
     {
-      title: "主机",
+      title: $t("主机"),
       key: "host",
       render: (_, n) =>
         n.hostname || n.ip ? (
@@ -436,36 +437,36 @@ function NodeListPage() {
             </Text>
           </Space>
         ) : (
-          <Text type="secondary">等待接入</Text>
+          <Text type="secondary">{$t("等待接入")}</Text>
         ),
     },
-    { title: "区域", dataIndex: "region", render: (v) => v || <Text type="secondary">-</Text> },
-    { title: "引擎", dataIndex: "engines", render: (v) => engineTags(v) },
-    { title: "负载", key: "load", render: (_, n) => loadBar(n) },
+    { title: $t("区域"), dataIndex: "region", render: (v) => v || <Text type="secondary">-</Text> },
+    { title: $t("引擎"), dataIndex: "engines", render: (v) => engineTags(v) },
+    { title: $t("负载"), key: "load", render: (_, n) => loadBar(n) },
     {
-      title: "任务",
+      title: $t("任务"),
       key: "tasks",
       render: (_, n) => (
         <a onClick={() => void openTasks(n)}>
           <Space size={6}>
             <span>{n.total_tasks ?? 0}</span>
-            {(n.completed_tasks ?? 0) > 0 && <Tag color="green">{n.completed_tasks} 完成</Tag>}
-            {(n.failed_tasks ?? 0) > 0 && <Tag color="red">{n.failed_tasks} 失败</Tag>}
+            {(n.completed_tasks ?? 0) > 0 && <Tag color="green">{n.completed_tasks} {$t("完成")}</Tag>}
+            {(n.failed_tasks ?? 0) > 0 && <Tag color="red">{n.failed_tasks} {$t("失败")}</Tag>}
           </Space>
         </a>
       ),
     },
-    { title: "版本", dataIndex: "version", render: (v) => (v ? <Tag>{v}</Tag> : <Text type="secondary">-</Text>) },
-    { title: "最后心跳", dataIndex: "last_heartbeat", render: (v) => relTime(v) },
+    { title: $t("版本"), dataIndex: "version", render: (v) => (v ? <Tag>{v}</Tag> : <Text type="secondary">-</Text>) },
+    { title: $t("最后心跳"), dataIndex: "last_heartbeat", render: (v) => relTime(v) },
     {
-      title: "操作",
+      title: $t("操作"),
       key: "op",
       fixed: "right",
       width: 120,
       render: (_, n) => (
         <Space size={4}>
           <Button type="link" size="small" onClick={() => openEdit(n)}>
-            编辑
+            {$t("编辑")}
           </Button>
           <Dropdown menu={nodeActions(n)} trigger={["click"]}>
             <Button type="text" size="small" icon={<MoreOutlined />} />
@@ -478,27 +479,27 @@ function NodeListPage() {
   const taskColumns: ColumnsType<DistScanTask> = [
     { title: "ID", dataIndex: "id", width: 70 },
     {
-      title: "任务",
+      title: $t("任务"),
       dataIndex: "name",
-      render: (v, r) => <Link to={`/tasks/${r.id}`}>{v || `任务 #${r.id}`}</Link>,
+      render: (v, r) => <Link to={`/tasks/${r.id}`}>{v || $t("任务 #{0}", r.id)}</Link>,
     },
     {
-      title: "状态",
+      title: $t("状态"),
       dataIndex: "status",
       render: (v: string) => <Tag color={TASK_STATUS[v]?.color}>{TASK_STATUS[v]?.label ?? v}</Tag>,
     },
-    { title: "进度", dataIndex: "progress", render: (v) => <Progress percent={v ?? 0} size="small" style={{ width: 100, margin: 0 }} /> },
-    { title: "引擎", dataIndex: "engine", render: (v) => engineTags(v) },
-    { title: "创建时间", dataIndex: "created_at", render: (v) => relTime(v) },
+    { title: $t("进度"), dataIndex: "progress", render: (v) => <Progress percent={v ?? 0} size="small" style={{ width: 100, margin: 0 }} /> },
+    { title: $t("引擎"), dataIndex: "engine", render: (v) => engineTags(v) },
+    { title: $t("创建时间"), dataIndex: "created_at", render: (v) => relTime(v) },
   ];
 
   const instanceColumns: ColumnsType<CloudInstance> = [
-    { title: "实例", key: "id", render: (_, r) => <Space direction="vertical" size={0}><Text>{r.instance_name}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.instance_id}</Text></Space> },
-    { title: "规格", dataIndex: "instance_type" },
-    { title: "状态", dataIndex: "instance_state", render: (v) => <Tag color={v === "RUNNING" ? "green" : "default"}>{v || "-"}</Tag> },
-    { title: "公网 IP", dataIndex: "public_ip", render: (v) => v || "-" },
-    { title: "内网 IP", dataIndex: "private_ip", render: (v) => v || "-" },
-    { title: "创建时间", dataIndex: "created_time", render: (v) => relTime(v) },
+    { title: $t("实例"), key: "id", render: (_, r) => <Space direction="vertical" size={0}><Text>{r.instance_name}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.instance_id}</Text></Space> },
+    { title: $t("规格"), dataIndex: "instance_type" },
+    { title: $t("状态"), dataIndex: "instance_state", render: (v) => <Tag color={v === "RUNNING" ? "green" : "default"}>{v || "-"}</Tag> },
+    { title: $t("公网 IP"), dataIndex: "public_ip", render: (v) => v || "-" },
+    { title: $t("内网 IP"), dataIndex: "private_ip", render: (v) => v || "-" },
+    { title: $t("创建时间"), dataIndex: "created_time", render: (v) => relTime(v) },
   ];
 
   const handleProvision = async (values: { region: string; instance_type?: string; count: number }) => {
@@ -508,12 +509,12 @@ function NodeListPage() {
       const results = (res.data?.nodes ?? []) as { node_id: number; error?: string }[];
       const ok = results.filter((r) => !r.error).length;
       const failed = results.filter((r) => r.error);
-      if (failed.length) message.warning(`成功 ${ok} 台,失败 ${failed.length} 台:${failed[0].error}`);
-      else message.success(`已提交 ${ok} 台云节点,开机后会自动接入`);
+      if (failed.length) message.warning($t("成功 {0} 台,失败 {1} 台:{2}", ok, failed.length, failed[0].error));
+      else message.success($t("已提交 {0} 台云节点,开机后会自动接入", ok));
       void loadNodes(true);
       void loadInstances();
     } catch (err) {
-      reportError(err, "开通云节点失败");
+      reportError(err, $t("开通云节点失败"));
     } finally {
       setProvisioning(false);
     }
@@ -522,28 +523,28 @@ function NodeListPage() {
   const handleTerminate = async () => {
     try {
       await terminateCloud(selectedInstances);
-      message.success("销毁请求已提交");
+      message.success($t("销毁请求已提交"));
       setSelectedInstances([]);
       void loadInstances();
     } catch (err) {
-      reportError(err, "销毁失败");
+      reportError(err, $t("销毁失败"));
     }
   };
 
   const nodeList = loadError ? (
-    <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => void loadNodes()}>重试</Button>} />
+    <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => void loadNodes()}>{$t("重试")}</Button>} />
   ) : !loading && nodes.length === 0 ? (
     <Empty
       image={Empty.PRESENTED_IMAGE_SIMPLE}
       description={
         <Space direction="vertical" size={4}>
-          <Text>还没有扫描节点</Text>
-          <Text type="secondary">添加节点后,在任意主机上运行生成的启动命令即可接入</Text>
+          <Text>{$t("还没有扫描节点")}</Text>
+          <Text type="secondary">{$t("添加节点后,在任意主机上运行生成的启动命令即可接入")}</Text>
         </Space>
       }
     >
       <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-        添加节点
+        {$t("添加节点")}
       </Button>
     </Empty>
   ) : viewMode === "list" ? (
@@ -554,7 +555,7 @@ function NodeListPage() {
       loading={loading}
       pagination={filtered.length > 20 ? { pageSize: 20 } : false}
       scroll={{ x: "max-content" }}
-      locale={{ emptyText: "没有匹配的节点" }}
+      locale={{ emptyText: $t("没有匹配的节点") }}
     />
   ) : (
     <Row gutter={[16, 16]}>
@@ -576,20 +577,20 @@ function NodeListPage() {
             }
           >
             <div className="node-card-row">{statusBadge(n.status)}<span>{relTime(n.last_heartbeat)}</span></div>
-            <div className="node-card-row"><Text type="secondary">主机</Text><span>{n.hostname || "-"} {n.ip ? `· ${n.ip}` : ""}</span></div>
-            <div className="node-card-row"><Text type="secondary">区域</Text><span>{n.region || "-"}</span></div>
-            <div className="node-card-row"><Text type="secondary">引擎</Text>{engineTags(n.engines)}</div>
-            <div className="node-card-row"><Text type="secondary">负载</Text>{loadBar(n)}</div>
+            <div className="node-card-row"><Text type="secondary">{$t("主机")}</Text><span>{n.hostname || "-"} {n.ip ? `· ${n.ip}` : ""}</span></div>
+            <div className="node-card-row"><Text type="secondary">{$t("区域")}</Text><span>{n.region || "-"}</span></div>
+            <div className="node-card-row"><Text type="secondary">{$t("引擎")}</Text>{engineTags(n.engines)}</div>
+            <div className="node-card-row"><Text type="secondary">{$t("负载")}</Text>{loadBar(n)}</div>
             <div className="node-card-row">
-              <Text type="secondary">任务</Text>
-              <a onClick={() => void openTasks(n)}>{n.total_tasks ?? 0} 个(完成 {n.completed_tasks ?? 0})</a>
+              <Text type="secondary">{$t("任务")}</Text>
+              <a onClick={() => void openTasks(n)}>{n.total_tasks ?? 0} {$t("个(完成")} {n.completed_tasks ?? 0})</a>
             </div>
           </Card>
         </Col>
       ))}
       {filtered.length === 0 && (
         <Col span={24}>
-          <Empty description="没有匹配的节点" />
+          <Empty description={$t("没有匹配的节点")} />
         </Col>
       )}
     </Row>
@@ -600,10 +601,10 @@ function NodeListPage() {
       <StatChips
         loading={loading && nodes.length === 0}
         items={[
-          { key: "total", title: "节点总数", value: stats.total, icon: <ClusterOutlined />, color: "#1677ff" },
-          { key: "online", title: "在线节点", value: stats.online, icon: <CheckCircleOutlined />, color: "#16a34a" },
-          { key: "active", title: "运行中任务", value: stats.active, icon: <ThunderboltOutlined />, color: "#f59e0b" },
-          { key: "done", title: "累计完成任务", value: stats.done, icon: <UnorderedListOutlined />, color: "#7c3aed" },
+          { key: "total", title: $t("节点总数"), value: stats.total, icon: <ClusterOutlined />, color: "#1677ff" },
+          { key: "online", title: $t("在线节点"), value: stats.online, icon: <CheckCircleOutlined />, color: "#16a34a" },
+          { key: "active", title: $t("运行中任务"), value: stats.active, icon: <ThunderboltOutlined />, color: "#f59e0b" },
+          { key: "done", title: $t("累计完成任务"), value: stats.done, icon: <UnorderedListOutlined />, color: "#7c3aed" },
         ]}
       />
       <Card
@@ -617,10 +618,10 @@ function NodeListPage() {
           tabBarExtraContent={
             <Space wrap>
               <Button icon={<ReloadOutlined />} onClick={() => void loadNodes()} loading={loading}>
-                刷新
+                {$t("刷新")}
               </Button>
               <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-                添加节点
+                {$t("添加节点")}
               </Button>
             </Space>
           }
@@ -630,7 +631,7 @@ function NodeListPage() {
               label: (
                 <Space>
                   <ClusterOutlined />
-                  扫描节点
+                  {$t("扫描节点")}
                 </Space>
               ),
               children: (
@@ -640,7 +641,7 @@ function NodeListPage() {
                       <Space wrap>
                         <Input.Search
                           allowClear
-                          placeholder="搜索名称 / 主机 / IP / 备注"
+                          placeholder={$t("搜索名称 / 主机 / IP / 备注")}
                           style={{ width: 260 }}
                           onChange={(e) => setKeyword(e.target.value)}
                         />
@@ -648,9 +649,9 @@ function NodeListPage() {
                           value={statusFilter}
                           onChange={(v) => setStatusFilter(String(v))}
                           options={[
-                            { value: "all", label: `全部 ${nodes.length}` },
-                            { value: "online", label: `在线 ${stats.online}` },
-                            { value: "offline", label: `离线 ${nodes.length - stats.online}` },
+                            { value: "all", label: $t("全部 {0}", nodes.length) },
+                            { value: "online", label: $t("在线 {0}", stats.online) },
+                            { value: "offline", label: $t("离线 {0}", nodes.length - stats.online) },
                           ]}
                         />
                       </Space>
@@ -666,7 +667,7 @@ function NodeListPage() {
               label: (
                 <Space>
                   <CloudServerOutlined />
-                  云节点
+                  {$t("云节点")}
                 </Space>
               ),
               children: (
@@ -676,7 +677,7 @@ function NodeListPage() {
                       type="info"
                       showIcon
                       style={{ marginBottom: 16 }}
-                      message={<span>尚未配置腾讯云凭证。请先在 <Link to="/settings">系统设置 · 云节点</Link> 中填写 SecretId / SecretKey。</span>}
+                      message={<span>{$t("尚未配置腾讯云凭证。请先在")} <Link to="/settings">{$t("系统设置 · 云节点")}</Link> {$t("中填写 SecretId / SecretKey。")}</span>}
                     />
                   )}
                   <Form
@@ -688,31 +689,31 @@ function NodeListPage() {
                   >
                     <Row gutter={[16, 0]} align="bottom">
                       <Col xs={24} sm={12} md={8}>
-                        <Form.Item name="region" label="区域" rules={[{ required: true, message: "请选择区域" }]}>
+                        <Form.Item name="region" label={$t("区域")} rules={[{ required: true, message: $t("请选择区域") }]}>
                           <Select options={REGION_OPTIONS} />
                         </Form.Item>
                       </Col>
                       <Col xs={24} sm={12} md={6}>
-                        <Form.Item name="instance_type" label="实例规格" extra="留空使用系统设置中的规格">
+                        <Form.Item name="instance_type" label={$t("实例规格")} extra={$t("留空使用系统设置中的规格")}>
                           <Input placeholder="S5.MEDIUM4" />
                         </Form.Item>
                       </Col>
                       <Col xs={12} md={4}>
-                        <Form.Item name="count" label="数量" rules={[{ required: true, message: "请输入数量" }]}>
+                        <Form.Item name="count" label={$t("数量")} rules={[{ required: true, message: $t("请输入数量") }]}>
                           <InputNumber min={1} max={10} style={{ width: "100%" }} />
                         </Form.Item>
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Item label=" ">
                           <Popconfirm
-                            title="确认开通云节点?"
-                            description="将在腾讯云按量计费创建实例,产生费用。"
-                            okText="开通"
-                            cancelText="取消"
+                            title={$t("确认开通云节点?")}
+                            description={$t("将在腾讯云按量计费创建实例,产生费用。")}
+                            okText={$t("开通")}
+                            cancelText={$t("取消")}
                             onConfirm={() => cloudForm.submit()}
                           >
                             <Button type="primary" loading={provisioning} icon={<CloudServerOutlined />}>
-                              开通云节点
+                              {$t("开通云节点")}
                             </Button>
                           </Popconfirm>
                         </Form.Item>
@@ -720,21 +721,21 @@ function NodeListPage() {
                     </Row>
                   </Form>
                   <div className="toolbar-row">
-                    <Text type="secondary">名称以 nextassets-scanner 开头的实例</Text>
+                    <Text type="secondary">{$t("名称以 nextassets-scanner 开头的实例")}</Text>
                     <Space>
                       <Button icon={<ReloadOutlined />} onClick={() => void loadInstances()} loading={instanceLoading}>
-                        刷新
+                        {$t("刷新")}
                       </Button>
                       <Popconfirm
-                        title={`销毁选中的 ${selectedInstances.length} 台实例?`}
-                        okText="销毁"
+                        title={$t("销毁选中的 {0} 台实例?", selectedInstances.length)}
+                        okText={$t("销毁")}
                         okButtonProps={{ danger: true }}
-                        cancelText="取消"
+                        cancelText={$t("取消")}
                         onConfirm={() => void handleTerminate()}
                         disabled={!selectedInstances.length}
                       >
                         <Button danger icon={<DeleteOutlined />} disabled={!selectedInstances.length}>
-                          销毁
+                          {$t("销毁")}
                         </Button>
                       </Popconfirm>
                     </Space>
@@ -747,7 +748,7 @@ function NodeListPage() {
                     pagination={false}
                     scroll={{ x: "max-content" }}
                     rowSelection={{ selectedRowKeys: selectedInstances, onChange: (k) => setSelectedInstances(k as string[]) }}
-                    locale={{ emptyText: cloudConfigured === false ? "未配置云凭证" : "暂无云主机" }}
+                    locale={{ emptyText: cloudConfigured === false ? $t("未配置云凭证") : $t("暂无云主机") }}
                   />
                 </>
               ),
@@ -757,37 +758,37 @@ function NodeListPage() {
       </Card>
 
       <Modal
-        title={editing === "new" ? "添加扫描节点" : "编辑节点"}
+        title={editing === "new" ? $t("添加扫描节点") : $t("编辑节点")}
         open={editing !== null}
         onCancel={() => setEditing(null)}
         onOk={() => void submitNode()}
         confirmLoading={saving}
-        okText={editing === "new" ? "创建并生成接入命令" : "保存"}
-        cancelText="取消"
+        okText={editing === "new" ? $t("创建并生成接入命令") : $t("保存")}
+        cancelText={$t("取消")}
         destroyOnHidden
         width="min(520px, calc(100vw - 32px))"
       >
         <Form form={form} layout="vertical" preserve={false}>
           <Form.Item
             name="name"
-            label="节点名称"
+            label={$t("节点名称")}
             rules={[
-              { required: true, whitespace: true, message: "请输入节点名称" },
-              { max: 100, message: "不超过 100 个字符" },
+              { required: true, whitespace: true, message: $t("请输入节点名称") },
+              { max: 100, message: $t("不超过 100 个字符") },
             ]}
           >
-            <Input placeholder="例如:东京-01" maxLength={100} />
+            <Input placeholder={$t("例如:东京-01")} maxLength={100} />
           </Form.Item>
-          <Form.Item name="region" label="区域" extra="可选择或直接输入,例如 机房A">
+          <Form.Item name="region" label={$t("区域")} extra={$t("可选择或直接输入,例如 机房A")}>
             <AutoComplete
               allowClear
-              placeholder="节点所在区域"
+              placeholder={$t("节点所在区域")}
               options={REGION_OPTIONS}
               filterOption={(input, opt) => (opt?.label ?? "").toString().toLowerCase().includes(input.toLowerCase())}
             />
           </Form.Item>
-          <Form.Item name="remark" label="备注" rules={[{ max: 500, message: "不超过 500 个字符" }]}>
-            <Input.TextArea rows={2} placeholder="用途、所在网络等" maxLength={500} showCount />
+          <Form.Item name="remark" label={$t("备注")} rules={[{ max: 500, message: $t("不超过 500 个字符") }]}>
+            <Input.TextArea rows={2} placeholder={$t("用途、所在网络等")} maxLength={500} showCount />
           </Form.Item>
         </Form>
       </Modal>
@@ -795,7 +796,7 @@ function NodeListPage() {
       <ConnectInfoModal info={connect?.info ?? null} title={connect?.title ?? ""} onClose={() => setConnect(null)} />
 
       <Modal
-        title={`节点任务 · ${nodeTasks?.node.name ?? ""}`}
+        title={$t("节点任务 · {0}", nodeTasks?.node.name ?? "")}
         open={nodeTasks !== null}
         onCancel={() => setNodeTasks(null)}
         footer={null}
@@ -808,7 +809,7 @@ function NodeListPage() {
           loading={nodeTasks?.loading}
           pagination={{ pageSize: 10, hideOnSinglePage: true }}
           scroll={{ x: "max-content" }}
-          locale={{ emptyText: "该节点暂无任务" }}
+          locale={{ emptyText: $t("该节点暂无任务") }}
         />
       </Modal>
     </div>

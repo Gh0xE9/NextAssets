@@ -5,6 +5,7 @@ import { fetchSession, logout as apiLogout, type SessionInfo } from "./session";
 import { setUnauthorizedHandler } from "../api/client";
 import LoginPage from "../pages/LoginPage";
 
+import { $t } from "../i18n";
 interface AuthState {
   session: SessionInfo;
   refresh: () => Promise<void>;
@@ -75,9 +76,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       <div className="auth-splash">
         <Result
           status="warning"
-          title="无法连接到平台服务"
-          subTitle="请确认后端服务已启动,稍后重试。"
-          extra={<Button type="primary" onClick={() => { setPhase("loading"); void refresh(); }}>重新连接</Button>}
+          title={$t("无法连接到平台服务")}
+          subTitle={$t("请确认后端服务已启动,稍后重试。")}
+          extra={<Button type="primary" onClick={() => { setPhase("loading"); void refresh(); }}>{$t("重新连接")}</Button>}
         />
       </div>
     );

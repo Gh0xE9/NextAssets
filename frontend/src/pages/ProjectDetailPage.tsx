@@ -47,20 +47,21 @@ import {
 } from "../api/dist";
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
+import { $t, $td } from "../i18n";
 const { Text, Paragraph } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
 
 const VULN_LEVEL_MAP: Record<string, { color: string; label: string }> = {
-  critical: { color: "magenta", label: "严重" },
-  高危: { color: "red", label: "高危" },
-  high: { color: "red", label: "高危" },
-  中危: { color: "orange", label: "中危" },
-  medium: { color: "orange", label: "中危" },
-  low: { color: "gold", label: "低危" },
-  低危: { color: "gold", label: "低危" },
-  info: { color: "blue", label: "信息" },
-  信息: { color: "blue", label: "信息" },
+  critical: { color: "magenta", label: $t("严重") },
+  高危: { color: "red", label: $t("高危") },
+  high: { color: "red", label: $t("高危") },
+  中危: { color: "orange", label: $t("中危") },
+  medium: { color: "orange", label: $t("中危") },
+  low: { color: "gold", label: $t("低危") },
+  低危: { color: "gold", label: $t("低危") },
+  info: { color: "blue", label: $t("信息") },
+  信息: { color: "blue", label: $t("信息") },
 };
 
 function fmtTime(v?: string | null) {
@@ -73,14 +74,14 @@ function statusTag(status?: string) {
 }
 
 function engineTag(engine?: string) {
-  if (engine === "fscan") return <Tag color="purple">fscan 引擎</Tag>;
-  if (engine === "nextassets") return <Tag color="geekblue">NextAssets 引擎</Tag>;
+  if (engine === "fscan") return <Tag color="purple">{$t("fscan 引擎")}</Tag>;
+  if (engine === "nextassets") return <Tag color="geekblue">{$t("NextAssets 引擎")}</Tag>;
   return <Tag>{engine ?? "-"}</Tag>;
 }
 
 function vulnLevelTag(v: DistVuln) {
   const key = String(v.level ?? v.severity ?? "").toLowerCase();
-  const info = VULN_LEVEL_MAP[key] ?? { color: "default", label: v.level ?? v.severity ?? "-" };
+  const info = VULN_LEVEL_MAP[key] ?? { color: "default", label: $td(v.level ?? v.severity ?? "-") };
   return <Tag color={info.color}>{info.label}</Tag>;
 }
 
@@ -126,7 +127,7 @@ function SourceTasksTags({ tasks }: { tasks?: SourceTaskRef[] }) {
     <Space wrap size={4}>
       {tasks.map((t, i) => (
         <Tag key={`${t.task_id}-${i}`} color="geekblue">
-          {t.name || `任务 #${t.task_id}`}
+          {t.name || $t("任务 #{0}", t.task_id)}
         </Tag>
       ))}
     </Space>
@@ -167,7 +168,7 @@ function ProjectDetailPage() {
       const s = await projectStats(projectId);
       setStats(s);
     } catch (err) {
-      console.error("加载项目统计失败", err);
+      console.error($t("加载项目统计失败"), err);
     } finally {
       setStatsLoading(false);
     }
@@ -181,7 +182,7 @@ function ProjectDetailPage() {
       const found = list.find((p) => String(p.id) === String(projectId)) ?? null;
       setProject(found);
     } catch (err) {
-      console.error("加载项目信息失败", err);
+      console.error($t("加载项目信息失败"), err);
     }
   }, [projectId]);
 
@@ -193,7 +194,7 @@ function ProjectDetailPage() {
         const list = await listScanTasks({ project_id: projectId as string | number });
         setTasks(list);
       } catch (err) {
-        if (!silent) console.error("加载任务失败", err);
+        if (!silent) console.error($t("加载任务失败"), err);
       } finally {
         if (!silent) setTasksLoading(false);
       }
@@ -208,7 +209,7 @@ function ProjectDetailPage() {
       const list = await projectAssets(projectId);
       setAssets(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error("加载资产失败", err);
+      console.error($t("加载资产失败"), err);
     } finally {
       setAssetsLoading(false);
     }
@@ -221,7 +222,7 @@ function ProjectDetailPage() {
       const list = await projectVulns(projectId);
       setVulns(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error("加载漏洞失败", err);
+      console.error($t("加载漏洞失败"), err);
     } finally {
       setVulnsLoading(false);
     }
@@ -262,7 +263,7 @@ function ProjectDetailPage() {
       const values = await editForm.validateFields();
       setEditSaving(true);
       await updateProjectV1(projectId, values);
-      message.success("项目已更新");
+      message.success($t("项目已更新"));
       setEditOpen(false);
       loadProjectInfo();
     } catch (err: unknown) {
@@ -277,7 +278,7 @@ function ProjectDetailPage() {
     if (projectId == null) return;
     try {
       await deleteProjectV1(projectId);
-      message.success("项目已删除");
+      message.success($t("项目已删除"));
       navigate("/projects");
     } catch (err) {
       reportError(err);
@@ -289,14 +290,14 @@ function ProjectDetailPage() {
       ? Array.from(new Set(assets.map((a) => a.ip).filter((v): v is string => !!v)))
       : [];
     if (ips.length === 0) {
-      message.warning("暂无可复制的 IP");
+      message.warning($t("暂无可复制的 IP"));
       return;
     }
     try {
       await navigator.clipboard.writeText(ips.join("\n"));
-      message.success(`已复制 ${ips.length} 个 IP`);
+      message.success($t("已复制 {0} 个 IP", ips.length));
     } catch (err) {
-      reportError(err, "复制失败，请检查浏览器权限");
+      reportError(err, $t("复制失败，请检查浏览器权限"));
     }
   };
 
@@ -307,7 +308,7 @@ function ProjectDetailPage() {
 
   function getErrMsg(err: unknown): string {
     const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
-    return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? "操作失败";
+    return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败");
   }
 
   const filteredTasks = useMemo(
@@ -335,16 +336,16 @@ function ProjectDetailPage() {
   const taskColumns = [
     { title: "ID", dataIndex: "id", key: "id", width: 80 },
     {
-      title: "名称",
+      title: $t("名称"),
       key: "name",
       width: 200,
       ellipsis: true,
-      render: (_: unknown, r: DistScanTask) => r.name || `任务 #${r.id}`,
+      render: (_: unknown, r: DistScanTask) => r.name || $t("任务 #{0}", r.id),
     },
-    { title: "引擎", dataIndex: "engine", key: "engine", width: 140, render: (v?: string) => engineTag(v) },
-    { title: "状态", dataIndex: "status", key: "status", width: 100, render: (v?: string) => statusTag(v) },
+    { title: $t("引擎"), dataIndex: "engine", key: "engine", width: 140, render: (v?: string) => engineTag(v) },
+    { title: $t("状态"), dataIndex: "status", key: "status", width: 100, render: (v?: string) => statusTag(v) },
     {
-      title: "进度",
+      title: $t("进度"),
       dataIndex: "progress",
       key: "progress",
       width: 150,
@@ -361,29 +362,29 @@ function ProjectDetailPage() {
       },
     },
     {
-      title: "节点",
+      title: $t("节点"),
       dataIndex: "node_name",
       key: "node_name",
       width: 120,
-      render: (v?: string | null) => v || <Text type="secondary">自动分配</Text>,
+      render: (v?: string | null) => v || <Text type="secondary">{$t("自动分配")}</Text>,
     },
     {
-      title: "目标",
+      title: $t("目标"),
       key: "targets",
       width: 220,
       ellipsis: true,
       render: (_: unknown, r: DistScanTask) =>
         taskTargets(r).join(", ") || "-",
     },
-    { title: "创建", dataIndex: "created_at", key: "created_at", width: 165, render: fmtTime },
-    { title: "完成", dataIndex: "finished_at", key: "finished_at", width: 165, render: fmtTime },
+    { title: $t("创建时间"), dataIndex: "created_at", key: "created_at", width: 165, render: fmtTime },
+    { title: $t("完成"), dataIndex: "finished_at", key: "finished_at", width: 165, render: fmtTime },
     {
-      title: "操作",
+      title: $t("操作"),
       key: "actions",
       width: 180,
       render: (_: unknown, r: DistScanTask) => (
         <Space>
-          <Button size="small" onClick={() => navigate(`/tasks/${r.id}`)}>详情</Button>
+          <Button size="small" onClick={() => navigate(`/tasks/${r.id}`)}>{$t("详情")}</Button>
           <TaskControlButtons task={r} onChanged={() => void loadTasks(true)} />
         </Space>
       ),
@@ -396,24 +397,24 @@ function ProjectDetailPage() {
       dataIndex: "ip",
       key: "ip",
       width: 150,
-      render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
     },
     {
-      title: "域名",
+      title: $t("域名"),
       dataIndex: "domain",
       key: "domain",
       width: 220,
       ellipsis: true,
-      render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
     },
     {
-      title: "国家",
+      title: $t("国家"),
       key: "country",
       width: 110,
       render: (_: unknown, r: DistAsset) => <Text type={r.country && r.country !== "unknown" ? undefined : "secondary"}>{countryLabel(r.country)}</Text>,
     },
     {
-      title: "端口",
+      title: $t("端口"),
       key: "ports",
       width: 220,
       render: (_: unknown, r: DistAsset) => {
@@ -429,13 +430,13 @@ function ProjectDetailPage() {
       },
     },
     {
-      title: "来源任务",
+      title: $t("来源任务"),
       key: "source_tasks",
       width: 220,
       render: (_: unknown, r: DistAsset) => <SourceTasksTags tasks={r.source_tasks} />,
     },
     {
-      title: "首次发现",
+      title: $t("首次发现"),
       key: "first_seen",
       width: 165,
       render: (_: unknown, r: DistAsset) =>
@@ -444,30 +445,30 @@ function ProjectDetailPage() {
   ];
 
   const vulnColumns = [
-    { title: "等级", key: "level", width: 90, render: (_: unknown, r: DistVuln) => vulnLevelTag(r) },
+    { title: $t("等级"), key: "level", width: 90, render: (_: unknown, r: DistVuln) => vulnLevelTag(r) },
     {
-      title: "名称",
+      title: $t("名称"),
       key: "name",
       width: 240,
       ellipsis: true,
-      render: (_: unknown, r: DistVuln) => r.name || r.title || "-",
+      render: (_: unknown, r: DistVuln) => $td(r.name || r.title || "-"),
     },
     {
-      title: "描述",
+      title: $t("描述"),
       dataIndex: "description",
       key: "description",
       width: 280,
       ellipsis: true,
-      render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
     },
     {
-      title: "来源任务",
+      title: $t("来源任务"),
       key: "source_tasks",
       width: 240,
       render: (_: unknown, r: DistVuln) => <SourceTasksTags tasks={r.source_tasks} />,
     },
     {
-      title: "时间",
+      title: $t("时间"),
       key: "time",
       width: 165,
       render: (_: unknown, r: DistVuln) => fmtTime(r.created_at ?? r.first_seen),
@@ -478,20 +479,20 @@ function ProjectDetailPage() {
   const statItems = [
     {
       key: "tasks",
-      title: "任务",
+      title: $t("任务"),
       icon: <ThunderboltOutlined style={{ color: "#1677ff" }} />,
       color: "#1677ff",
       value: t?.total ?? 0,
       suffix: (
         <Text type="secondary" style={{ fontSize: 12 }}>
-          运行 {t?.running ?? 0} / 完成 {t?.completed ?? 0} / 失败 {t?.failed ?? 0}
+          {$t("运行")} {t?.running ?? 0} {$t("/ 完成")} {t?.completed ?? 0} {$t("/ 失败")} {t?.failed ?? 0}
         </Text>
       ),
     },
-    { key: "assets", title: "资产", icon: <FolderOpenOutlined style={{ color: "#722ed1" }} />, color: "#722ed1", value: stats?.assets ?? 0 },
-    { key: "domains", title: "域名", icon: <GlobalOutlined style={{ color: "#13c2c2" }} />, color: "#13c2c2", value: stats?.domains ?? 0 },
+    { key: "assets", title: $t("资产"), icon: <FolderOpenOutlined style={{ color: "#722ed1" }} />, color: "#722ed1", value: stats?.assets ?? 0 },
+    { key: "domains", title: $t("域名"), icon: <GlobalOutlined style={{ color: "#13c2c2" }} />, color: "#13c2c2", value: stats?.domains ?? 0 },
     { key: "ips", title: "IP", icon: <GlobalOutlined style={{ color: "#52c41a" }} />, color: "#52c41a", value: stats?.ips ?? 0 },
-    { key: "vulns", title: "漏洞", icon: <ThunderboltOutlined style={{ color: "#fa541c" }} />, color: "#fa541c", value: stats?.vulns ?? 0 },
+    { key: "vulns", title: $t("漏洞"), icon: <ThunderboltOutlined style={{ color: "#fa541c" }} />, color: "#fa541c", value: stats?.vulns ?? 0 },
   ];
 
   return (
@@ -510,15 +511,15 @@ function ProjectDetailPage() {
         <div style={{ minWidth: 0 }}>
           <Space align="center" size={8} wrap>
             <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate("/projects")}>
-              项目列表
+              {$t("项目列表")}
             </Button>
             <Text type="secondary">/</Text>
             <FolderOpenOutlined style={{ fontSize: 22, color: "#1677ff" }} />
-            <span style={{ fontSize: 20, fontWeight: 600 }}>{project?.name ?? `项目 #${projectId}`}</span>
+            <span style={{ fontSize: 20, fontWeight: 600 }}>{project?.name ?? $t("项目 #{0}", projectId)}</span>
           </Space>
           <div style={{ marginTop: 4 }}>
             <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              {project?.description || "暂无项目描述"}
+              {project?.description || $t("暂无项目描述")}
             </Paragraph>
           </div>
         </div>
@@ -528,28 +529,28 @@ function ProjectDetailPage() {
             disabled={currentProjectId === Number(projectId)}
             onClick={() => {
               selectCurrentProject(Number(projectId));
-              message.success("已设为当前项目");
+              message.success($t("已设为当前项目"));
             }}
           >
-            {currentProjectId === Number(projectId) ? "当前项目" : "设为当前项目"}
+            {currentProjectId === Number(projectId) ? $t("当前项目") : $t("设为当前项目")}
           </Button>
           {projectId != null && <ReportExportButton scope="project" id={projectId} />}
-          <Button icon={<EditOutlined />} onClick={openEdit}>编辑</Button>
+          <Button icon={<EditOutlined />} onClick={openEdit}>{$t("编辑")}</Button>
           <Button
             danger
             icon={<DeleteOutlined />}
             onClick={() =>
               Modal.confirm({
-                title: "确认删除该项目？",
-                content: "项目及其扫描数据删除后将无法找回，此操作不可恢复。",
-                okText: "删除",
+                title: $t("确认删除该项目？"),
+                content: $t("项目及其扫描数据删除后将无法找回，此操作不可恢复。"),
+                okText: $t("删除"),
                 okType: "danger",
-                cancelText: "取消",
+                cancelText: $t("取消"),
                 onOk: handleDeleteProject,
               })
             }
           >
-            删除
+            {$t("删除")}
           </Button>
         </Space>
       </div>
@@ -572,10 +573,10 @@ function ProjectDetailPage() {
         >
           <Space wrap size={4}>
             {[
-              { key: "tasks", label: `任务列表（${tasks.length}）` },
-              { key: "assets", label: `资产（${stats?.assets ?? assets.length}）` },
-              { key: "vulns", label: `漏洞（${stats?.vulns ?? vulns.length}）` },
-              { key: "monitor", label: "监控与变更" },
+              { key: "tasks", label: $t("任务列表（{0}）", tasks.length) },
+              { key: "assets", label: $t("资产（{0}）", stats?.assets ?? assets.length) },
+              { key: "vulns", label: $t("漏洞（{0}）", stats?.vulns ?? vulns.length) },
+              { key: "monitor", label: $t("监控与变更") },
             ].map((item) => (
               <Button
                 key={item.key}
@@ -594,34 +595,34 @@ function ProjectDetailPage() {
                 onChange={(v) => setFilterStatus(v)}
                 style={{ minWidth: 130 }}
                 options={[
-                  { value: "all", label: "全部状态" },
+                  { value: "all", label: $t("全部状态") },
                   ...Object.entries(STATUS_MAP).map(([k, v]) => ({ value: k, label: v.label })),
                 ]}
               />
               <Input.Search
                 allowClear
-                placeholder="按名称搜索任务"
+                placeholder={$t("按名称搜索任务")}
                 style={{ width: 220, maxWidth: "100%" }}
                 onChange={(e) => setTaskSearch(e.target.value)}
               />
-              <Button icon={<ReloadOutlined />} onClick={() => loadTasks()} loading={tasksLoading}>刷新</Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>创建任务</Button>
+              <Button icon={<ReloadOutlined />} onClick={() => loadTasks()} loading={tasksLoading}>{$t("刷新")}</Button>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>{$t("创建任务")}</Button>
             </Space>
           )}
           {tab === "assets" && (
             <Space wrap>
               <Input.Search
                 allowClear
-                placeholder="搜索 IP / 域名"
+                placeholder={$t("搜索 IP / 域名")}
                 style={{ width: 220, maxWidth: "100%" }}
                 onChange={(e) => setAssetSearch(e.target.value)}
               />
-              <Button icon={<CopyOutlined />} onClick={handleCopyIps}>批量复制 IP</Button>
-              <Button icon={<ReloadOutlined />} onClick={loadAssets} loading={assetsLoading}>刷新</Button>
+              <Button icon={<CopyOutlined />} onClick={handleCopyIps}>{$t("批量复制 IP")}</Button>
+              <Button icon={<ReloadOutlined />} onClick={loadAssets} loading={assetsLoading}>{$t("刷新")}</Button>
             </Space>
           )}
           {tab === "vulns" && (
-            <Button icon={<ReloadOutlined />} onClick={loadVulns} loading={vulnsLoading}>刷新</Button>
+            <Button icon={<ReloadOutlined />} onClick={loadVulns} loading={vulnsLoading}>{$t("刷新")}</Button>
           )}
         </div>
 
@@ -631,8 +632,8 @@ function ProjectDetailPage() {
             columns={taskColumns}
             rowKey={(r) => String(r.id)}
             loading={tasksLoading}
-            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => `共 ${total} 个任务` }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无任务，点击右上角「创建任务」下发扫描" /> }}
+            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 个任务", total) }}
+            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无任务，点击右上角「创建任务」下发扫描")} /> }}
             scroll={{ x: "max-content" }}
           />
         )}
@@ -642,8 +643,8 @@ function ProjectDetailPage() {
             columns={assetColumns}
             rowKey={(r, i) => String(r.unique_key ?? r.ip ?? r.domain ?? i)}
             loading={assetsLoading}
-            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => `共 ${total} 条资产` }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无资产，请先下发扫描任务" /> }}
+            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
+            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无资产，请先下发扫描任务")} /> }}
             scroll={{ x: "max-content" }}
           />
         )}
@@ -654,8 +655,8 @@ function ProjectDetailPage() {
             columns={vulnColumns}
             rowKey={(r, i) => String(r.id ?? i)}
             loading={vulnsLoading}
-            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => `共 ${total} 条漏洞` }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂未发现漏洞" /> }}
+            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条漏洞", total) }}
+            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂未发现漏洞")} /> }}
             scroll={{ x: "max-content" }}
           />
         )}
@@ -670,23 +671,23 @@ function ProjectDetailPage() {
 
       {/* 编辑项目 */}
       <Modal
-        title="编辑项目"
+        title={$t("编辑项目")}
         open={editOpen}
         width="min(560px, calc(100vw - 32px))"
         styles={{ body: { maxHeight: "65vh", overflowY: "auto" } }}
         onOk={handleEditSave}
         onCancel={() => setEditOpen(false)}
-        okText="保存"
-        cancelText="取消"
+        okText={$t("保存")}
+        cancelText={$t("取消")}
         confirmLoading={editSaving}
         destroyOnClose
       >
         <Form form={editForm} layout="vertical" style={{ marginTop: 8 }}>
-          <Form.Item name="name" label="项目名称" rules={[{ required: true, message: "请输入项目名称" }]}>
-            <Input placeholder="项目名称" maxLength={64} />
+          <Form.Item name="name" label={$t("项目名称")} rules={[{ required: true, message: $t("请输入项目名称") }]}>
+            <Input placeholder={$t("项目名称")} maxLength={64} />
           </Form.Item>
-          <Form.Item name="description" label="项目描述">
-            <Input.TextArea rows={4} placeholder="项目目标、范围说明等（可选）" maxLength={500} />
+          <Form.Item name="description" label={$t("项目描述")}>
+            <Input.TextArea rows={4} placeholder={$t("项目目标、范围说明等（可选）")} maxLength={500} />
           </Form.Item>
         </Form>
       </Modal>

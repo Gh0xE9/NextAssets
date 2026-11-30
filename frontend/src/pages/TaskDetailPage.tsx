@@ -26,20 +26,21 @@ import {
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 import ReportExportButton from "../components/ReportExport";
+import { $t, $td } from "../i18n";
 const { Text } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
 
 const VULN_LEVEL_MAP: Record<string, { color: string; label: string }> = {
-  critical: { color: "magenta", label: "严重" },
-  高危: { color: "red", label: "高危" },
-  high: { color: "red", label: "高危" },
-  中危: { color: "orange", label: "中危" },
-  medium: { color: "orange", label: "中危" },
-  low: { color: "gold", label: "低危" },
-  低危: { color: "gold", label: "低危" },
-  info: { color: "blue", label: "信息" },
-  信息: { color: "blue", label: "信息" },
+  critical: { color: "magenta", label: $t("严重") },
+  高危: { color: "red", label: $t("高危") },
+  high: { color: "red", label: $t("高危") },
+  中危: { color: "orange", label: $t("中危") },
+  medium: { color: "orange", label: $t("中危") },
+  low: { color: "gold", label: $t("低危") },
+  低危: { color: "gold", label: $t("低危") },
+  info: { color: "blue", label: $t("信息") },
+  信息: { color: "blue", label: $t("信息") },
 };
 
 function fmtTime(v?: string | null) {
@@ -52,8 +53,8 @@ function statusTag(status?: string) {
 }
 
 function engineTag(engine?: string) {
-  if (engine === "fscan") return <Tag color="purple">fscan 引擎</Tag>;
-  if (engine === "nextassets") return <Tag color="geekblue">NextAssets 引擎</Tag>;
+  if (engine === "fscan") return <Tag color="purple">{$t("fscan 引擎")}</Tag>;
+  if (engine === "nextassets") return <Tag color="geekblue">{$t("NextAssets 引擎")}</Tag>;
   return <Tag>{engine ?? "-"}</Tag>;
 }
 
@@ -63,14 +64,14 @@ function SourceTasksTags({ tasks }: { tasks?: SourceTaskRef[] }) {
     <Space wrap size={4}>
       {tasks.map((t, i) => (
         <Tag key={`${t.task_id}-${i}`} color="geekblue">
-          {t.name || `任务 #${t.task_id}`}
+          {t.name || $t("任务 #{0}", t.task_id)}
         </Tag>
       ))}
     </Space>
   );
 }
 
-const EMPTY = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据" />;
+const EMPTY = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无数据")} />;
 
 /** task.params 可能是 JSON 字符串(后端 ScanTask.Params)或对象;解析失败时回退为空对象 */
 function parseTaskParams(raw: unknown): Record<string, unknown> {
@@ -126,7 +127,7 @@ function TaskDetailPage() {
           );
         }
       } catch (err) {
-        if (!silent) console.error("加载任务失败", err);
+        if (!silent) console.error($t("加载任务失败"), err);
       } finally {
         if (!silent) setLoading(false);
       }
@@ -141,7 +142,7 @@ function TaskDetailPage() {
       const list = await taskAssets(taskId);
       setAssets(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error("加载任务资产失败", err);
+      console.error($t("加载任务资产失败"), err);
     } finally {
       setAssetsLoading(false);
     }
@@ -154,7 +155,7 @@ function TaskDetailPage() {
       const list = await taskVulns(taskId);
       setVulns(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error("加载任务漏洞失败", err);
+      console.error($t("加载任务漏洞失败"), err);
     } finally {
       setVulnsLoading(false);
     }
@@ -192,18 +193,18 @@ function TaskDetailPage() {
       dataIndex: "ip",
       key: "ip",
       width: 160,
-      render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
     },
     {
-      title: "域名",
+      title: $t("域名"),
       dataIndex: "domain",
       key: "domain",
       width: 220,
       ellipsis: true,
-      render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
     },
     {
-      title: "端口 / 服务",
+      title: $t("端口 / 服务"),
       key: "brief_port",
       width: 130,
       render: (_: unknown, r: DistAsset) => {
@@ -212,26 +213,26 @@ function TaskDetailPage() {
       },
     },
     {
-      title: "标题",
+      title: $t("标题"),
       key: "brief_title",
       width: 200,
       ellipsis: true,
       render: (_: unknown, r: DistAsset) => assetBrief(r).title || <Text type="secondary">-</Text>,
     },
     {
-title: "国家",
+title: $t("国家"),
       key: "country",
       width: 110,
       render: (_: unknown, r: DistAsset) => <Text type={r.country && r.country !== "unknown" ? undefined : "secondary"}>{countryLabel(r.country)}</Text>,
     },
     {
-      title: "来源任务",
+      title: $t("来源任务"),
       key: "source_tasks",
       width: 220,
       render: (_: unknown, r: DistAsset) => <SourceTasksTags tasks={r.source_tasks} />,
     },
     {
-      title: "首次发现",
+      title: $t("首次发现"),
       key: "first_seen",
       width: 170,
       render: (_: unknown, r: DistAsset) => fmtTime(assetFirstSeen(r)),
@@ -240,38 +241,38 @@ title: "国家",
 
   const vulnColumns = [
     {
-      title: "等级",
+      title: $t("等级"),
       key: "level",
       width: 90,
       render: (_: unknown, r: DistVuln) => {
         const key = String(r.level ?? r.severity ?? "").toLowerCase();
-        const info = VULN_LEVEL_MAP[key] ?? { color: "default", label: r.level ?? r.severity ?? "-" };
+        const info = VULN_LEVEL_MAP[key] ?? { color: "default", label: $td(r.level ?? r.severity ?? "-") };
         return <Tag color={info.color}>{info.label}</Tag>;
       },
     },
     {
-      title: "名称",
+      title: $t("名称"),
       key: "name",
       width: 240,
       ellipsis: true,
-      render: (_: unknown, r: DistVuln) => r.name || r.title || "-",
+      render: (_: unknown, r: DistVuln) => $td(r.name || r.title || "-"),
     },
     {
-      title: "描述",
+      title: $t("描述"),
       dataIndex: "description",
       key: "description",
       width: 280,
       ellipsis: true,
-      render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
     },
     {
-      title: "来源任务",
+      title: $t("来源任务"),
       key: "source_tasks",
       width: 240,
       render: (_: unknown, r: DistVuln) => <SourceTasksTags tasks={r.source_tasks} />,
     },
     {
-      title: "时间",
+      title: $t("时间"),
       key: "time",
       width: 165,
       render: (_: unknown, r: DistVuln) => fmtTime(r.created_at ?? r.first_seen),
@@ -320,19 +321,19 @@ title: "国家",
         }}
       >
         <Space align="center" size={8} wrap>
-          <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate(-1)}>返回</Button>
+          <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate(-1)}>{$t("返回")}</Button>
           <Text type="secondary">/</Text>
           <ThunderboltOutlined style={{ fontSize: 22, color: "#1677ff" }} />
           <span style={{ fontSize: 20, fontWeight: 600 }}>
-            {task?.name || `任务 #${taskId}`}
+            {task?.name || $t("任务 #{0}", taskId)}
           </span>
           {statusTag(status)}
-          {isRunning && <Tag color="processing">每 5 秒自动刷新</Tag>}
+          {isRunning && <Tag color="processing">{$t("每 5 秒自动刷新")}</Tag>}
         </Space>
         <Space wrap>
           {task && <TaskControlButtons task={task} size="middle" onChanged={() => refresh()} />}
           {task && <ReportExportButton scope="task" id={task.id} />}
-          <Button icon={<ReloadOutlined />} onClick={() => refresh()} loading={loading}>刷新</Button>
+          <Button icon={<ReloadOutlined />} onClick={() => refresh()} loading={loading}>{$t("刷新")}</Button>
         </Space>
       </div>
 
@@ -350,11 +351,11 @@ title: "国家",
             </div>
             <div style={{ flex: "1 1 280px", minWidth: 0 }}>
               <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small" bordered={false}>
-                <Descriptions.Item label="引擎">
+                <Descriptions.Item label={$t("引擎")}>
                   {engineTag((paramValue("engine") as string | undefined) ?? task?.engine)}
                 </Descriptions.Item>
-                <Descriptions.Item label="节点">{task?.node_name ?? "自动分配"}</Descriptions.Item>
-                <Descriptions.Item label="项目">
+                <Descriptions.Item label={$t("节点")}>{task?.node_name ?? $t("自动分配")}</Descriptions.Item>
+                <Descriptions.Item label={$t("项目")}>
                   {task?.project_id != null ? (
                     <Button
                       type="link"
@@ -362,28 +363,28 @@ title: "国家",
                       style={{ paddingLeft: 0 }}
                       onClick={() => navigate(`/projects/${task.project_id}`)}
                     >
-                      {task.project_name || `项目 #${task.project_id}`}
+                      {task.project_name || $t("项目 #{0}", task.project_id)}
                     </Button>
                   ) : (
                     "-"
                   )}
                 </Descriptions.Item>
-                <Descriptions.Item label="端口">{paramText("ports")}</Descriptions.Item>
-                <Descriptions.Item label="状态">{statusTag(status)}</Descriptions.Item>
-                <Descriptions.Item label="创建">{fmtTime(task?.created_at)}</Descriptions.Item>
-                <Descriptions.Item label="开始">{fmtTime(task?.started_at)}</Descriptions.Item>
-                <Descriptions.Item label="完成">{fmtTime(task?.finished_at)}</Descriptions.Item>
-                <Descriptions.Item label="执行次数">
-                  第 {task?.attempt || 1} 次{(task?.retry_count ?? 0) > 0 ? ` · 已自动重试 ${task?.retry_count} 次` : ""}
+                <Descriptions.Item label={$t("端口")}>{paramText("ports")}</Descriptions.Item>
+                <Descriptions.Item label={$t("状态")}>{statusTag(status)}</Descriptions.Item>
+                <Descriptions.Item label={$t("创建时间")}>{fmtTime(task?.created_at)}</Descriptions.Item>
+                <Descriptions.Item label={$t("开始")}>{fmtTime(task?.started_at)}</Descriptions.Item>
+                <Descriptions.Item label={$t("完成")}>{fmtTime(task?.finished_at)}</Descriptions.Item>
+                <Descriptions.Item label={$t("执行次数")}>
+                  {$t("第")} {task?.attempt || 1} {$t("次")}{(task?.retry_count ?? 0) > 0 ? $t(" · 已自动重试 {0} 次", task?.retry_count) : ""}
                 </Descriptions.Item>
-                <Descriptions.Item label="断点">已完成目标 {task?.done_targets ?? 0} 个</Descriptions.Item>
+                <Descriptions.Item label={$t("断点")}>{$t("已完成目标 {0} 个", task?.done_targets ?? 0)}</Descriptions.Item>
                 {status === "retry_wait" && task?.next_retry_at && (
-                  <Descriptions.Item label="下次重试">{fmtTime(task.next_retry_at)}</Descriptions.Item>
+                  <Descriptions.Item label={$t("下次重试")}>{fmtTime(task.next_retry_at)}</Descriptions.Item>
                 )}
                 {(status === "interrupted" || status === "retry_wait" || status === "failed") && task?.error && (
-                  <Descriptions.Item label="原因" span={{ xs: 1, sm: 2, md: 3 }}><Text type="danger">{task.error}</Text></Descriptions.Item>
+                  <Descriptions.Item label={$t("原因")} span={{ xs: 1, sm: 2, md: 3 }}><Text type="danger">{$td(task.error)}</Text></Descriptions.Item>
                 )}
-                <Descriptions.Item label="目标" span={{ xs: 1, sm: 2, md: 3 }}>
+                <Descriptions.Item label={$t("目标")} span={{ xs: 1, sm: 2, md: 3 }}>
                   {(() => {
                     const t: unknown = task?.targets;
                     if (Array.isArray(t)) return t.join(", ");
@@ -397,14 +398,14 @@ title: "国家",
                     return "-";
                   })()}
                 </Descriptions.Item>
-                <Descriptions.Item label="参数" span={{ xs: 1, sm: 2, md: 3 }}>
+                <Descriptions.Item label={$t("参数")} span={{ xs: 1, sm: 2, md: 3 }}>
                   <Space wrap size={4}>
-                    <Tag>线程 {paramText("threads")}</Tag>
-                    <Tag>超时 {paramText("timeout_sec")} 秒</Tag>
-                    {paramBool("brute") && <Tag color="geekblue">弱口令爆破</Tag>}
-                    {paramBool("screenshot") && <Tag color="geekblue">网站截图</Tag>}
-                    {paramBool("dir_scan") && <Tag color="geekblue">目录探测</Tag>}
-                    {paramBool("crawl") && <Tag color="geekblue">同源爬虫</Tag>}
+                    <Tag>{$t("线程")} {paramText("threads")}</Tag>
+                    <Tag>{$t("超时")} {paramText("timeout_sec")} {$t("秒")}</Tag>
+                    {paramBool("brute") && <Tag color="geekblue">{$t("弱口令爆破")}</Tag>}
+                    {paramBool("screenshot") && <Tag color="geekblue">{$t("网站截图")}</Tag>}
+                    {paramBool("dir_scan") && <Tag color="geekblue">{$t("目录探测")}</Tag>}
+                    {paramBool("crawl") && <Tag color="geekblue">{$t("同源爬虫")}</Tag>}
                     {paramTags().map((tg) => <Tag key={tg}>{tg}</Tag>)}
                     {Object.entries(paramFscanOpts()).map(([k, v]) => (
                       <Tag key={k} color="purple">{v ? `${k} ${v}` : k}</Tag>
@@ -416,15 +417,15 @@ title: "国家",
           </div>
           {task?.error && (
             <div style={{ marginTop: 12 }}>
-              <Text type="danger" strong>错误信息：{task.error}</Text>
+              <Text type="danger" strong>{$t("错误信息：")}{$td(task.error)}</Text>
             </div>
           )}
           {summaryEntries.length > 0 && (
             <div style={{ marginTop: 12 }}>
-              <Text type="secondary">结果摘要：</Text>
+              <Text type="secondary">{$t("结果摘要：")}</Text>
               {summaryEntries.map(([k, v]) => (
                 <div key={k} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <Text type="secondary">{k}：</Text>
+                  <Text type="secondary">{k}{$t("：")}</Text>
                   <Text style={{ wordBreak: "break-word" }}>
                     {typeof v === "object" ? JSON.stringify(v) : String(v)}
                   </Text>
@@ -437,18 +438,18 @@ title: "国家",
         {/* 资产/漏洞统计条 */}
         <StatChips
           items={[
-            { key: "assets", title: "发现资产", value: assets.length, color: "#722ed1" },
-            { key: "vulns", title: "发现漏洞", value: vulns.length, color: "#fa541c" },
-            { key: "logs", title: "日志条数", value: logs.length, color: "#1677ff" },
+            { key: "assets", title: $t("发现资产"), value: assets.length, color: "#722ed1" },
+            { key: "vulns", title: $t("发现漏洞"), value: vulns.length, color: "#fa541c" },
+            { key: "logs", title: $t("日志条数"), value: logs.length, color: "#1677ff" },
           ]}
         />
 
         <Card variant="outlined" style={{ minWidth: 0 }}>
           <Space wrap style={{ marginBottom: 16 }}>
             {[
-              { key: "assets", label: `资产（${assets.length}）` },
-              { key: "vulns", label: `漏洞（${vulns.length}）` },
-              { key: "logs", label: `日志（${logs.length}）` },
+              { key: "assets", label: $t("资产（{0}）", assets.length) },
+              { key: "vulns", label: $t("漏洞（{0}）", vulns.length) },
+              { key: "logs", label: $t("日志（{0}）", logs.length) },
             ].map((item) => (
               <Button
                 key={item.key}
@@ -467,7 +468,7 @@ title: "国家",
               columns={assetColumns}
               rowKey={(r, i) => String(r.unique_key ?? r.ip ?? r.domain ?? i)}
               loading={assetsLoading}
-              pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => `共 ${total} 条资产` }}
+              pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
               locale={{ emptyText: EMPTY }}
               scroll={{ x: "max-content" }}
             />
@@ -478,7 +479,7 @@ title: "国家",
               columns={vulnColumns}
               rowKey={(r, i) => String(r.id ?? i)}
               loading={vulnsLoading}
-              pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => `共 ${total} 条漏洞` }}
+              pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条漏洞", total) }}
               locale={{ emptyText: EMPTY }}
               scroll={{ x: "max-content" }}
             />
@@ -498,7 +499,7 @@ title: "国家",
               }}
             >
               {logs.length === 0 ? (
-                <Text type="secondary">暂无日志</Text>
+                <Text type="secondary">{$t("暂无日志")}</Text>
               ) : (
                 logs.map((log, i) => (
                   <div
@@ -511,7 +512,7 @@ title: "国家",
                       </Text>
                     )}
                     {log.level && <Tag style={{ marginRight: 4 }}>{log.level}</Tag>}
-                    <span>{log.message ?? ""}</span>
+                    <span>{$td(log.message ?? "")}</span>
                   </div>
                 ))
               )}

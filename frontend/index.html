@@ -9,7 +9,7 @@
   <body>
     <div id="root"></div>
     <script>
-      // 前端运行时错误采集(诊断用)
+      // Collect frontend runtime errors (diagnostics)
       window.__na_errors = [];
       (function () {
         function log(msg) { window.__na_errors.push(String(msg).slice(0, 300)); }
@@ -21,7 +21,7 @@
           log('console.error: ' + args.join(' '));
           oe.apply(console, arguments);
         };
-        // 诊断开关: ?blockapi=关键字 把匹配的 /api 请求变成 404
+        // Diagnostic switch: ?blockapi=keyword turns matching /api requests into 404
         var m = location.search.match(/[?&]blockapi=([^&]+)/);
         if (m) {
           var kw = decodeURIComponent(m[1]);

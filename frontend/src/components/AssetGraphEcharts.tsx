@@ -4,6 +4,7 @@ import { Empty, Spin } from "antd";
 import ReactECharts from "echarts-for-react";
 import { useProjectTaskGraphQuery } from "../hooks/useAppQueries";
 
+import { $t } from "../i18n";
 const TASK_COLOR = "#1677ff";
 const HOST_COLOR = "#52c41a";
 const EDGE_COLOR = "#bfbfbf";
@@ -40,11 +41,11 @@ export default function AssetGraphEcharts({
         trigger: "item",
         formatter: (params: { dataType?: string; data?: { nodeType?: string; nodeLabel?: string; name?: string } }) => {
           if (params.dataType === "node" && params.data) {
-            const typeText = params.data.nodeType === "task" ? "任务" : "主机";
+            const typeText = params.data.nodeType === "task" ? $t("任务") : $t("主机");
             const label = params.data.nodeLabel || params.data.name || "";
-            return `<div style="max-width:320px;white-space:normal">类型: <b>${typeText}</b><br/>名称: ${escapeHtml(label)}</div>`;
+            return $t("<div style=\"max-width:320px;white-space:normal\">类型: <b>{0}</b><br/>名称: {1}</div>", typeText, escapeHtml(label));
           }
-          return "关联";
+          return $t("关联");
         },
       },
       series: [
@@ -112,18 +113,18 @@ export default function AssetGraphEcharts({
   };
 
   if (!projectId) {
-    return <Empty description="请先在右上角选择当前项目" style={{ padding: 80 }} />;
+    return <Empty description={$t("请先在右上角选择当前项目")} style={{ padding: 80 }} />;
   }
   if (graphQuery.isLoading) {
     return (
       <div style={{ textAlign: "center", padding: 100 }}>
         <Spin size="large" />
-        <div style={{ marginTop: 12, color: "#8c8c8c" }}>加载关联数据...</div>
+        <div style={{ marginTop: 12, color: "#8c8c8c" }}>{$t("加载关联数据...")}</div>
       </div>
     );
   }
   if (!nodes.length) {
-    return <Empty description="暂无关联数据" style={{ padding: 80 }} />;
+    return <Empty description={$t("暂无关联数据")} style={{ padding: 80 }} />;
   }
 
   return (

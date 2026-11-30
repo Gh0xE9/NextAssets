@@ -13,6 +13,7 @@ import { api } from "../api";
 import AssistantChat from "./AssistantChat";
 import { consumeSSEStream } from "../lib/sse";
 
+import { $t, lang } from "../i18n";
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
@@ -107,7 +108,7 @@ type WSActionIntent = {
 const INITIAL_MESSAGES: ChatMessage[] = [
   {
     role: "assistant",
-    content: "你好，我是首页 AI 助手。你可以告诉我项目、目标和任务需求，我会协助创建任务、启动扫描并跳转作战台。",
+    content: $t("你好，我是首页 AI 助手。你可以告诉我项目、目标和任务需求，我会协助创建任务、启动扫描并跳转作战台。"),
   },
 ];
 
@@ -136,16 +137,16 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     () =>
       sessions.map((s) => ({
         key: s.key,
-        label: s.key === activeSessionKey ? `[当前] ${s.label}` : s.label,
-        group: s.group || "今天",
+        label: s.key === activeSessionKey ? $t("[当前] {0}", s.label) : s.label,
+        group: s.group || $t("今天"),
       })),
     [sessions, activeSessionKey]
   );
 
   const mapPersistedSession = (item: PersistedSession, messages?: ChatMessage[]): SessionData => ({
     key: item.session_key,
-    label: item.title || "新会话",
-    group: "历史会话",
+    label: item.title || $t("新会话"),
+    group: $t("历史会话"),
     messages: messages && messages.length ? messages : INITIAL_MESSAGES,
     thoughts: [],
     lastAction: null,
@@ -156,7 +157,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     const { data } = await api.get<{ items: PersistedSession[] }>("/api/ai/chat/sessions", { params: { scope: "home" } });
     const items = data.items || [];
     if (items.length === 0) {
-      const created = await api.post<PersistedSession>("/api/ai/chat/sessions", { title: "新会话", scope: "home" });
+      const created = await api.post<PersistedSession>("/api/ai/chat/sessions", { title: $t("新会话"), scope: "home" });
       const key = created.data.session_key;
       const detail = await api.get<{ messages: PersistedMessage[] }>(`/api/ai/chat/sessions/${encodeURIComponent(key)}`);
       setSessions([mapPersistedSession(created.data, detail.data.messages.map((m) => ({ role: m.role, content: m.content }))) ]);
@@ -228,7 +229,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
           const newThought: CopilotThought = {
             key: `ws_${payload.timestamp}_${payload.phase}`,
             title: `${payload.phase} / ${payload.action}`,
-            description: payload.thought || payload.message || payload.intent || "AI 正在处理",
+            description: payload.thought || payload.message || payload.intent || $t("AI 正在处理"),
             status: payload.status === "success" ? "success" : payload.status === "failed" ? "error" : "loading",
           };
 
@@ -285,7 +286,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     return {
       project_id: projectId,
       task_type: "web_monitor",
-      name: `AI自动任务_${new Date().toISOString().slice(0, 19).replace("T", "_")}`,
+      name: $t("AI自动任务_{0}", new Date().toISOString().slice(0, 19).replace("T", "_")),
       query_type: "web",
       query_value: queryValue,
       enabled: true,
@@ -340,7 +341,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     const baseURL = api.defaults.baseURL || "";
     const resp = await fetch(`${baseURL}/api/ai/chat`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "X-Lang": lang },
       body: JSON.stringify({ session_key: sessionKey, scope: "home", messages: nextMessages }),
     });
     let merged = "";
@@ -362,42 +363,42 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     updateActiveSession({
       messages: [...nextMessages, { role: "assistant", content: "" }],
       label:
-        activeSession?.label === "新会话"
-          ? text.slice(0, 20) || "新会话"
+        (activeSession?.label === "新会话" || activeSession?.label === "New chat" || activeSession?.label === $t("新会话"))
+          ? text.slice(0, 20) || $t("新会话")
           : activeSession?.label,
     });
     setInput("");
     setLoading(true);
     try {
-      pushThought("意图识别", "解析用户指令并执行自动化动作", "loading");
+      pushThought($t("意图识别"), $t("解析用户指令并执行自动化动作"), "loading");
       const action = await executeIntentByText(text);
       if (action) {
         updateActiveSession({ lastAction: action });
-        pushThought("动作执行成功", "已自动创建项目/任务并启动扫描", "success");
+        pushThought($t("动作执行成功"), $t("已自动创建项目/任务并启动扫描"), "success");
         if (action.autopilotSessionId) {
           const merged = [
             ...((activeSession?.messages || []) as ChatMessage[]),
             {
               role: "assistant" as const,
-              content: `已触发自动作战会话：${action.autopilotSessionId}。可前往 AI 作战台查看实时路径与内置工具输出。`,
+              content: $t("已触发自动作战会话：{0}。可前往 AI 作战台查看实时路径与内置工具输出。", action.autopilotSessionId),
             },
           ];
           updateActiveSession({ messages: merged });
         }
       } else {
-        pushThought("无需自动动作", "转入智能对话分析", "success");
+        pushThought($t("无需自动动作"), $t("转入智能对话分析"), "success");
       }
       await streamAIReply(nextMessages);
     } catch (error) {
-      console.error("AI 对话失败:", error);
+      console.error($t("AI 对话失败:"), error);
       const cloned = [...(activeSession?.messages || [])];
         const idx = cloned.length - 1;
         if (idx >= 0 && cloned[idx].role === "assistant" && !cloned[idx].content.trim()) {
-          cloned[idx] = { ...cloned[idx], content: "处理失败，请重试或换个指令。" };
+          cloned[idx] = { ...cloned[idx], content: $t("处理失败，请重试或换个指令。") };
         }
       updateActiveSession({ messages: cloned });
-      pushThought("执行失败", error instanceof Error ? error.message : "未知错误", "error");
-      message.error("AI 对话失败");
+      pushThought($t("执行失败"), error instanceof Error ? error.message : $t("未知错误"), "error");
+      message.error($t("AI 对话失败"));
     } finally {
       setLoading(false);
     }
@@ -410,7 +411,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     const nextThoughts: CopilotThought[] = (live.phases || []).slice(-6).map((item: any, index: number) => ({
       key: `live_${item.created_at}_${index}`,
       title: `${item.phase} / ${item.action}`,
-      description: item.summary || item.intent || "AI 正在刷新状态",
+      description: item.summary || item.intent || $t("AI 正在刷新状态"),
       status: item.status === "success" ? "success" : item.status === "failed" ? "error" : "loading",
     }));
     updateActiveSession({
@@ -431,7 +432,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
         await syncLiveSession(projectId, sessionId);
       } catch (error) {
         if (active) {
-          console.error("同步自动作战状态失败:", error);
+          console.error($t("同步自动作战状态失败:"), error);
         }
       }
     };
@@ -448,7 +449,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
   }, [activeSession?.lastAction?.projectId, activeSession?.lastAction?.autopilotSessionId, activeSessionKey]);
 
   async function createSession() {
-    const { data } = await api.post<PersistedSession>("/api/ai/chat/sessions", { title: "新会话", scope: "home" });
+    const { data } = await api.post<PersistedSession>("/api/ai/chat/sessions", { title: $t("新会话"), scope: "home" });
     if (!data?.session_key) return;
     const next: SessionData = mapPersistedSession(data);
     setSessions((prev) => [next, ...prev]);
@@ -463,7 +464,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
         body: { padding: 0, height: "calc(100% - 40px)", minHeight: 0 },
         header: { borderBottom: "1px solid #ededed", padding: "0 16px", minHeight: 58 },
       }}
-      title="NEXTASSETS 智能助手"
+      title={$t("NEXTASSETS 智能助手")}
       extra={
         <Space size={6}>
           <Badge status={wsConnected ? "processing" : "default"} />
@@ -514,8 +515,8 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
           <Alert
             type="info"
             showIcon
-            message="AI 助手未启用"
-            description={<span>在 <Link to="/settings">系统设置 · AI 助手</Link> 中填写接口地址、API Key 和模型并开启后即可对话。</span>}
+            message={$t("AI 助手未启用")}
+            description={<span>{$t("在")} <Link to="/settings">{$t("系统设置 · AI 助手")}</Link> {$t("中填写接口地址、API Key 和模型并开启后即可对话。")}</span>}
           />
         )}
         <div style={{ flex: 1, minHeight: 0 }}>
@@ -524,7 +525,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
           input={input}
           loading={loading}
           height="100%"
-          placeholder="直接和 AI 对话..."
+          placeholder={$t("直接和 AI 对话...")}
           onInputChange={setInput}
           onSubmit={() => void send()}
         />

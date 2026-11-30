@@ -32,6 +32,7 @@ import {
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
+import { $t } from "../i18n";
 const { Text } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
@@ -43,14 +44,14 @@ function statusTag(status?: string) {
 }
 
 function engineTag(engine?: string) {
-  if (engine === "fscan") return <Tag color="purple">fscan 引擎</Tag>;
-  if (engine === "nextassets") return <Tag color="geekblue">NextAssets 引擎</Tag>;
+  if (engine === "fscan") return <Tag color="purple">{$t("fscan 引擎")}</Tag>;
+  if (engine === "nextassets") return <Tag color="geekblue">{$t("NextAssets 引擎")}</Tag>;
   return <Tag>{engine ?? "-"}</Tag>;
 }
 
 function getErrMsg(err: unknown): string {
   const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
-  return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? "操作失败";
+  return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败");
 }
 
 function ScanTaskPage() {
@@ -73,7 +74,7 @@ function ScanTaskPage() {
       const res = await listNodes();
       setNodes(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error("加载节点失败", err);
+      console.error($t("加载节点失败"), err);
     }
   }, []);
 
@@ -82,7 +83,7 @@ function ScanTaskPage() {
       const res = await listProjectsV1();
       setProjects(Array.isArray(res.data?.list) ? res.data.list : []);
     } catch (err) {
-      console.error("加载项目失败", err);
+      console.error($t("加载项目失败"), err);
     }
   }, []);
 
@@ -94,7 +95,7 @@ function ScanTaskPage() {
       const list = await listScanTasks(params);
       setTasks(list);
     } catch (err) {
-      if (!silent) console.error("加载任务中心失败", err);
+      if (!silent) console.error($t("加载任务中心失败"), err);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -138,16 +139,16 @@ function ScanTaskPage() {
   });
 
   const columns = [
-    { title: "任务 ID", dataIndex: "id", key: "id", width: 90 },
+    { title: $t("任务 ID"), dataIndex: "id", key: "id", width: 90 },
     {
-      title: "名称",
+      title: $t("名称"),
       key: "name",
       width: 200,
       ellipsis: true,
-      render: (_: unknown, r: DistScanTask) => r.name || `任务 #${r.id}`,
+      render: (_: unknown, r: DistScanTask) => r.name || $t("任务 #{0}", r.id),
     },
     {
-      title: "项目",
+      title: $t("项目"),
       key: "project",
       width: 150,
       ellipsis: true,
@@ -159,15 +160,15 @@ function ScanTaskPage() {
             style={{ paddingLeft: 0 }}
             onClick={() => navigate(`/projects/${r.project_id}`)}
           >
-            {r.project_name || `项目 #${r.project_id}`}
+            {r.project_name || $t("项目 #{0}", r.project_id)}
           </Button>
         ) : (
           <Text type="secondary">-</Text>
         ),
     },
-    { title: "状态", dataIndex: "status", key: "status", width: 100, render: (v?: string) => statusTag(v) },
+    { title: $t("状态"), dataIndex: "status", key: "status", width: 100, render: (v?: string) => statusTag(v) },
     {
-      title: "进度",
+      title: $t("进度"),
       dataIndex: "progress",
       key: "progress",
       width: 150,
@@ -184,21 +185,21 @@ function ScanTaskPage() {
       },
     },
     {
-      title: "节点",
+      title: $t("节点"),
       dataIndex: "node_name",
       key: "node_name",
       width: 130,
-      render: (v?: string | null) => v || <Text type="secondary">自动分配</Text>,
+      render: (v?: string | null) => v || <Text type="secondary">{$t("自动分配")}</Text>,
     },
     {
-      title: "引擎",
+      title: $t("引擎"),
       dataIndex: "engine",
       key: "engine",
       width: 140,
       render: (v?: string) => engineTag(v),
     },
     {
-      title: "目标",
+      title: $t("目标"),
       key: "targets",
       width: 220,
       ellipsis: true,
@@ -206,27 +207,27 @@ function ScanTaskPage() {
         taskTargets(r).join(", ") || "-",
     },
     {
-      title: "创建时间",
+      title: $t("创建时间"),
       dataIndex: "created_at",
       key: "created_at",
       width: 160,
       render: (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-"),
     },
     {
-      title: "完成时间",
+      title: $t("完成时间"),
       dataIndex: "finished_at",
       key: "finished_at",
       width: 160,
       render: (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-"),
     },
     {
-      title: "操作",
+      title: $t("操作"),
       key: "actions",
       width: 260,
       render: (_: unknown, record: DistScanTask) => (
         <Space>
           <Button size="small" onClick={() => navigate(`/tasks/${record.id}`)}>
-            详情
+            {$t("详情")}
           </Button>
           <TaskControlButtons task={record} onChanged={() => loadTasks(true)} />
         </Space>
@@ -249,17 +250,17 @@ function ScanTaskPage() {
       >
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <ThunderboltOutlined style={{ fontSize: 22, color: "#1677ff" }} />
-          <span style={{ fontSize: 20, fontWeight: 600 }}>任务中心</span>
+          <span style={{ fontSize: 20, fontWeight: 600 }}>{$t("任务中心")}</span>
           {hasActive && (
-            <Tag color="processing">运行中，每 5 秒自动刷新</Tag>
+            <Tag color="processing">{$t("运行中，每 5 秒自动刷新")}</Tag>
           )}
         </div>
         <Space wrap>
           <Button icon={<ReloadOutlined />} onClick={() => loadTasks()} loading={loading}>
-            刷新
+            {$t("刷新")}
           </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
-            新建扫描
+            {$t("新建扫描")}
           </Button>
         </Space>
       </div>
@@ -269,13 +270,13 @@ function ScanTaskPage() {
         <Row gutter={[16, 12]} align="middle">
           <Col xs={24} sm={12} md={6}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Text type="secondary" style={{ flexShrink: 0 }}>项目：</Text>
+              <Text type="secondary" style={{ flexShrink: 0 }}>{$t("项目：")}</Text>
               <Select
                 value={filterProject}
                 onChange={(v) => setFilterProject(v)}
                 style={{ flex: 1, minWidth: 0 }}
                 options={[
-                  { value: "all", label: "全部项目" },
+                  { value: "all", label: $t("全部项目") },
                   ...projects.map((p) => ({
                     value: String(p.id),
                     label: p.name,
@@ -286,13 +287,13 @@ function ScanTaskPage() {
           </Col>
           <Col xs={24} sm={12} md={6}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Text type="secondary" style={{ flexShrink: 0 }}>状态：</Text>
+              <Text type="secondary" style={{ flexShrink: 0 }}>{$t("状态：")}</Text>
               <Select
                 value={filterStatus}
                 onChange={(v) => setFilterStatus(v)}
                 style={{ flex: 1, minWidth: 0 }}
                 options={[
-                  { value: "all", label: "全部状态" },
+                  { value: "all", label: $t("全部状态") },
                   ...Object.entries(STATUS_MAP).map(([k, v]) => ({
                     value: k,
                     label: v.label,
@@ -303,17 +304,17 @@ function ScanTaskPage() {
           </Col>
           <Col xs={24} sm={12} md={6}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Text type="secondary" style={{ flexShrink: 0 }}>节点：</Text>
+              <Text type="secondary" style={{ flexShrink: 0 }}>{$t("节点：")}</Text>
               <Select
                 value={filterNode}
                 onChange={(v) => setFilterNode(v)}
                 style={{ flex: 1, minWidth: 0 }}
                 allowClear={false}
                 options={[
-                  { value: "all", label: "全部节点" },
+                  { value: "all", label: $t("全部节点") },
                   ...nodes.map((n) => ({
                     value: String(n.id),
-                    label: `${n.name}${n.status === "online" ? "（在线）" : "（离线）"}`,
+                    label: `${n.name}${n.status === "online" ? $t("（在线）") : $t("（离线）")}`,
                   })),
                 ]}
               />
@@ -321,12 +322,12 @@ function ScanTaskPage() {
           </Col>
           <Col xs={24} sm={12} md={6}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Text type="secondary" style={{ flexShrink: 0 }}>名称：</Text>
+              <Text type="secondary" style={{ flexShrink: 0 }}>{$t("名称：")}</Text>
               <Input
                 allowClear
                 value={nameSearch}
                 onChange={(e) => setNameSearch(e.target.value)}
-                placeholder="按名称 / ID 搜索"
+                placeholder={$t("按名称 / ID 搜索")}
                 style={{ flex: 1, minWidth: 0 }}
               />
             </div>
@@ -344,12 +345,12 @@ function ScanTaskPage() {
           pagination={{
             pageSizeOptions: [10, 20, 50],
             showSizeChanger: true,
-            showTotal: (total) => `共 ${total} 个任务`,
+            showTotal: (total) => $t("共 {0} 个任务", total),
           }}
           locale={{
             emptyText: (
               <Button type="text" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
-                暂无扫描任务，点击创建
+                {$t("暂无扫描任务，点击创建")}
               </Button>
             ),
           }}

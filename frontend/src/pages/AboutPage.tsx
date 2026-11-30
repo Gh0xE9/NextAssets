@@ -10,13 +10,14 @@ import {
 } from "@ant-design/icons";
 import { Card, Col, Divider, Row, Space, Tag, Typography } from "antd";
 
+import { $t } from "../i18n";
 const { Title, Text, Paragraph } = Typography;
 
 export default function AboutPage() {
   const [version, setVersion] = useState("v1.0-lite");
 
   useEffect(() => {
-    document.title = "关于 — NextAssets";
+    document.title = $t("关于 — NextAssets");
   }, []);
 
   return (
@@ -49,31 +50,31 @@ export default function AboutPage() {
         <div style={{ textAlign: "center" }}>
           <Space size="middle" wrap style={{ justifyContent: "center" }}>
             <Tag color="blue" icon={<ThunderboltOutlined />}>
-              版本 {version}
+              {$t("版本")} {version}
             </Tag>
-            <Tag color="cyan">Lite 轻量版</Tag>
-            <Tag color="geekblue">分布式资产测绘</Tag>
-            <Tag color="purple">双引擎扫描</Tag>
+            <Tag color="cyan">{$t("Lite 轻量版")}</Tag>
+            <Tag color="geekblue">{$t("分布式资产测绘")}</Tag>
+            <Tag color="purple">{$t("双引擎扫描")}</Tag>
           </Space>
         </div>
       </Card>
 
       <Row gutter={[20, 20]}>
         <Col xs={24} md={12}>
-          <Card title={<Space><GlobalOutlined />关于 Lite 版本</Space>} style={{ borderRadius: 12, height: "100%" }}>
+          <Card title={<Space><GlobalOutlined />{$t("关于 Lite 版本")}</Space>} style={{ borderRadius: 12, height: "100%" }}>
             <Paragraph>
-              你正在使用的是 <Text strong>NextAssets Lite(轻量)版本</Text>
-              ——面向个人研究者与小型团队的<strong>开源版本</strong>,开箱即用:
+              {$t("你正在使用的是")} <Text strong>{$t("NextAssets Lite(轻量)版本")}</Text>
+              {$t("——面向个人研究者与小型团队的")}<strong>{$t("开源版本")}</strong>{$t(",开箱即用:")}
             </Paragraph>
             <ul style={{ paddingLeft: 20, lineHeight: 2 }}>
-              <li>分布式扫描架构(NATS JetStream 任务分发,节点全球可部署)</li>
-              <li>双扫描引擎:自研 NextAssets Scanner + 嵌入式 fscan</li>
-              <li>项目 / 任务 / 资产全链路管理,资产跨任务自动去重</li>
-              <li>腾讯云弹性扫描节点一键拉起与销毁</li>
-              <li>全部配置入库,Web 界面可视化管理</li>
+              <li>{$t("分布式扫描架构(NATS JetStream 任务分发,节点全球可部署)")}</li>
+              <li>{$t("双扫描引擎:自研 NextAssets Scanner + 嵌入式 fscan")}</li>
+              <li>{$t("项目 / 任务 / 资产全链路管理,资产跨任务自动去重")}</li>
+              <li>{$t("腾讯云弹性扫描节点一键拉起与销毁")}</li>
+              <li>{$t("全部配置入库,Web 界面可视化管理")}</li>
             </ul>
             <Paragraph type="secondary">
-              企业级能力(多租户、扫描流程编排、报告中心、RBAC 等)仅在全版本提供。
+              {$t("企业级能力(多租户、扫描流程编排、报告中心、RBAC 等)仅在全版本提供。")}
             </Paragraph>
           </Card>
         </Col>
@@ -83,38 +84,38 @@ export default function AboutPage() {
             title={
               <Space>
                 <SafetyCertificateOutlined style={{ color: "#faad14" }} />
-                法律声明与免责协议
+                {$t("法律声明与免责协议")}
               </Space>
             }
             style={{ borderRadius: 12, height: "100%" }}
           >
             <AlertOutlined style={{ color: "#faad14", fontSize: 20 }} />
             <Paragraph strong style={{ marginTop: 8 }}>
-              使用前请务必阅读并理解以下条款:
+              {$t("使用前请务必阅读并理解以下条款:")}
             </Paragraph>
             <ol style={{ paddingLeft: 20, lineHeight: 2 }}>
               <li>
-                本工具仅限用于<strong>已获得合法授权</strong>的安全测试、资产测绘与安全教育场景;
+                {$t("本工具仅限用于")}<strong>{$t("已获得合法授权")}</strong>{$t("的安全测试、资产测绘与安全教育场景;")}
               </li>
               <li>
                 <Text strong type="danger">
-                  谁使用,谁负责
+                  {$t("谁使用,谁负责")}
                 </Text>
-                :使用者因下载、安装、使用本工具所产生的<strong>一切直接或间接后果,均由使用者自行承担</strong>,与开发团队无关;
+                {$t(":使用者因下载、安装、使用本工具所产生的")}<strong>{$t("一切直接或间接后果,均由使用者自行承担")}</strong>{$t(",与开发团队无关;")}
               </li>
               <li>
-                严禁将本工具用于任何<strong>未授权</strong>的渗透测试、破坏、窃取等违法行为,否则将依法承担全部法律责任;
+                {$t("严禁将本工具用于任何")}<strong>{$t("未授权")}</strong>{$t("的渗透测试、破坏、窃取等违法行为,否则将依法承担全部法律责任;")}
               </li>
-              <li>继续安装或使用即视为已完整阅读并同意上述条款。</li>
+              <li>{$t("继续安装或使用即视为已完整阅读并同意上述条款。")}</li>
             </ol>
           </Card>
         </Col>
 
         <Col xs={24}>
-          <Card title={<Space><BookOutlined />项目信息</Space>} style={{ borderRadius: 12 }}>
+          <Card title={<Space><BookOutlined />{$t("项目信息")}</Space>} style={{ borderRadius: 12 }}>
             <Row gutter={[16, 16]}>
               <Col xs={24} md={8}>
-                <Text type="secondary">开源地址</Text>
+                <Text type="secondary">{$t("开源地址")}</Text>
                 <div>
                   <Link to="https://github.com/Gh0xE9/NextAssets" target="_blank">
                     <GithubOutlined /> github.com/Gh0xE9/NextAssets
@@ -122,7 +123,7 @@ export default function AboutPage() {
                 </div>
               </Col>
               <Col xs={24} md={8}>
-                <Text type="secondary">开源协议</Text>
+                <Text type="secondary">{$t("开源协议")}</Text>
                 <div>
                   <Text>MIT License</Text>
                 </div>
@@ -130,7 +131,7 @@ export default function AboutPage() {
             </Row>
             <Divider style={{ margin: "16px 0" }} />
             <Text type="secondary" style={{ fontSize: 12 }}>
-              NextAssets Lite © 2026 Gh0xE9 Team · 基于 MIT 协议开源 · 请遵守当地法律法规与目标授权范围使用
+              {$t("NextAssets Lite © 2026 Gh0xE9 Team · 基于 MIT 协议开源 · 请遵守当地法律法规与目标授权范围使用")}
             </Text>
           </Card>
         </Col>

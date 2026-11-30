@@ -38,6 +38,7 @@ import { useProjectsQuery, useNodesQuery } from "../hooks/useAppQueries";
 import { useCurrentProject } from "../utils/currentProject";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
+import { $t, $td, lang } from "../i18n";
 const { Text, Title } = Typography;
 
 /** v1 资产模型(backend model.Asset + 来源任务聚合) */
@@ -155,7 +156,7 @@ function buildAssetHash(ip: string, domain: string): string {
 function renderCountry(asset: V1Asset) {
   const icon = asset.country_icon ?? "";
   const country = asset.country ?? "";
-  if ((!icon && !country) || country === "unknown" || country.startsWith("unknown")) return <Text type="secondary">内网 / 未知</Text>;
+  if ((!icon && !country) || country === "unknown" || country.startsWith("unknown")) return <Text type="secondary">{$t("内网 / 未知")}</Text>;
   const isUrl = /^https?:\/\//i.test(icon) || icon.includes("/");
   return (
     <Space size={4}>
@@ -171,7 +172,7 @@ function renderCountry(asset: V1Asset) {
       ) : icon ? (
         <span>{icon}</span>
       ) : null}
-      <span>{country || "-"}</span>
+      <span>{country ? $td(lang === "en" && asset.country_en ? asset.country_en : country) : "-"}</span>
     </Space>
   );
 }
@@ -205,7 +206,7 @@ function renderSourceTasks(asset: V1Asset) {
   return (
     <Space size={4} wrap>
       {shown.map((t) => (
-        <Tooltip key={t.task_id} title={t.name || `任务 #${t.task_id}`}>
+        <Tooltip key={t.task_id} title={t.name || $t("任务 #{0}", t.task_id)}>
           <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
             {truncateText(t.name || `#${t.task_id}`, 12)}
           </Tag>
@@ -282,7 +283,7 @@ function AssetListPage() {
     } catch (err) {
       setSearchAssets([]);
       setSearchTotal(0);
-      reportError(err, "资产搜索失败");
+      reportError(err, $t("资产搜索失败"));
     } finally {
       setSearchLoading(false);
     }
@@ -297,7 +298,7 @@ function AssetListPage() {
     } catch (err) {
       setProjectAssets([]);
       setProjectAssetsTotal(0);
-      reportError(err, "加载项目资产失败");
+      reportError(err, $t("加载项目资产失败"));
     } finally {
       setProjectLoading(false);
     }
@@ -360,11 +361,11 @@ function AssetListPage() {
   );
 
   const statItems: StatChipItem[] = [
-    { key: "total", title: "总资产", value: totalCount, icon: <DatabaseOutlined style={{ color: "#1677ff" }} /> },
-    { key: "domains", title: "域名", value: currentProjectId ? domainCount : "-", icon: <GlobalOutlined style={{ color: "#52c41a" }} /> },
+    { key: "total", title: $t("总资产"), value: totalCount, icon: <DatabaseOutlined style={{ color: "#1677ff" }} /> },
+    { key: "domains", title: $t("域名"), value: currentProjectId ? domainCount : "-", icon: <GlobalOutlined style={{ color: "#52c41a" }} /> },
     { key: "ips", title: "IP", value: currentProjectId ? ipCount : "-", icon: <ApartmentOutlined style={{ color: "#faad14" }} /> },
-    { key: "vulns", title: "漏洞", value: overview.vulnerability.total, icon: <BugOutlined style={{ color: "#ff4d4f" }} /> },
-    { key: "nodes", title: "在线节点", value: onlineNodes, icon: <DeploymentUnitOutlined style={{ color: "#13c2c2" }} /> },
+    { key: "vulns", title: $t("漏洞"), value: overview.vulnerability.total, icon: <BugOutlined style={{ color: "#ff4d4f" }} /> },
+    { key: "nodes", title: $t("在线节点"), value: onlineNodes, icon: <DeploymentUnitOutlined style={{ color: "#13c2c2" }} /> },
   ];
 
   // ---------- 交互 ----------
@@ -420,7 +421,7 @@ function AssetListPage() {
           domain,
           tags,
         });
-        message.success("资产已更新");
+        message.success($t("资产已更新"));
       } else {
         await api.post("/api/v1/assets", {
           ip,
@@ -430,7 +431,7 @@ function AssetListPage() {
           status: 1,
           project_id: currentProjectId ?? undefined,
         });
-        message.success("资产已创建");
+        message.success($t("资产已创建"));
       }
       setAssetModalOpen(false);
       refresh();
@@ -444,14 +445,14 @@ function AssetListPage() {
   const confirmDeleteAsset = (asset: V1Asset) => {
     const name = asset.domain || asset.ip || `#${asset.id}`;
     Modal.confirm({
-      title: `确认删除资产 ${name}?`,
-      content: "此操作不可恢复",
-      okText: "删除",
+      title: $t("确认删除资产 {0}?", name),
+      content: $t("此操作不可恢复"),
+      okText: $t("删除"),
       okType: "danger",
-      cancelText: "取消",
+      cancelText: $t("取消"),
       onOk: async () => {
         await api.delete(`/api/v1/assets/${asset.id}`);
-        message.success("删除成功");
+        message.success($t("删除成功"));
         setSelectedRowKeys((keys) => keys.filter((k) => k !== asset.id));
         refresh();
       },
@@ -461,11 +462,11 @@ function AssetListPage() {
   const handleBatchDelete = () => {
     if (!selectedRowKeys.length) return;
     Modal.confirm({
-      title: `确认删除选中的 ${selectedRowKeys.length} 个资产?`,
-      content: "此操作不可恢复",
-      okText: "删除",
+      title: $t("确认删除选中的 {0} 个资产?", selectedRowKeys.length),
+      content: $t("此操作不可恢复"),
+      okText: $t("删除"),
       okType: "danger",
-      cancelText: "取消",
+      cancelText: $t("取消"),
       onOk: async () => {
         const results = await Promise.allSettled(
           selectedRowKeys.map((id) =>
@@ -474,8 +475,8 @@ function AssetListPage() {
         );
         const ok = results.filter((r) => r.status === "fulfilled").length;
         const fail = results.length - ok;
-        if (fail === 0) message.success(`已删除 ${ok} 个资产`);
-        else message.warning(`已删除 ${ok} 个资产,${fail} 个失败`);
+        if (fail === 0) message.success($t("已删除 {0} 个资产", ok));
+        else message.warning($t("已删除 {0} 个资产,{1} 个失败", ok, fail));
         setSelectedRowKeys([]);
         refresh();
       },
@@ -485,13 +486,13 @@ function AssetListPage() {
   const renderActions = (asset: V1Asset) => (
     <Space size={0}>
       <Button type="link" size="small" onClick={() => navigate(`/assets/${asset.id}`)}>
-        详情
+        {$t("详情")}
       </Button>
       <Button type="link" size="small" onClick={() => openEditModal(asset)}>
-        编辑
+        {$t("编辑")}
       </Button>
       <Button type="link" size="small" danger onClick={() => confirmDeleteAsset(asset)}>
-        删除
+        {$t("删除")}
       </Button>
     </Space>
   );
@@ -511,15 +512,15 @@ function AssetListPage() {
       <Space size={8} wrap>
         {isSearchMode && (
           <>
-            <Tag color="blue" style={{ marginInlineEnd: 0 }}>全局搜索:{truncateText(urlQuery, 40)}</Tag>
-            <Button size="small" onClick={clearSearch}>清除搜索</Button>
+            <Tag color="blue" style={{ marginInlineEnd: 0 }}>{$t("全局搜索:")}{truncateText(urlQuery, 40)}</Tag>
+            <Button size="small" onClick={clearSearch}>{$t("清除搜索")}</Button>
           </>
         )}
         {!isSearchMode && currentProjectId && (
-          <Text type="secondary">当前项目所有任务的资产(已按资产去重)</Text>
+          <Text type="secondary">{$t("当前项目所有任务的资产(已按资产去重)")}</Text>
         )}
         {!isSearchMode && !currentProjectId && (
-          <Text type="secondary">全部资产 · 可在右上角选择项目查看项目内资产</Text>
+          <Text type="secondary">{$t("全部资产 · 可在右上角选择项目查看项目内资产")}</Text>
         )}
       </Space>
       <Space size={8} wrap>
@@ -528,7 +529,7 @@ function AssetListPage() {
           onClick={refresh}
           loading={loading}
         >
-          刷新
+          {$t("刷新")}
         </Button>
         <Button
           danger
@@ -536,7 +537,7 @@ function AssetListPage() {
           disabled={!selectedRowKeys.length}
           onClick={handleBatchDelete}
         >
-          批量删除{selectedRowKeys.length ? ` (${selectedRowKeys.length})` : ""}
+          {$t("批量删除")}{selectedRowKeys.length ? ` (${selectedRowKeys.length})` : ""}
         </Button>
       </Space>
     </div>
@@ -557,7 +558,7 @@ function AssetListPage() {
           total: totalCount,
           showSizeChanger: true,
           pageSizeOptions: PAGE_SIZE_OPTIONS,
-          showTotal: (t) => `共 ${t} 个资产`,
+          showTotal: (t) => $t("共 {0} 个资产", t),
           onChange: handlePageChange,
         }}
         columns={[
@@ -569,7 +570,7 @@ function AssetListPage() {
             render: (v?: string) => v || "-",
           },
           {
-            title: "域名",
+            title: $t("域名"),
             dataIndex: "domain",
             key: "domain",
             width: 200,
@@ -578,53 +579,53 @@ function AssetListPage() {
               v && r ? <Link to={`/assets/${r.id}`}>{v}</Link> : "-",
           },
           {
-            title: "端口",
+            title: $t("端口"),
             key: "port",
             width: 90,
             render: (_: unknown, r: V1Asset) => contextPort(r) || "-",
           },
           {
-            title: "服务",
+            title: $t("服务"),
             key: "service",
             width: 130,
             ellipsis: true,
             render: (_: unknown, r: V1Asset) => contextService(r) || "-",
           },
           {
-            title: "标题",
+            title: $t("标题"),
             key: "title",
             width: 200,
             ellipsis: true,
             render: (_: unknown, r: V1Asset) => contextTitle(r) || "-",
           },
           {
-            title: "国家",
+            title: $t("国家"),
             key: "country",
             width: 130,
             ellipsis: true,
             render: (_: unknown, r: V1Asset) => renderCountry(r),
           },
           {
-            title: "标签",
+            title: $t("标签"),
             key: "tags",
             width: 180,
             render: (_: unknown, r: V1Asset) => renderAssetTags(r),
           },
           {
-            title: "来源任务",
+            title: $t("来源任务"),
             key: "source_tasks",
             width: 180,
             render: (_: unknown, r: V1Asset) => renderSourceTasks(r),
           },
           {
-            title: "首次发现",
+            title: $t("首次发现"),
             dataIndex: "create_time",
             key: "create_time",
             width: 170,
             render: (v?: string) => formatTime(v),
           },
           {
-            title: "操作",
+            title: $t("操作"),
             key: "actions",
             fixed: "right" as const,
             width: 170,
@@ -643,7 +644,7 @@ function AssetListPage() {
           <Spin size="large" />
         </div>
       ) : tableData.length === 0 ? (
-        <Empty description="暂无资产" style={{ padding: 60 }} />
+        <Empty description={$t("暂无资产")} style={{ padding: 60 }} />
       ) : (
         <Row gutter={[16, 16]}>
           {tableData.map((asset) => (
@@ -662,13 +663,13 @@ function AssetListPage() {
               >
                 <Space direction="vertical" size={6} style={{ width: "100%", fontSize: 12 }}>
                   <div><Text type="secondary">IP:</Text>{asset.ip || "-"}</div>
-                  <div><Text type="secondary">端口:</Text>{contextPort(asset) || "-"}</div>
-                  <div><Text type="secondary">服务:</Text>{contextService(asset) || "-"}</div>
-                  <div><Text type="secondary">标题:</Text>{contextTitle(asset) || "-"}</div>
-                  <div><Text type="secondary">国家:</Text>{renderCountry(asset)}</div>
-                  <div><Text type="secondary">标签:</Text>{renderAssetTags(asset)}</div>
-                  <div><Text type="secondary">来源任务:</Text>{renderSourceTasks(asset)}</div>
-                  <div><Text type="secondary">首次发现:</Text>{formatTime(asset.create_time)}</div>
+                  <div><Text type="secondary">{$t("端口:")}</Text>{contextPort(asset) || "-"}</div>
+                  <div><Text type="secondary">{$t("服务:")}</Text>{contextService(asset) || "-"}</div>
+                  <div><Text type="secondary">{$t("标题:")}</Text>{contextTitle(asset) || "-"}</div>
+                  <div><Text type="secondary">{$t("国家:")}</Text>{renderCountry(asset)}</div>
+                  <div><Text type="secondary">{$t("标签:")}</Text>{renderAssetTags(asset)}</div>
+                  <div><Text type="secondary">{$t("来源任务:")}</Text>{renderSourceTasks(asset)}</div>
+                  <div><Text type="secondary">{$t("首次发现:")}</Text>{formatTime(asset.create_time)}</div>
                 </Space>
                 <div style={{ marginTop: 12, textAlign: "right" }}>{renderActions(asset)}</div>
               </Card>
@@ -680,7 +681,7 @@ function AssetListPage() {
         <Select
           value={pageSize}
           style={{ width: 110, marginRight: 12 }}
-          options={PAGE_SIZE_OPTIONS.map((v) => ({ value: v, label: `${v} 条/页` }))}
+          options={PAGE_SIZE_OPTIONS.map((v) => ({ value: v, label: $t("{0} 条/页", v) }))}
           onChange={(v) => handlePageChange(1, v)}
         />
         <Select
@@ -690,7 +691,7 @@ function AssetListPage() {
           optionFilterProp="label"
           options={Array.from({ length: Math.max(1, Math.ceil(totalCount / pageSize)) }, (_, i) => ({
             value: i + 1,
-            label: `第 ${i + 1} / ${Math.max(1, Math.ceil(totalCount / pageSize))} 页`,
+            label: $t("第 {0} / {1} 页", i + 1, Math.max(1, Math.ceil(totalCount / pageSize))),
           }))}
           onChange={(v) => handlePageChange(v, pageSize)}
         />
@@ -719,14 +720,14 @@ function AssetListPage() {
         }}
       >
         <Title level={4} style={{ margin: 0 }}>
-          资产中心
+          {$t("资产中心")}
         </Title>
         <Space size={12} wrap>
           <Space size={8}>
-            <Text type="secondary">当前项目</Text>
+            <Text type="secondary">{$t("当前项目")}</Text>
             <Select
               style={{ minWidth: 200 }}
-              placeholder="全部项目"
+              placeholder={$t("全部项目")}
               value={currentProjectId ?? undefined}
               allowClear
               loading={projectsQuery.isLoading}
@@ -736,15 +737,15 @@ function AssetListPage() {
           </Space>
           <Input.Search
             style={{ width: 360, maxWidth: "100%" }}
-            placeholder={'DSL 搜索,如 ip="1.2.3.4" && country_code="US"'}
-            enterButton="搜索"
+            placeholder={$t("DSL 搜索,如 ip=\"1.2.3.4\" && country_code=\"US\"")}
+            enterButton={$t("搜索")}
             allowClear
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             onSearch={handleSearch}
           />
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
-            新增资产
+            {$t("新增资产")}
           </Button>
           <ViewModeSegmented value={viewMode} onChange={setViewMode} />
         </Space>
@@ -759,10 +760,10 @@ function AssetListPage() {
           activeKey={activeTab}
           onChange={setActiveTab}
           items={[
-            { key: "list", label: "资产列表", children: listTabContent },
+            { key: "list", label: $t("资产列表"), children: listTabContent },
             {
               key: "graph",
-              label: "站点关联图谱",
+              label: $t("站点关联图谱"),
               children: <AssetGraphEcharts projectId={currentProjectId} />,
             },
           ]}
@@ -772,9 +773,9 @@ function AssetListPage() {
       {/* 新增 / 编辑资产 Modal */}
       <Modal
         open={assetModalOpen}
-        title={editingAsset ? "编辑资产" : "新增资产"}
-        okText={editingAsset ? "保存" : "创建"}
-        cancelText="取消"
+        title={editingAsset ? $t("编辑资产") : $t("新增资产")}
+        okText={editingAsset ? $t("保存") : $t("创建")}
+        cancelText={$t("取消")}
         confirmLoading={submitting}
         onOk={handleModalSubmit}
         onCancel={() => setAssetModalOpen(false)}
@@ -784,19 +785,19 @@ function AssetListPage() {
           <Form.Item
             name="ip"
             label="IP"
-            rules={[{ required: true, message: "请输入 IP" }]}
+            rules={[{ required: true, message: $t("请输入 IP") }]}
           >
-            <Input placeholder="例如 192.168.1.1" />
+            <Input placeholder={$t("例如 192.168.1.1")} />
           </Form.Item>
-          <Form.Item name="domain" label="域名">
-            <Input placeholder="可选,例如 example.com" />
+          <Form.Item name="domain" label={$t("域名")}>
+            <Input placeholder={$t("可选,例如 example.com")} />
           </Form.Item>
-          <Form.Item name="tags" label="标签">
+          <Form.Item name="tags" label={$t("标签")}>
             <Select
               mode="tags"
               open={false}
               tokenSeparators={[","]}
-              placeholder="输入后回车添加,可选"
+              placeholder={$t("输入后回车添加,可选")}
               style={{ width: "100%" }}
             />
           </Form.Item>

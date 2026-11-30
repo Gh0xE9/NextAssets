@@ -37,12 +37,13 @@ import {
 } from "../api/dist";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
+import { $t } from "../i18n";
 const { Text, Paragraph } = Typography;
 const { TextArea } = Input;
 
 function getErrMsg(err: unknown): string {
   const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
-  return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? "操作失败";
+  return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败");
 }
 
 function ProjectPage() {
@@ -94,10 +95,10 @@ function ProjectPage() {
       setSaving(true);
       if (editing) {
         await updateProjectV1(editing.id, values);
-        message.success("项目更新成功");
+        message.success($t("项目更新成功"));
       } else {
         await createProjectV1(values);
-        message.success("项目创建成功");
+        message.success($t("项目创建成功"));
       }
       setModalOpen(false);
       setEditing(null);
@@ -113,7 +114,7 @@ function ProjectPage() {
   const handleDelete = async (project: DistProject) => {
     try {
       await deleteProjectV1(project.id);
-      message.success("项目删除成功");
+      message.success($t("项目删除成功"));
       loadProjects(true);
     } catch (err) {
       reportError(err);
@@ -123,19 +124,19 @@ function ProjectPage() {
   const confirmDelete = (project: DistProject) => {
     const taskCount = project.task_count ?? 0;
     Modal.confirm({
-      title: "确认删除项目？",
+      title: $t("确认删除项目？"),
       content: (
         <span>
-          项目 <Text strong>{project.name}</Text> 下共有{" "}
+          {$t("项目")} <Text strong>{project.name}</Text> {$t("下共有")}{" "}
           <Text strong type="danger">
             {taskCount}
           </Text>{" "}
-          个扫描任务，删除后不可恢复。
+          {$t("个扫描任务，删除后不可恢复。")}
         </span>
       ),
-      okText: "删除",
+      okText: $t("删除"),
       okType: "danger",
-      cancelText: "取消",
+      cancelText: $t("取消"),
       onOk: () => handleDelete(project),
     });
   };
@@ -145,16 +146,16 @@ function ProjectPage() {
   return (
     <div style={{ width: "100%", minWidth: 0 }}>
       <Card
-        title="项目管理"
+        title={$t("项目管理")}
         style={{ marginBottom: 16 }}
         extra={
           <Space wrap>
             <ViewModeSegmented value={viewMode} onChange={setViewMode} />
             <Button icon={<ReloadOutlined />} onClick={() => loadProjects()} loading={loading}>
-              刷新
+              {$t("刷新")}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-              新建项目
+              {$t("新建项目")}
             </Button>
           </Space>
         }
@@ -162,14 +163,14 @@ function ProjectPage() {
         <Row gutter={[16, 16]} style={{ marginBottom: 4 }}>
           <Col xs={24} sm={12} md={8} xl={6}>
             <Statistic
-              title="项目总数"
+              title={$t("项目总数")}
               value={projects.length}
               prefix={<FolderOutlined style={{ color: "#1677ff" }} />}
             />
           </Col>
           <Col xs={24} sm={12} md={8} xl={6}>
             <Statistic
-              title="扫描任务总数"
+              title={$t("扫描任务总数")}
               value={totalTasks}
               prefix={<ThunderboltOutlined style={{ color: "#faad14" }} />}
             />
@@ -186,7 +187,7 @@ function ProjectPage() {
           ) : projects.length === 0 ? (
             <Col span={24}>
               <Card>
-                <Empty description="暂无项目，点击右上角「新建项目」创建" />
+                <Empty description={$t("暂无项目，点击右上角「新建项目」创建")} />
               </Card>
             </Col>
           ) : (
@@ -205,10 +206,10 @@ function ProjectPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       selectCurrentProject(Number(p.id));
-                      message.success(`已将「${p.name}」设为当前项目`);
+                      message.success($t("已将「{0}」设为当前项目", p.name));
                     }}
                   >
-                    {currentProjectId === p.id ? "当前项目" : "设为当前"}
+                    {currentProjectId === p.id ? $t("当前项目") : $t("设为当前")}
                   </Button>,
                   <Button
                     key="edit"
@@ -219,7 +220,7 @@ function ProjectPage() {
                       openEdit(p);
                     }}
                   >
-                    编辑
+                    {$t("编辑")}
                   </Button>,
                   <Button
                     key="delete"
@@ -231,7 +232,7 @@ function ProjectPage() {
                       confirmDelete(p);
                     }}
                   >
-                    删除
+                    {$t("删除")}
                   </Button>,
                 ]}
               >
@@ -259,11 +260,11 @@ function ProjectPage() {
                         ellipsis={{ rows: 2 }}
                         style={{ marginBottom: 8, minHeight: 44 }}
                       >
-                        {p.description || "暂无描述"}
+                        {p.description || $t("暂无描述")}
                       </Paragraph>
                       <Space wrap>
                         <Tag icon={<ThunderboltOutlined />} color="processing">
-                          {p.task_count ?? 0} 个任务
+                          {p.task_count ?? 0} {$t("个任务")}
                         </Tag>
                         <Tag color="default">ID: {String(p.id)}</Tag>
                       </Space>
@@ -277,11 +278,11 @@ function ProjectPage() {
         </Row>
       ) : (
         <Card
-          title="项目列表"
+          title={$t("项目列表")}
           style={{ minWidth: 0 }}
           extra={
             <Button size="small" icon={<ReloadOutlined />} onClick={() => loadProjects()}>
-              刷新
+              {$t("刷新")}
             </Button>
           }
         >
@@ -290,24 +291,24 @@ function ProjectPage() {
           rowKey={(r) => String(r?.id ?? "")}
           loading={loading}
           scroll={{ x: "max-content" }}
-          pagination={{ pageSize: 10, showTotal: (total) => `共 ${total} 个项目` }}
+          pagination={{ pageSize: 10, showTotal: (total) => $t("共 {0} 个项目", total) }}
           columns={[
             { title: "ID", dataIndex: "id", key: "id", width: 80 },
             {
-              title: "项目名称",
+              title: $t("项目名称"),
               dataIndex: "name",
               key: "name",
               width: 200,
               ellipsis: true,
               render: (v?: string, record?: DistProject) =>
                 record ? (
-                  <Link to={`/projects/${record.id}`}>{v || `项目 #${record.id}`}</Link>
+                  <Link to={`/projects/${record.id}`}>{v || $t("项目 #{0}", record.id)}</Link>
                 ) : (
                   (v ?? "-")
                 ),
             },
             {
-              title: "项目描述",
+              title: $t("项目描述"),
               dataIndex: "description",
               key: "description",
               width: 280,
@@ -315,14 +316,14 @@ function ProjectPage() {
               render: (v?: string | null) => v || <Text type="secondary">-</Text>,
             },
             {
-              title: "任务数",
+              title: $t("任务数"),
               dataIndex: "task_count",
               key: "task_count",
               width: 100,
               render: (v?: number) => <Tag color="processing">{v ?? 0}</Tag>,
             },
             {
-              title: "操作",
+              title: $t("操作"),
               key: "actions",
               width: 180,
               render: (_: unknown, record?: DistProject) => (
@@ -334,16 +335,16 @@ function ProjectPage() {
                     disabled={currentProjectId === record.id}
                     onClick={() => {
                       selectCurrentProject(Number(record.id));
-                      message.success(`已将「${record.name}」设为当前项目`);
+                      message.success($t("已将「{0}」设为当前项目", record.name));
                     }}
                   >
-                    {currentProjectId === record.id ? "当前项目" : "设为当前"}
+                    {currentProjectId === record.id ? $t("当前项目") : $t("设为当前")}
                   </Button>
                   <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
-                    编辑
+                    {$t("编辑")}
                   </Button>
                   <Button size="small" danger icon={<DeleteOutlined />} onClick={() => confirmDelete(record)}>
-                    删除
+                    {$t("删除")}
                   </Button>
                 </Space>
                 ) : null
@@ -355,7 +356,7 @@ function ProjectPage() {
       )}
 
       <Modal
-        title={editing ? "编辑项目" : "新建项目"}
+        title={editing ? $t("编辑项目") : $t("新建项目")}
         open={modalOpen}
         width="min(560px, calc(100vw - 32px))"
         styles={{ body: { maxHeight: "65vh", overflowY: "auto" } }}
@@ -364,21 +365,21 @@ function ProjectPage() {
           setModalOpen(false);
           setEditing(null);
         }}
-        okText={editing ? "保存" : "创建"}
-        cancelText="取消"
+        okText={editing ? $t("保存") : $t("创建")}
+        cancelText={$t("取消")}
         confirmLoading={saving}
         destroyOnClose
       >
         <Form form={form} layout="vertical" style={{ marginTop: 8 }}>
           <Form.Item
             name="name"
-            label="项目名称"
-            rules={[{ required: true, message: "请输入项目名称" }]}
+            label={$t("项目名称")}
+            rules={[{ required: true, message: $t("请输入项目名称") }]}
           >
-            <Input placeholder="例如：内网渗透 - 2024Q4" maxLength={64} />
+            <Input placeholder={$t("例如：内网渗透 - 2024Q4")} maxLength={64} />
           </Form.Item>
-          <Form.Item name="description" label="项目描述">
-            <TextArea rows={4} placeholder="项目目标、范围说明等（可选）" maxLength={500} />
+          <Form.Item name="description" label={$t("项目描述")}>
+            <TextArea rows={4} placeholder={$t("项目目标、范围说明等（可选）")} maxLength={500} />
           </Form.Item>
         </Form>
       </Modal>
