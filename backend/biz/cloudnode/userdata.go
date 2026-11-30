@@ -30,8 +30,9 @@ func BuildUserData(natsURL, nodeID, nodeToken, scannerImage, imageURL string) st
 	}
 	return fmt.Sprintf(`#!/bin/bash
 set -euo pipefail
-apt-get update -y
-apt-get install -y docker.io curl
+export DEBIAN_FRONTEND=noninteractive
+apt-get -o DPkg::Lock::Timeout=600 update -y
+apt-get -o DPkg::Lock::Timeout=600 install -y docker.io curl
 systemctl enable --now docker
 %sinstall -d -m 700 /etc/nextassets
 umask 077
