@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="820" viewBox="0 0 980 820" role="img" aria-labelledby="title desc">
+  <title id="title">NextAssets product lifecycle</title>
+  <desc id="desc">Flow from signing in and creating a project, through node and target setup, scanning with pause, resume, checkpoint and retry, to assets, change monitoring, notifications, export, and optional AWS sync.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2f6f9f"/>
+    </marker>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="120%">
+      <feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="#1b3a52" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="980" height="820" fill="#f6f8fa"/>
+  <text x="490" y="36" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" fill="#1b3a52">NextAssets lifecycle</text>
+  <text x="490" y="58" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="12" fill="#5b6b7a">From a new project to a closed inventory loop</text>
+
+  <!-- row 1 -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="84" width="200" height="70" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+    <rect x="390" y="84" width="200" height="70" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+    <rect x="740" y="84" width="200" height="70" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+  </g>
+  <text x="140" y="114" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">1. Sign in</text>
+  <text x="140" y="134" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">English UI by default</text>
+  <text x="490" y="114" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">2. Create a project</text>
+  <text x="490" y="134" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Scope and ownership</text>
+  <text x="840" y="114" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">3. Configure nodes</text>
+  <text x="840" y="134" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Register scanner nodes</text>
+  <line x1="240" y1="119" x2="390" y2="119" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="590" y1="119" x2="740" y2="119" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+  <!-- row 2 -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="210" width="200" height="86" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+    <rect x="390" y="210" width="200" height="86" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+    <rect x="740" y="200" width="200" height="106" rx="8" fill="#eef5fa" stroke="#2f6f9f" stroke-width="1.8"/>
+  </g>
+  <text x="140" y="240" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">4. Set targets</text>
+  <text x="140" y="260" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Authorized hosts only</text>
+  <text x="140" y="276" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">and scan parameters</text>
+  <text x="490" y="240" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">5. Dispatch the scan</text>
+  <text x="490" y="260" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Queue work to nodes</text>
+  <text x="490" y="276" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">via NATS</text>
+  <text x="840" y="230" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">6. Run and control</text>
+  <text x="840" y="250" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Pause and resume</text>
+  <text x="840" y="266" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Checkpoint and retry</text>
+  <text x="840" y="282" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Live logs and progress</text>
+  <!-- down from nodes to targets -->
+  <line x1="840" y1="154" x2="840" y2="178" stroke="#2f6f9f" stroke-width="1.6"/>
+  <line x1="840" y1="178" x2="140" y2="178" stroke="#2f6f9f" stroke-width="1.6"/>
+  <line x1="140" y1="178" x2="140" y2="210" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="240" y1="253" x2="390" y2="253" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="590" y1="253" x2="740" y2="253" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <!-- pause loop -->
+  <path d="M 840 306 C 840 330, 700 330, 700 253 C 700 230, 740 230, 740 248" fill="none" stroke="#2f6f9f" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="690" y="338" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#2f6f9f">resume from checkpoint</text>
+
+  <!-- row 3 -->
+  <g filter="url(#shadow)">
+    <rect x="40" y="380" width="200" height="86" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+    <rect x="390" y="380" width="200" height="86" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+    <rect x="740" y="380" width="200" height="86" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+  </g>
+  <text x="140" y="410" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">7. Assets and findings</text>
+  <text x="140" y="430" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Deduplicated inventory</text>
+  <text x="140" y="446" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">ports, services, vulns</text>
+  <text x="490" y="410" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">8. Change monitoring</text>
+  <text x="490" y="430" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Scheduled rescans</text>
+  <text x="490" y="446" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">and change history</text>
+  <text x="840" y="410" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">9. Notifications</text>
+  <text x="840" y="430" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Alert when the surface</text>
+  <text x="840" y="446" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">appears, changes, or drops</text>
+  <line x1="840" y1="306" x2="840" y2="344" stroke="#2f6f9f" stroke-width="1.6"/>
+  <line x1="840" y1="344" x2="140" y2="344" stroke="#2f6f9f" stroke-width="1.6"/>
+  <line x1="140" y1="344" x2="140" y2="380" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="240" y1="423" x2="390" y2="423" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <line x1="590" y1="423" x2="740" y2="423" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+  <!-- row 4: export + aws side path + closed loop -->
+  <g filter="url(#shadow)">
+    <rect x="215" y="536" width="200" height="86" rx="8" fill="#ffffff" stroke="#2f6f9f" stroke-width="1.5"/>
+    <rect x="565" y="536" width="200" height="86" rx="8" fill="#fff8ee" stroke="#b87333" stroke-width="1.5"/>
+  </g>
+  <text x="315" y="566" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">10. Export reports</text>
+  <text x="315" y="586" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Excel or PDF from a</text>
+  <text x="315" y="602" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">project or a task</text>
+  <text x="665" y="566" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700" fill="#1b3a52">AWS asset sync</text>
+  <text x="665" y="586" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">Optional: EC2 and Elastic IPs</text>
+  <text x="665" y="602" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#5b6b7a">into the same project</text>
+  <line x1="140" y1="466" x2="140" y2="579" stroke="#2f6f9f" stroke-width="1.6"/>
+  <line x1="140" y1="579" x2="215" y2="579" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <!-- aws joins inventory -->
+  <line x1="665" y1="536" x2="665" y2="500" stroke="#b87333" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <line x1="665" y1="500" x2="140" y2="500" stroke="#b87333" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <line x1="140" y1="500" x2="140" y2="466" stroke="#b87333" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrow)"/>
+  <text x="400" y="492" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#b87333">cloud assets merge into the inventory</text>
+
+  <!-- closed loop back to monitoring / new scan -->
+  <path d="M 315 622 C 315 700, 490 710, 490 466" fill="none" stroke="#2f6f9f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <text x="430" y="690" text-anchor="start" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1b3a52">Closed loop: scheduled rescans feed</text>
+  <text x="430" y="706" text-anchor="start" font-family="Arial, Helvetica, sans-serif" font-size="11" fill="#1b3a52">monitoring, notifications, and the next export</text>
+
+  <text x="490" y="790" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10" fill="#7a8792">Solid path is the core workflow. The dashed gold path is optional AWS sync. Pause/resume loops on the running task until it completes.</text>
+</svg>

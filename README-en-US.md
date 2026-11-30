@@ -33,7 +33,7 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 
 ## Screenshots
 
-These screenshots are from the current version of this repository running in a local demo environment: every scan target is a service started on the same machine, and the AWS data comes from a local moto mock endpoint, not a real cloud account. The UI language follows the browser by default and can be switched between 中文 and English in the top-right corner.
+These screenshots are from the current version of this repository running in a local demo environment: every scan target is a service started on the same machine, and the AWS data comes from a local moto mock endpoint, not a real cloud account. The UI language defaults to English and can be switched between English and 中文 in the top-right corner.
 
 | | |
 | --- | --- |
@@ -49,6 +49,95 @@ These screenshots are from the current version of this repository running in a l
 | AWS asset sync | Synced AWS assets |
 | ![Switching the UI language](./docs/images/en/ui/11-language-switch.png) |  |
 | Switching the UI language |  |
+
+## Product lifecycle
+
+The diagram below is the current product loop: create a project, attach scanner nodes, dispatch a scan, control it (pause, resume from a checkpoint, retry), file the results, watch for changes, notify, and export. AWS sync is an optional way to add EC2 instances and Elastic IPs to the same inventory.
+
+![NextAssets lifecycle flowchart](./docs/images/en/lifecycle/flow.svg)
+
+Every screenshot in this section is from the English UI of a local demo. Scan targets were services started on the same machine. AWS screenshots used a local moto mock endpoint, not a real cloud account.
+
+### 1. Sign in
+
+The interface defaults to English. You can still switch to 中文 from the control in the corner. In the English UI the product name is **NextAssets**.
+
+![Sign-in page](./docs/images/en/ui/01-login.png)
+
+### 2. Create a project
+
+A project is the container for tasks, assets, monitoring, and exports.
+
+![Create a project](./docs/images/en/lite-deploy/15-project-create.png)
+
+![Dashboard](./docs/images/en/ui/02-dashboard.png)
+
+### 3. Configure scanner nodes
+
+Register a node, copy the connect info, and wait until the scanner is online.
+
+![Create a scanner node](./docs/images/en/lite-deploy/10-node-create.png)
+
+![Node connect information](./docs/images/en/lite-deploy/11-node-connect-info.png)
+
+![Node online](./docs/images/en/ui/07-nodes.png)
+
+### 4–5. Set targets, parameters, and dispatch the scan
+
+Enter authorized targets, choose engines and parameters, then confirm dispatch. Work is queued to online nodes.
+
+![Task targets](./docs/images/en/lite-deploy/16-task-targets.png)
+
+![Scan parameters](./docs/images/en/lite-deploy/17-task-params.png)
+
+![Confirm dispatch](./docs/images/en/lite-deploy/18-task-confirm.png)
+
+![Project tasks](./docs/images/en/lite-deploy/19-project-tasks.png)
+
+### 6. Run, pause, resume, checkpoint, and retry
+
+A running task can be paused and later resumed from a checkpoint. The task detail view shows progress and how many targets have already been checkpointed. Failed work can be retried, and System Settings → Default scan parameters controls automatic retries, backoff, and auto-resume after an interruption.
+
+![Task detail while running](./docs/images/en/ui/05-task-detail.png)
+
+![A running scan with Pause and a checkpoint count](./docs/images/en/lifecycle/06-pause-resume.png)
+
+![Task paused, ready to resume from the checkpoint](./docs/images/en/lifecycle/06-paused.png)
+
+![Automatic retry and auto-resume settings](./docs/images/en/lifecycle/06-retry.png)
+
+### 7. Assets and findings
+
+Ports, services, fingerprints, certificates, and findings are deduplicated into the project inventory.
+
+![Asset Center](./docs/images/en/ui/03-assets.png)
+
+![Asset detail](./docs/images/en/ui/04-asset-detail.png)
+
+### 8–9. Change monitoring and notifications
+
+Schedule rescans on a project, review change history, and send notifications when the surface moves. The notification language is set under System Settings → Notifications.
+
+![Scheduled rescans and change history](./docs/images/en/ui/06-project-monitor.png)
+
+![Notification settings](./docs/images/en/ui/08-notify-settings.png)
+
+### 10. Export reports
+
+Export the current project or task as Excel or PDF. The report language follows the UI language.
+
+![Export menu](./docs/images/en/lifecycle/10-export-menu.png)
+
+![After exporting a report](./docs/images/en/lifecycle/10-export-done.png)
+
+### AWS asset sync (optional)
+
+You can also sync AWS EC2 instances and Elastic IPs into the same project. The screenshots below used a local mock endpoint, not a real account.
+
+![AWS asset sync settings](./docs/images/en/ui/09-aws-settings.png)
+
+![Synced AWS assets](./docs/images/en/ui/10-aws-assets.png)
+
 
 ## Features
 
@@ -77,7 +166,7 @@ These screenshots are from the current version of this repository running in a l
 - **Out of the box**: `docker compose up -d` boots PostgreSQL / Redis / NATS / platform with automatic DB migration and zero config files
 - **Visual configuration**: Tencent Cloud credentials, public NATS address, scanner image, default scan parameters — all stored in the database and editable in the web UI
 - **Screenshot evidence**: web assets are automatically screenshotted and archived
-- **English and Chinese UI**: the whole frontend is available in English and Simplified Chinese, follows the browser language by default and can be switched from the header or the sign-in page; backend, scanner and startup logs are in English; exported reports follow the UI language and the notification language is set under System Settings → Notifications
+- **English and Chinese UI**: the whole frontend is available in English and Simplified Chinese, defaults to English, and can be switched from the header or the sign-in page; backend, scanner and startup logs are in English; exported reports follow the UI language and the notification language is set under System Settings → Notifications
 - **AWS asset source**: read-only sync of EC2 instances and Elastic IPs into the Asset Center with the official AWS SDK for Go v2; credentials are encrypted at rest (see "AWS asset source" below)
 
 > Asset polling usage — use the command-line version first, it works better than the built-in one
