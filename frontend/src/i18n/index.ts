@@ -1,14 +1,3 @@
-/**
- * Minimal i18n for the NextAssets UI (zh / en).
- *
- * UI strings are written in Chinese in the source and wrapped in $t("..."); en.json maps them
- * to English. Placeholders use {0}, {1}... and are filled from the extra arguments.
- * Server-side texts (API messages, task logs, stored labels) go through $td(), which translates
- * known messages in either direction using server.json (Go format strings become patterns).
- *
- * The language is chosen once at startup (localStorage, then the browser language) and changing
- * it reloads the page, so module-level constants can call $t safely.
- */
 import enDict from "./en.json";
 import serverPairs from "./server.json";
 
@@ -20,13 +9,7 @@ function detect(): Lang {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === "zh" || saved === "en") return saved;
   } catch {
-    /* storage unavailable */
-  }
-  const langs = typeof navigator !== "undefined" ? (navigator.languages?.length ? navigator.languages : [navigator.language]) : [];
-  for (const l of langs) {
-    const v = (l || "").toLowerCase();
-    if (v.startsWith("zh")) return "zh";
-    if (v.startsWith("en")) return "en";
+    
   }
   return "en";
 }
@@ -39,7 +22,7 @@ export function setLang(l: Lang) {
   try {
     localStorage.setItem(STORAGE_KEY, l);
   } catch {
-    /* ignore */
+    
   }
   window.location.reload();
 }
@@ -50,17 +33,13 @@ function fill(s: string, args: unknown[]) {
   return args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (Number(i) < args.length ? String(args[Number(i)] ?? "") : m)) : s;
 }
 
-/** Translate a UI string (Chinese source text) into the current language. */
 export function $t(key: string, ...args: unknown[]): string {
   const s = lang === "en" ? EN[key] ?? key : key;
   return fill(s, args);
 }
 
-// ---------- server texts ----------
-
 type Pattern = { re: RegExp; order: number[]; out: string[]; fixed: boolean };
 
-/** Split a Go format string into literal parts and verb indexes (supports %[n]v). */
 function parseFormat(f: string) {
   const parts: string[] = [];
   const idx: number[] = [];
@@ -87,7 +66,7 @@ function compile(from: string, to: string): Pattern {
   const b = parseFormat(to);
   if (!a.idx.length) return { re: new RegExp("^" + esc(from.trim()) + "$"), order: [], out: [to], fixed: true };
   const re = new RegExp("^" + a.parts.map(esc).join("([\\s\\S]+?)") + "$");
-  // capture group k holds argument a.idx[k]; output slot j needs argument b.idx[j]
+  
   const order = b.idx.map((arg) => a.idx.indexOf(arg));
   return { re, order, out: b.parts, fixed: false };
 }
@@ -104,7 +83,7 @@ for (const [zh, en] of serverPairs as [string, string][]) {
     patternsTo.zh.push(compile(en, zh));
   }
 }
-// longer patterns first so specific messages win over generic ones
+
 for (const l of ["zh", "en"] as Lang[]) patternsTo[l].sort((x, y) => y.re.source.length - x.re.source.length);
 
 function translateLine(s: string): string {
@@ -124,10 +103,6 @@ function translateLine(s: string): string {
   return s;
 }
 
-/**
- * Translate a server-provided text (error message, log line, stored label) into the UI language
- * when it is a known message; unknown text is returned unchanged.
- */
 export function $td(s: unknown): string {
   if (s === null || s === undefined) return "";
   const str = String(s);
@@ -135,7 +110,7 @@ export function $td(s: unknown): string {
   if (str.includes("\n")) return str.split("\n").map(translateLine).join("\n");
   const direct = translateLine(str);
   if (direct !== str) return direct;
-  // "prefix: detail" messages (e.g. "Dispatch failed: <error>")
+  
   const i = str.search(/[:：]\s/);
   if (i > 0) {
     const head = translateLine(str.slice(0, i + 1) + " ");
