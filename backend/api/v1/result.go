@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -44,6 +45,75 @@ type sourceTask struct {
 type assetView struct {
 	model.Asset
 	SourceTasks []sourceTask `json:"source_tasks"`
+	Counts      assetCounts  `json:"counts"`
+}
+
+// assetCounts are per-asset scan result totals shown as list columns.
+// Sensitive/API/JS come from the arrays stored in assets.context; URL totals
+// come from asset_web_results (directory scan + crawler) in one grouped query.
+type assetCounts struct {
+	Sensitive int `json:"sensitive"`
+	API       int `json:"api"`
+	JS        int `json:"js"`
+	URLs      int `json:"urls"`
+	DirScan   int `json:"dirscan"`
+	Spider    int `json:"spider"`
+}
+
+func countNonEmpty(items []any) int {
+	n := 0
+	for _, it := range items {
+		if s, ok := it.(string); ok && s == "" {
+			continue
+		}
+		if it == nil {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
+func loadAssetCounts(db *gorm.DB, assets []model.Asset) map[int64]assetCounts {
+	out := make(map[int64]assetCounts, len(assets))
+	ids := make([]int64, 0, len(assets))
+	for i := range assets {
+		a := &assets[i]
+		ids = append(ids, a.ID)
+		var ctx struct {
+			Secret  []any `json:"secret"`
+			URLInfo []any `json:"urlinfo"`
+			JSInfo  []any `json:"jsinfo"`
+		}
+		if a.Context != "" {
+			_ = json.Unmarshal([]byte(a.Context), &ctx)
+		}
+		out[a.ID] = assetCounts{Sensitive: countNonEmpty(ctx.Secret), API: countNonEmpty(ctx.URLInfo), JS: countNonEmpty(ctx.JSInfo)}
+	}
+	if db == nil || len(ids) == 0 {
+		return out
+	}
+	var rows []struct {
+		AssetID int64
+		Kind    string
+		N       int
+	}
+	db.Table("asset_web_results").
+		Select("asset_id, kind, COUNT(*) AS n").
+		Where("asset_id IN ? AND kind IN ?", ids, []string{"dirscan", "spider"}).
+		Group("asset_id, kind").Scan(&rows)
+	for _, r := range rows {
+		c := out[r.AssetID]
+		switch r.Kind {
+		case "dirscan":
+			c.DirScan = r.N
+		case "spider":
+			c.Spider = r.N
+		}
+		c.URLs = c.DirScan + c.Spider
+		out[r.AssetID] = c
+	}
+	return out
 }
 
 func loadSourceTasks(db *gorm.DB, assetIDs []int64) map[int64][]sourceTask {
@@ -74,9 +144,10 @@ func assetsWithSourceTasks(db *gorm.DB, assets []model.Asset) []assetView {
 		ids = append(ids, assets[i].ID)
 	}
 	src := loadSourceTasks(db, ids)
+	counts := loadAssetCounts(db, assets)
 	list := make([]assetView, 0, len(assets))
 	for i := range assets {
-		list = append(list, assetView{Asset: assets[i], SourceTasks: src[assets[i].ID]})
+		list = append(list, assetView{Asset: assets[i], SourceTasks: src[assets[i].ID], Counts: counts[assets[i].ID]})
 	}
 	return list
 }
@@ -94,15 +165,7 @@ func (h *ResultHandler) taskAssets(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	ids := make([]int64, 0, len(assets))
-	for i := range assets {
-		ids = append(ids, assets[i].ID)
-	}
-	src := loadSourceTasks(h.db, ids)
-	list := make([]assetView, 0, len(assets))
-	for i := range assets {
-		list = append(list, assetView{Asset: assets[i], SourceTasks: src[assets[i].ID]})
-	}
+	list := assetsWithSourceTasks(h.db, assets)
 	c.JSON(http.StatusOK, gin.H{"list": list, "total": len(list)})
 }
 
@@ -135,15 +198,7 @@ func (h *ResultHandler) projectAssets(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-	ids := make([]int64, 0, len(assets))
-	for i := range assets {
-		ids = append(ids, assets[i].ID)
-	}
-	src := loadSourceTasks(h.db, ids)
-	list := make([]assetView, 0, len(assets))
-	for i := range assets {
-		list = append(list, assetView{Asset: assets[i], SourceTasks: src[assets[i].ID]})
-	}
+	list := assetsWithSourceTasks(h.db, assets)
 	c.JSON(http.StatusOK, gin.H{"list": list, "total": len(list)})
 }
 

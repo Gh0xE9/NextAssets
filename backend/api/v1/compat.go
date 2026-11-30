@@ -107,9 +107,24 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		buildVuln("高").Count(&high)
 		buildVuln("中").Count(&medium)
 		buildVuln("低").Count(&low)
+		// Scan result totals over the same asset scope, aggregated in SQL.
+		var rc struct {
+			Sensitive int64
+			API       int64
+			JS        int64
+		}
+		ids := buildAsset().Select("assets.id")
+		arr := func(key string) string {
+			return "(SELECT COUNT(*) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(c->'" + key + "') = 'array' THEN c->'" + key + "' ELSE '[]'::jsonb END) e WHERE e <> '')"
+		}
+		h.db.Raw("SELECT COALESCE(SUM("+arr("secret")+"),0) AS sensitive, COALESCE(SUM("+arr("urlinfo")+"),0) AS api, COALESCE(SUM("+arr("jsinfo")+"),0) AS js "+
+			"FROM (SELECT CASE WHEN context IS JSON OBJECT THEN context::jsonb ELSE '{}'::jsonb END AS c FROM assets WHERE id IN (?)) s", ids).Scan(&rc)
+		var urlTotal int64
+		h.db.Table("asset_web_results").Where("kind IN ? AND asset_id IN (?)", []string{"dirscan", "spider"}, ids).Count(&urlTotal)
 		c.JSON(http.StatusOK, gin.H{
 			"total":         assetTotal,
 			"vulnerability": gin.H{"total": vulnTotal, "critical": critical, "high": high, "medium": medium, "low": low},
+			"results":       gin.H{"sensitive": rc.Sensitive, "api": rc.API, "js": rc.JS, "urls": urlTotal},
 		})
 	})
 	a.GET("/status", func(c *gin.Context) { emptyArray(c) })
