@@ -1,4 +1,5 @@
 overrides:
   "@rc-component/util": 1.14.1
+  katex: ^0.18.2
 onlyBuiltDependencies:
   - esbuild
