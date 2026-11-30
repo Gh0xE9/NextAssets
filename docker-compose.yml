@@ -1,7 +1,13 @@
 name: nextassets
 
-# 全部业务配置存放在数据库 system_settings 表中，通过前端「系统设置」页管理。
-# 这里只有基础设施连接信息（无任何配置文件、无 .env）。
+# 业务配置存放在数据库 system_settings 表中,通过前端「系统设置」页管理。
+# 基础设施口令放在同目录的 .env 中(从 .env.example 复制并修改),不要使用默认值上线。
+#
+#   cp .env.example .env && vi .env
+#   docker compose up -d --build
+#   docker compose logs backend | grep -A3 "管理员账号"   # 首次启动时查看初始密码
+#
+# 镜像在本地从源码构建(nextassets-platform / nextassets-scanner),不依赖 Docker Hub。
 
 services:
   postgres:
@@ -9,12 +15,11 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: nextassets
-      POSTGRES_PASSWORD: nextassets
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}
       POSTGRES_DB: nextassets
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "15432:5432"   # 本地调试用;生产可删除
+    # 不映射到宿主机;需要本地调试时可临时加 "127.0.0.1:15432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nextassets"]
       interval: 5s
@@ -24,25 +29,28 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?请在 .env 中设置 REDIS_PASSWORD}"]
     volumes:
       - redis_data:/data
-    ports:
-      - "16379:6379"   # 本地调试用;生产可删除
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
 
   nats:
     image: nats:2-alpine
     restart: unless-stopped
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    # JetStream + token 认证;监控端口只在容器网络内可用
+    command: ["-js", "-sd", "/data", "-m", "8222", "--auth", "${NATS_TOKEN:?请在 .env 中设置 NATS_TOKEN}"]
     volumes:
       - nats_data:/data
     ports:
-      - "14222:4222"   # 供云端扫描节点连接;公网部署建议加防火墙规则
+      # 默认只对本机开放。远程扫描节点接入时,把 NATS_BIND 改为 0.0.0.0
+      # 并在防火墙中只放行扫描节点 IP。
+      - "${NATS_BIND:-127.0.0.1}:${NATS_PORT:-14222}:4222"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
       interval: 5s
@@ -53,7 +61,10 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-    image: gh0xe9/nextassets-platform:latest
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    image: nextassets-platform:latest
     restart: unless-stopped
     depends_on:
       postgres:
@@ -68,19 +79,29 @@ services:
       NEXTASSETS_MYSQL_HOST: postgres
       NEXTASSETS_MYSQL_PORT: 5432
       NEXTASSETS_MYSQL_USERNAME: nextassets
-      NEXTASSETS_MYSQL_PASSWORD: nextassets
+      NEXTASSETS_MYSQL_PASSWORD: ${POSTGRES_PASSWORD}
       NEXTASSETS_MYSQL_DATABASE: nextassets
       NEXTASSETS_REDIS_HOST: redis
       NEXTASSETS_REDIS_PORT: 6379
+      NEXTASSETS_REDIS_PASSWORD: ${REDIS_PASSWORD}
       NEXTASSETS_NATS_URL: nats://nats:4222
+      NEXTASSETS_NATS_TOKEN: ${NATS_TOKEN}
+      NEXTASSETS_ADMIN_USER: ${ADMIN_USER:-admin}
+      NEXTASSETS_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      NEXTASSETS_SECRET_KEY: ${SECRET_KEY:-}
     ports:
-      - "18080:8080"   # Web 平台入口
+      # Web 平台入口(需要登录)。只给本机用时改为 127.0.0.1
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-18080}:8080"
 
+  # 本机扫描节点(可选):先在「分布式节点」页创建节点,把 ID / Token 写进 .env,
+  # 然后 docker compose --profile agent up -d scanner
   scanner:
     build:
       context: .
       dockerfile: scanner/Dockerfile
-    image: gh0xe9/nextassets-scanner:latest
+      args:
+        GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+    image: nextassets-scanner:latest
     restart: unless-stopped
     profiles: ["agent"]
     depends_on:
@@ -88,8 +109,9 @@ services:
         condition: service_healthy
     environment:
       NEXTASSETS_NATS_URL: nats://nats:4222
-      NEXTASSETS_NODE_ID: 1
-      NEXTASSETS_NODE_TOKEN: ""
+      NEXTASSETS_NATS_TOKEN: ${NATS_TOKEN}
+      NEXTASSETS_NODE_ID: ${SCANNER_NODE_ID:-1}
+      NEXTASSETS_NODE_TOKEN: ${SCANNER_NODE_TOKEN:-}
       GEOLITE_CITY_PATH: /app/mmdb/GeoLite2-City.mmdb
       GEOLITE_ASN_PATH: /app/mmdb/GeoLite2-ASN.mmdb
     volumes:

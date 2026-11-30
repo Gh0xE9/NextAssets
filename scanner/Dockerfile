@@ -3,25 +3,26 @@
 #   docker build -f scanner/Dockerfile .
 
 # ---------- 阶段 1: 构建(目录布局需满足 go.mod 的 replace ../fscan) ----------
-FROM golang:1.26-bookworm AS build
+FROM golang:1.27-bookworm AS build
+ARG GOPROXY=https://proxy.golang.org,direct
+ARG DEBIAN_MIRROR=
 WORKDIR /build
 # SYN 扫描需要 libpcap(CGO)
-RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn/debian-security|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null; \
-    sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn/debian-security|g' /etc/apt/sources.list 2>/dev/null; \
+# 国内构建可传 --build-arg DEBIAN_MIRROR=mirrors.tuna.tsinghua.edu.cn
+RUN if [ -n "$DEBIAN_MIRROR" ]; then sed -i "s|deb.debian.org|$DEBIAN_MIRROR|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; fi; \
     apt-get update && apt-get install -y --no-install-recommends libpcap-dev && rm -rf /var/lib/apt/lists/*
 COPY scanner/go.mod scanner/go.sum scanner/
 COPY fscan/ fscan/
 WORKDIR /build/scanner
-ENV GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 RUN go mod download
 COPY scanner/ .
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/nextassets_scanner .
 
 # ---------- 阶段 2: 运行镜像 ----------
 FROM debian:bookworm-slim
-# 网络受限环境下使用清华 Debian 镜像源
-RUN sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn/debian-security|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null; \
-    sed -i 's|deb.debian.org|mirrors.tuna.tsinghua.edu.cn|g; s|security.debian.org|mirrors.tuna.tsinghua.edu.cn/debian-security|g' /etc/apt/sources.list 2>/dev/null; true
+ARG DEBIAN_MIRROR=
+RUN if [ -n "$DEBIAN_MIRROR" ]; then sed -i "s|deb.debian.org|$DEBIAN_MIRROR|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; fi
 RUN apt-get update && apt-get install -y --no-install-recommends \
       chromium ca-certificates tzdata curl libpcap0.8 \
     && rm -rf /var/lib/apt/lists/*
