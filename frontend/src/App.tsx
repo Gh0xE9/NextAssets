@@ -10,7 +10,6 @@ import {
   Menu,
   Result,
   Skeleton,
-  Typography,
 } from "antd";
 import type { MenuProps } from "antd";
 import { useAuth } from "./auth/AuthProvider";
@@ -34,7 +33,6 @@ import {
 import { $t } from "./i18n";
 import "./styles.css";
 const { Header, Content } = Layout;
-const { Title } = Typography;
 const HomePage = lazy(() => import("./pages/HomePage"));
 const ProjectPage = lazy(() => import("./pages/ProjectPage"));
 const AssetListPage = lazy(() => import("./pages/AssetListPage"));
@@ -172,16 +170,13 @@ function App() {
           <div className="header-inner">
             {}
             <div className="logo-section">
-              <Title level={4} style={{ margin: 0 }}>
-                <div className="logo-wrapper logo-chip">
-                  <img
-                    src="/img/logo.png"
-                    alt="NextAssets"
-                    className="logo-img"
-                    style={{ height: 32, maxWidth: 160, objectFit: "contain" }}
-                  />
-                </div>
-              </Title>
+              <div className="logo-wrapper logo-chip">
+                <img
+                  src="/img/logo.png"
+                  alt="NextAssets"
+                  className="logo-img"
+                />
+              </div>
             </div>
 
             {}

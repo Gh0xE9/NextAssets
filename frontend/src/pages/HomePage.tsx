@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Card,
@@ -26,11 +26,13 @@ import {
   DatabaseOutlined,
   ClusterOutlined,
   SearchOutlined,
+  RobotOutlined,
 } from "@ant-design/icons";
 import { Bar, Line, Pie } from "@ant-design/charts";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
+import { useQuery } from "@tanstack/react-query";
 import AICopilot from "../components/AICopilot";
 import {
   type AssetSummary,
@@ -38,11 +40,11 @@ import {
   useDashboardOverviewQuery,
 } from "../hooks/useAppQueries";
 import { listScanTasks, type DistScanTask } from "../api/dist";
-import { useQuery } from "@tanstack/react-query";
-
+import { api } from "../api";
 import { $t } from "../i18n";
 import { formatDateTime } from "../utils/format";
 import { clipLabel } from "../utils/clipLabel";
+
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
@@ -58,7 +60,7 @@ function preferReducedMotion() {
 const CHART_ANIMATION = preferReducedMotion() ? false : undefined;
 
 function isActiveTask(status?: string) {
-  return status === "running" || status === "dispatched";
+  return status === "running" || status === "dispatched" || status === "pausing";
 }
 function isQueuedTask(status?: string) {
   return status === "pending" || status === "retry_wait" || status === "interrupted";
@@ -67,7 +69,6 @@ function isQueuedTask(status?: string) {
 function HomePage() {
   const screens = Grid.useBreakpoint();
   const navigate = useNavigate();
-  const overviewLoadedRef = useRef(false);
   const {
     data: overview,
     isLoading: overviewLoading,
@@ -88,6 +89,20 @@ function HomePage() {
     queryFn: async () => listScanTasks({ limit: 12 }),
     refetchInterval: 8000,
   });
+  const { data: aiStatus } = useQuery({
+    queryKey: ["ai-status-home"],
+    queryFn: async () =>
+      (await api.get<{ enabled: boolean; configured: boolean }>("/api/ai/status", { headers: { "X-Silent": "1" } })).data,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const aiReady = !!(aiStatus?.enabled && aiStatus?.configured);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  useEffect(() => {
+    if (aiReady) setCopilotOpen(true);
+    else setCopilotOpen(false);
+  }, [aiReady]);
 
   const [localClock, setLocalClock] = useState(() => formatDateTime(new Date()));
   const [assetSearchQuery, setAssetSearchQuery] = useState("");
@@ -98,11 +113,8 @@ function HomePage() {
       { value: "ip.port=443", label: $t("ip.port 端口精确匹配") },
       { value: "ip.port IN (80,443,8080)", label: $t("ip.port IN 多端口") },
       { value: 'domain="example.com"', label: $t("domain 域名查询") },
-      { value: 'hash="c4ca4238a0b923820dcc509a6f75849b"', label: $t("hash 资产 hash") },
       { value: 'country="cn"', label: $t("country 国家") },
-      { value: 'province="福建"', label: $t("province 省份") },
       { value: 'create_time>="1989-01-01"', label: $t("create_time 创建时间") },
-      { value: 'update_time>="1989-01-01"', label: $t("update_time 更新时间") },
     ],
     []
   );
@@ -117,50 +129,19 @@ function HomePage() {
   };
 
   useEffect(() => {
-    if (overview && !overviewLoadedRef.current) {
-      overviewLoadedRef.current = true;
-    }
-  }, [overview]);
-
-  useEffect(() => {
     const t = setInterval(() => setLocalClock(formatDateTime(new Date())), 1000);
     return () => clearInterval(t);
   }, []);
 
   const isAgentOnline = (agent: { status?: string }) => agent.status === "online";
-
-  const onlineAgentCount = useMemo(
-    () => distNodes.filter((a: any) => isAgentOnline(a)).length,
+  const liveNodes = useMemo(
+    () => distNodes.filter((a: any) => a.status !== "terminated" && !a.archived_at),
     [distNodes]
   );
-  const offlineAgentCount = useMemo(
-    () => distNodes.filter((a: any) => a.status !== "online" && a.status !== "terminated" && !a.archived_at).length,
-    [distNodes]
-  );
+  const onlineAgentCount = useMemo(() => liveNodes.filter((a: any) => isAgentOnline(a)).length, [liveNodes]);
+  const offlineAgentCount = useMemo(() => liveNodes.filter((a: any) => !isAgentOnline(a)).length, [liveNodes]);
   const runningTaskCount = overview?.running_tasks ?? recentTasks.filter((t) => isActiveTask(t.status)).length;
   const queuedTaskCount = overview?.queued_tasks ?? recentTasks.filter((t) => isQueuedTask(t.status)).length;
-
-  const projectChartData = useMemo(() => {
-    if (!overview?.project_stats?.length) return [];
-    return [...overview.project_stats]
-      .sort((a, b) => b.asset_count - a.asset_count)
-      .slice(0, 8)
-      .map((p) => ({
-        name: clipLabel(p.project_name || $t("项目{0}", p.project_id)),
-        fullName: p.project_name || $t("项目 {0}", p.project_id),
-        [$t("资产")]: p.asset_count,
-        [$t("任务")]: p.task_count,
-      }));
-  }, [overview]);
-
-  const taskChartData = useMemo(() => {
-    if (!overview?.top_tasks?.length) return [];
-    return overview.top_tasks.slice(0, 8).map((t) => ({
-      name: `#${t.task_id} ${clipLabel(t.task_name || $t("任务{0}", t.task_id))}`,
-      fullName: t.task_name,
-      [$t("资产")]: t.asset_count,
-    }));
-  }, [overview]);
 
   const formatAssetDisplay = (asset: AssetSummary) => {
     const port = asset.port != null && String(asset.port).trim() !== "" ? String(asset.port) : "";
@@ -178,6 +159,32 @@ function HomePage() {
     return parts.length > 0 ? parts.join(" ") : asset.unique_key;
   };
 
+  const projectChartData = useMemo(() => {
+    if (!overview?.project_stats?.length) return [];
+    return [...overview.project_stats]
+      .sort((a, b) => b.asset_count - a.asset_count)
+      .slice(0, 6)
+      .map((p) => ({
+        name: clipLabel(p.project_name || $t("项目{0}", p.project_id), 16),
+        fullName: p.project_name || $t("项目 {0}", p.project_id),
+        [$t("资产")]: p.asset_count,
+      }));
+  }, [overview]);
+
+  const taskChartData = useMemo(() => {
+    if (!overview?.top_tasks?.length) return [];
+    return overview.top_tasks.slice(0, 6).map((t) => ({
+      name: `#${t.task_id} ${clipLabel(t.task_name || "", 12)}`,
+      fullName: t.task_name || $t("任务{0}", t.task_id),
+      [$t("资产")]: t.asset_count,
+    }));
+  }, [overview]);
+
+  const barAxis = {
+    x: { title: false, labelAutoHide: false, labelAutoEllipsis: true, size: 148, labelFontSize: 11 },
+    y: { title: false, labelFontSize: 11, grid: true },
+  };
+
   const projectBarConfig = useMemo(
     () => ({
       data: projectChartData,
@@ -186,11 +193,8 @@ function HomePage() {
       color: CHART_COLOR,
       autoFit: true,
       animation: CHART_ANIMATION,
-      appendPadding: [8, 16, 8, 8],
-      axis: {
-        x: { title: false, labelAutoHide: false, labelAutoEllipsis: true, size: 120, labelFontSize: 11 },
-        y: { title: false, labelFontSize: 11, grid: true },
-      },
+      appendPadding: [8, 20, 8, 8],
+      axis: barAxis,
       tooltip: {
         formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [
           `${d.fullName ?? d.name}`,
@@ -209,11 +213,8 @@ function HomePage() {
       color: CHART_COLOR,
       autoFit: true,
       animation: CHART_ANIMATION,
-      appendPadding: [8, 16, 8, 8],
-      axis: {
-        x: { title: false, labelAutoHide: false, labelAutoEllipsis: true, size: 120, labelFontSize: 11 },
-        y: { title: false, labelFontSize: 11, grid: true },
-      },
+      appendPadding: [8, 20, 8, 8],
+      axis: barAxis,
       tooltip: {
         formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [
           `${d.fullName ?? d.name}`,
@@ -228,19 +229,11 @@ function HomePage() {
     if (overview?.daily_new?.length) {
       return overview.daily_new.map((d) => ({ date: d.date.slice(5), value: d.count }));
     }
-    const days = Array.from({ length: 7 }, (_, i) => dayjs().subtract(6 - i, "day").format("YYYY-MM-DD"));
-    const bucket: Record<string, number> = {};
-    days.forEach((d) => {
-      bucket[d] = 0;
-    });
-    (overview?.this_week_new_assets || []).forEach((asset) => {
-      const ts = asset.first_seen_at || asset.last_seen_at;
-      if (!ts) return;
-      const d = dayjs(ts).format("YYYY-MM-DD");
-      if (bucket[d] != null) bucket[d] += 1;
-    });
-    return days.map((d) => ({ date: d.slice(5), value: bucket[d] || 0 }));
-  }, [overview?.daily_new, overview?.this_week_new_assets]);
+    return Array.from({ length: 7 }, (_, i) => ({
+      date: dayjs().subtract(6 - i, "day").format("MM-DD"),
+      value: 0,
+    }));
+  }, [overview?.daily_new]);
 
   const dailyTrendConfig = useMemo(
     () => ({
@@ -264,8 +257,8 @@ function HomePage() {
 
   const weekMixData = useMemo(
     () => [
-      { type: $t("近7天新增"), value: overview?.last7_added ?? overview?.this_week_new_assets?.length ?? 0 },
-      { type: $t("近7天变更"), value: overview?.week_updated ?? overview?.this_week_updated_assets?.length ?? 0 },
+      { type: $t("近7天新增"), value: overview?.last7_added ?? 0 },
+      { type: $t("近7天变更"), value: overview?.week_updated ?? 0 },
     ],
     [overview]
   );
@@ -286,41 +279,34 @@ function HomePage() {
     [weekMixData]
   );
 
-  const aiPanelWidth = screens.xxl ? 400 : 360;
-  const stackLayout = !screens.xl;
-
   const workTips = useMemo(() => {
     const tips: { type: "success" | "info" | "warning" | "error"; text: string }[] = [];
     if (onlineAgentCount <= 0) {
       tips.push({ type: "error", text: $t("当前没有在线扫描器，请先检查扫描节点状态。") });
-    } else {
-      tips.push({ type: "success", text: $t("当前有 {0} 个扫描器在线，可直接下发任务。", onlineAgentCount) });
     }
-    tips.push({
-      type: "info",
-      text: $t("今日新增资产 {0} 条，本周 {1} 条。", overview?.today_added ?? 0, overview?.week_added ?? 0),
-    });
-    const vulns = overview?.total_vulns ?? 0;
-    if (vulns > 0) {
-      tips.push({ type: "warning", text: $t("当前共发现 {0} 个风险项，建议在资产中心优先复核。", vulns) });
+    if ((overview?.total_vulns ?? 0) > 0) {
+      tips.push({ type: "warning", text: $t("当前共发现 {0} 个风险项，建议在资产中心优先复核。", overview?.total_vulns ?? 0) });
     }
-    return tips.slice(0, 3);
-  }, [onlineAgentCount, overview]);
+    if (queuedTaskCount > 0) {
+      tips.push({ type: "info", text: $t("有 {0} 个任务在排队，节点空闲后会自动继续。", queuedTaskCount) });
+    }
+    return tips.slice(0, 2);
+  }, [onlineAgentCount, overview, queuedTaskCount]);
 
   const kpiItems = [
-    { key: "projects", label: $t("项目数量"), value: overview?.total_projects ?? 0 },
-    { key: "tasks", label: $t("任务数量"), value: overview?.total_tasks ?? 0 },
-    { key: "assets", label: $t("资产数量"), value: overview?.total_assets ?? 0 },
+    { key: "projects", label: $t("项目"), value: overview?.total_projects ?? 0 },
+    { key: "tasks", label: $t("任务"), value: overview?.total_tasks ?? 0 },
+    { key: "assets", label: $t("资产"), value: overview?.total_assets ?? 0 },
     {
       key: "nodes",
-      label: $t("扫描器在线"),
+      label: $t("在线节点"),
       value: onlineAgentCount,
       tone: onlineAgentCount > 0 ? "ok" : "alert",
     },
-    { key: "finger", label: $t("指纹资产"), value: overview?.total_fingerprints ?? 0 },
+    { key: "finger", label: $t("指纹"), value: overview?.total_fingerprints ?? 0 },
     {
       key: "vulns",
-      label: $t("风险项"),
+      label: $t("风险"),
       value: overview?.total_vulns ?? 0,
       tone: (overview?.total_vulns ?? 0) > 0 ? "alert" : undefined,
     },
@@ -343,10 +329,13 @@ function HomePage() {
     void refetchTasks();
   };
 
+  const showAiRail = aiReady && copilotOpen && !!screens.xl;
+  const aiPanelWidth = screens.xxl ? 380 : 340;
+
   return (
-    <div className={`page-fill home-page${stackLayout ? " home-page-stack" : ""}`}>
+    <div className={`page-fill home-page${showAiRail ? "" : " home-page-full"}`}>
       <div className="home-page-main">
-        <Card size="small">
+        <Card size="small" className="home-hero-card">
           <div className="home-toolbar">
             <div className="home-toolbar-title">
               <strong>{$t("态势总览")}</strong>
@@ -354,14 +343,47 @@ function HomePage() {
                 {$t("本地时间")} {localClock}
               </span>
             </div>
-            <Button
-              size="small"
-              icon={<ReloadOutlined />}
-              onClick={refreshAll}
-              loading={overviewLoading || agentsLoading || tasksLoading}
-            >
-              {$t("刷新")}
-            </Button>
+            <Space size={8} wrap>
+              <Link to="/projects">
+                <Button size="small" icon={<ProjectOutlined />}>
+                  {$t("项目管理")}
+                </Button>
+              </Link>
+              <Link to="/scan-tasks">
+                <Button size="small" icon={<DashboardOutlined />}>
+                  {$t("扫描任务")}
+                </Button>
+              </Link>
+              <Link to="/assets">
+                <Button size="small" icon={<DatabaseOutlined />}>
+                  {$t("资产列表")}
+                </Button>
+              </Link>
+              <Link to="/nodes">
+                <Button size="small" icon={<ClusterOutlined />}>
+                  {$t("分布式节点")}
+                </Button>
+              </Link>
+              {!aiReady ? (
+                <Link to="/settings">
+                  <Button size="small" icon={<RobotOutlined />}>
+                    {$t("启用 AI 助手")}
+                  </Button>
+                </Link>
+              ) : screens.xl ? (
+                <Button size="small" icon={<RobotOutlined />} onClick={() => setCopilotOpen((v) => !v)}>
+                  {copilotOpen ? $t("收起助手") : $t("展开助手")}
+                </Button>
+              ) : null}
+              <Button
+                size="small"
+                icon={<ReloadOutlined />}
+                onClick={refreshAll}
+                loading={overviewLoading || agentsLoading || tasksLoading}
+              >
+                {$t("刷新")}
+              </Button>
+            </Space>
           </div>
 
           {overviewError ? (
@@ -378,6 +400,22 @@ function HomePage() {
             />
           ) : null}
 
+          {!aiReady ? (
+            <Alert
+              type="info"
+              showIcon
+              className="home-ai-hint"
+              style={{ marginTop: 12 }}
+              message={$t("AI 助手未启用")}
+              description={
+                <span>
+                  {$t("在")} <Link to="/settings">{$t("系统设置 · AI 助手")}</Link>{" "}
+                  {$t("中填写接口地址、API Key 和模型并开启后即可对话。")}
+                </span>
+              }
+            />
+          ) : null}
+
           <Spin spinning={overviewLoading || agentsLoading}>
             <div className="home-kpi-grid" style={{ marginTop: 12 }}>
               {kpiItems.map((item) => (
@@ -385,11 +423,7 @@ function HomePage() {
                   <div className="home-kpi-label">{item.label}</div>
                   <div
                     className={`home-kpi-value${
-                      "tone" in item && item.tone === "alert"
-                        ? " is-alert"
-                        : "tone" in item && item.tone === "ok"
-                          ? " is-ok"
-                          : ""
+                      "tone" in item && item.tone === "alert" ? " is-alert" : "tone" in item && item.tone === "ok" ? " is-ok" : ""
                     }`}
                   >
                     {item.value}
@@ -398,49 +432,40 @@ function HomePage() {
               ))}
             </div>
 
-            <div className="home-ops" style={{ marginTop: 12 }}>
-              <div>
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  {$t("运营态势")}
-                </Text>
-                <div className="home-ops-metrics" style={{ marginTop: 8 }}>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("在线节点")}</span>
-                    <span className="home-ops-metric-value">{onlineAgentCount}</span>
-                  </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("离线节点")}</span>
-                    <span className="home-ops-metric-value">{offlineAgentCount}</span>
-                  </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("运行中任务")}</span>
-                    <span className="home-ops-metric-value">{runningTaskCount}</span>
-                  </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("排队任务")}</span>
-                    <span className="home-ops-metric-value">{queuedTaskCount}</span>
-                  </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("今日新增")}</span>
-                    <span className="home-ops-metric-value">{overview?.today_added ?? 0}</span>
-                  </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("本周新增")}</span>
-                    <span className="home-ops-metric-value">{overview?.week_added ?? 0}</span>
-                  </div>
-                </div>
+            <div className="home-ops-strip">
+              <div className="home-ops-pill">
+                <span className="home-ops-pill-label">{$t("运行中")}</span>
+                <strong>{runningTaskCount}</strong>
               </div>
-              <div>
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  {$t("状态提示")}
-                </Text>
-                <Space direction="vertical" size={8} style={{ width: "100%", marginTop: 8 }}>
-                  {workTips.map((tip, idx) => (
-                    <Alert key={`tip_${idx}`} type={tip.type} showIcon message={tip.text} style={{ padding: "4px 10px" }} />
-                  ))}
-                </Space>
+              <div className="home-ops-pill">
+                <span className="home-ops-pill-label">{$t("排队中")}</span>
+                <strong>{queuedTaskCount}</strong>
+              </div>
+              <div className="home-ops-pill">
+                <span className="home-ops-pill-label">{$t("离线节点")}</span>
+                <strong>{offlineAgentCount}</strong>
+              </div>
+              <div className="home-ops-pill">
+                <span className="home-ops-pill-label">{$t("今日新增")}</span>
+                <strong>{overview?.today_added ?? 0}</strong>
+              </div>
+              <div className="home-ops-pill">
+                <span className="home-ops-pill-label">{$t("本周新增")}</span>
+                <strong>{overview?.week_added ?? 0}</strong>
+              </div>
+              <div className="home-ops-pill">
+                <span className="home-ops-pill-label">{$t("活跃资产")}</span>
+                <strong>{overview?.active_assets ?? 0}</strong>
               </div>
             </div>
+
+            {workTips.length ? (
+              <div className="home-tips">
+                {workTips.map((tip, idx) => (
+                  <Alert key={`tip_${idx}`} type={tip.type} showIcon message={tip.text} />
+                ))}
+              </div>
+            ) : null}
           </Spin>
         </Card>
 
@@ -464,46 +489,17 @@ function HomePage() {
             />
           </AutoComplete>
           <div className="home-search-hints">
-            {assetSearchOptions.slice(0, 6).map((item) => (
-              <Tag
-                key={item.value}
-                className="home-search-hint"
-                onClick={() => submitAssetSearch(item.value)}
-              >
+            {assetSearchOptions.map((item) => (
+              <Tag key={item.value} className="home-search-hint" onClick={() => submitAssetSearch(item.value)}>
                 {item.value}
               </Tag>
             ))}
           </div>
         </Card>
 
-        <Card size="small" title={$t("快捷入口")}>
-          <div className="home-shortcuts">
-            <Link to="/projects">
-              <Button size="small" icon={<ProjectOutlined />}>
-                {$t("项目管理")}
-              </Button>
-            </Link>
-            <Link to="/scan-tasks">
-              <Button size="small" icon={<DashboardOutlined />}>
-                {$t("扫描任务")}
-              </Button>
-            </Link>
-            <Link to="/assets">
-              <Button size="small" icon={<DatabaseOutlined />}>
-                {$t("资产列表")}
-              </Button>
-            </Link>
-            <Link to="/nodes">
-              <Button size="small" icon={<ClusterOutlined />}>
-                {$t("分布式节点")}
-              </Button>
-            </Link>
-          </div>
-        </Card>
-
         <Row gutter={[12, 12]}>
-          <Col xs={24} lg={12} xxl={8} style={{ minWidth: 0 }}>
-            <Card size="small" title={$t("项目资产分布")} style={{ height: "100%" }}>
+          <Col xs={24} lg={12} xl={8} style={{ minWidth: 0 }}>
+            <Card size="small" title={$t("项目资产分布")} className="home-panel">
               {projectChartData.length === 0 ? (
                 <div className="home-chart-empty">
                   <Empty description={$t("暂无项目数据")} />
@@ -515,8 +511,8 @@ function HomePage() {
               )}
             </Card>
           </Col>
-          <Col xs={24} lg={12} xxl={8} style={{ minWidth: 0 }}>
-            <Card size="small" title={$t("任务资产Top")} style={{ height: "100%" }}>
+          <Col xs={24} lg={12} xl={8} style={{ minWidth: 0 }}>
+            <Card size="small" title={$t("任务资产Top")} className="home-panel">
               {taskChartData.length === 0 ? (
                 <div className="home-chart-empty">
                   <Empty description={$t("暂无任务数据")} />
@@ -528,9 +524,24 @@ function HomePage() {
               )}
             </Card>
           </Col>
-          <Col xs={24} lg={12} xxl={8} style={{ minWidth: 0 }}>
+          <Col xs={24} lg={12} xl={8} style={{ minWidth: 0 }}>
+            <Card size="small" title={$t("近7天新增/变更占比")} className="home-panel">
+              <div className="home-chart">
+                <Pie {...weekMixConfig} />
+              </div>
+            </Card>
+          </Col>
+          <Col xs={24} lg={12} xl={14} style={{ minWidth: 0 }}>
+            <Card size="small" title={$t("每日新增趋势")} className="home-panel">
+              <div className="home-chart">
+                <Line {...dailyTrendConfig} />
+              </div>
+            </Card>
+          </Col>
+          <Col xs={24} xl={10} style={{ minWidth: 0 }}>
             <Card
               size="small"
+              className="home-panel"
               title={$t("实时资产动态")}
               extra={
                 <Link to="/assets">
@@ -539,9 +550,8 @@ function HomePage() {
                   </Button>
                 </Link>
               }
-              style={{ height: "100%" }}
             >
-              <div className="home-chart" style={{ overflow: "auto" }}>
+              <div className="home-chart home-chart-scroll">
                 <List
                   className="home-live-list"
                   size="small"
@@ -550,13 +560,13 @@ function HomePage() {
                     <List.Item>
                       <Link
                         to={`/assets/${item.id}`}
-                        style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}
+                        className="home-live-link"
                       >
-                        <LinkOutlined style={{ flexShrink: 0, color: "#64748b" }} />
-                        <Text ellipsis={{ tooltip: formatAssetDisplay(item) }} style={{ flex: 1, minWidth: 0 }}>
+                        <LinkOutlined className="home-live-icon" />
+                        <Text ellipsis={{ tooltip: formatAssetDisplay(item) }} className="home-live-text">
                           {formatAssetDisplay(item)}
                         </Text>
-                        <Tag style={{ flexShrink: 0, marginInlineEnd: 0 }}>{$t("新增")}</Tag>
+                        <Tag className="home-live-tag">{$t("新增")}</Tag>
                       </Link>
                     </List.Item>
                   )}
@@ -565,56 +575,28 @@ function HomePage() {
               </div>
             </Card>
           </Col>
-          <Col xs={24} lg={12} style={{ minWidth: 0 }}>
-            <Card size="small" title={$t("每日新增趋势")} style={{ height: "100%" }}>
-              {dailyNewTrend.length === 0 ? (
-                <div className="home-chart-empty">
-                  <Empty description={$t("暂无趋势数据")} />
-                </div>
-              ) : (
-                <div className="home-chart">
-                  <Line {...dailyTrendConfig} />
-                </div>
-              )}
-            </Card>
-          </Col>
-          <Col xs={24} lg={12} style={{ minWidth: 0 }}>
-            <Card size="small" title={$t("近7天新增/变更占比")} style={{ height: "100%" }}>
-              <div className="home-chart">
-                <Pie {...weekMixConfig} />
-              </div>
-            </Card>
-          </Col>
         </Row>
 
         <Row gutter={[12, 12]}>
           <Col xs={24} lg={8} style={{ minWidth: 0 }}>
-            <Card size="small" title={$t("资产概览")} style={{ height: "100%" }}>
+            <Card size="small" title={$t("资产概览")} className="home-panel">
               <Spin spinning={overviewLoading}>
-                <div className="home-ops-metrics">
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("独立 IP")}</span>
-                    <span className="home-ops-metric-value">{overview?.unique_ips ?? 0}</span>
+                <div className="home-mini-grid">
+                  <div className="home-mini">
+                    <span>{$t("独立 IP")}</span>
+                    <strong>{overview?.unique_ips ?? 0}</strong>
                   </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("独立域名")}</span>
-                    <span className="home-ops-metric-value">{overview?.unique_domains ?? 0}</span>
+                  <div className="home-mini">
+                    <span>{$t("独立域名")}</span>
+                    <strong>{overview?.unique_domains ?? 0}</strong>
                   </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("国家/地区")}</span>
-                    <span className="home-ops-metric-value">{overview?.countries ?? 0}</span>
+                  <div className="home-mini">
+                    <span>{$t("国家/地区")}</span>
+                    <strong>{overview?.countries ?? 0}</strong>
                   </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("离线资产")}</span>
-                    <span className="home-ops-metric-value">{overview?.inactive_assets ?? 0}</span>
-                  </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("活跃资产")}</span>
-                    <span className="home-ops-metric-value">{overview?.active_assets ?? 0}</span>
-                  </div>
-                  <div className="home-ops-metric">
-                    <span className="home-ops-metric-label">{$t("本月新增")}</span>
-                    <span className="home-ops-metric-value">{overview?.month_added ?? 0}</span>
+                  <div className="home-mini">
+                    <span>{$t("离线资产")}</span>
+                    <strong>{overview?.inactive_assets ?? 0}</strong>
                   </div>
                 </div>
               </Spin>
@@ -623,6 +605,7 @@ function HomePage() {
           <Col xs={24} lg={8} style={{ minWidth: 0 }}>
             <Card
               size="small"
+              className="home-panel"
               title={$t("最近任务")}
               extra={
                 <Link to="/scan-tasks">
@@ -631,7 +614,6 @@ function HomePage() {
                   </Button>
                 </Link>
               }
-              style={{ height: "100%" }}
             >
               <Spin spinning={tasksLoading}>
                 {recentTasks.length === 0 ? (
@@ -640,14 +622,11 @@ function HomePage() {
                   <List
                     className="home-live-list"
                     size="small"
-                    dataSource={recentTasks.slice(0, 8)}
+                    dataSource={recentTasks.slice(0, 7)}
                     renderItem={(task) => (
                       <List.Item>
-                        <Link
-                          to={`/tasks/${task.id}`}
-                          style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}
-                        >
-                          <Text ellipsis style={{ flex: 1, minWidth: 0 }}>
+                        <Link to={`/tasks/${task.id}`} className="home-live-link">
+                          <Text ellipsis className="home-live-text">
                             {task.name || $t("任务{0}", task.id)}
                           </Text>
                           {taskStatusTag(task)}
@@ -662,6 +641,7 @@ function HomePage() {
           <Col xs={24} lg={8} style={{ minWidth: 0 }}>
             <Card
               size="small"
+              className="home-panel"
               title={
                 <Space size={8}>
                   <span>{$t("扫描器通联")}</span>
@@ -671,18 +651,17 @@ function HomePage() {
               extra={
                 <Button type="text" size="small" icon={<ReloadOutlined />} onClick={() => refetchAgents()} loading={agentsLoading} />
               }
-              style={{ height: "100%" }}
             >
               <Spin spinning={agentsLoading}>
-                {distNodes.length === 0 ? (
+                {liveNodes.length === 0 ? (
                   <Empty description={$t("暂无扫描器")} image={Empty.PRESENTED_IMAGE_SIMPLE} />
                 ) : (
                   <div>
-                    {distNodes.slice(0, 8).map((a: any) => {
+                    {liveNodes.slice(0, 6).map((a: any) => {
                       const online = isAgentOnline(a);
                       return (
                         <div className="home-node-row" key={a.id}>
-                          <div style={{ minWidth: 0 }}>
+                          <div className="home-node-main">
                             <Space size={8}>
                               <Badge status={online ? "success" : "default"} />
                               <Text strong ellipsis>
@@ -696,7 +675,7 @@ function HomePage() {
                               </span>
                             </div>
                           </div>
-                          <Tag style={{ marginInlineEnd: 0 }}>{online ? $t("在线") : $t("离线")}</Tag>
+                          <Tag className="home-live-tag">{online ? $t("在线") : $t("离线")}</Tag>
                         </div>
                       );
                     })}
@@ -708,17 +687,11 @@ function HomePage() {
         </Row>
       </div>
 
-      <div
-        className="home-page-ai"
-        style={{
-          width: stackLayout ? "100%" : aiPanelWidth,
-          flex: stackLayout ? "0 0 auto" : `0 0 ${aiPanelWidth}px`,
-        }}
-      >
-        <div style={{ flex: 1, minHeight: 0, height: "100%", width: "100%" }}>
-          <AICopilot copilotOpen={true} setCopilotOpen={() => {}} panelWidth={stackLayout ? "100%" : aiPanelWidth} />
+      {showAiRail ? (
+        <div className="home-page-ai" style={{ width: aiPanelWidth, flex: `0 0 ${aiPanelWidth}px` }}>
+          <AICopilot copilotOpen={true} setCopilotOpen={setCopilotOpen} panelWidth={aiPanelWidth} />
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

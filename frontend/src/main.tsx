@@ -41,7 +41,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
             wireframe: false,
           },
           components: {
-            Layout: { headerBg: "#ffffff", headerHeight: 52, bodyBg: "#f4f6f9" },
+            Layout: { headerBg: "#ffffff", headerHeight: 56, bodyBg: "#f4f6f9" },
             Menu: { itemBorderRadius: 4, horizontalItemSelectedColor: "#1d4ed8", horizontalItemHoverColor: "#1d4ed8" },
             Card: { borderRadiusLG: 6, headerHeight: 44, paddingLG: 16 },
             Button: { borderRadius: 6, controlHeight: 32, controlHeightSM: 28, paddingInline: 12 },

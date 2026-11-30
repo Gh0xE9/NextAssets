@@ -1098,5 +1098,9 @@
  "排队中": "Queued",
  "最近任务": "Recent tasks",
  "暂无任务": "No tasks yet",
- "查看全部": "View all"
+ "查看全部": "View all",
+ "收起助手": "Hide assistant",
+ "展开助手": "Show assistant",
+ "有 {0} 个任务在排队，节点空闲后会自动继续。": "{0} task(s) are queued and will continue when a node is free.",
+ "风险": "Risks"
 }
