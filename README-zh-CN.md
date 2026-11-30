@@ -33,7 +33,7 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 
 ## 界面截图(开源版)
 
-以下截图来自本仓库当前版本,运行在本机演示环境中:扫描目标都是本机起的服务,AWS 数据来自本机的 moto 模拟端点,不涉及真实云账号。界面语言默认跟随浏览器,也可以在右上角切换中文 / English。
+以下界面截图已于 2026 年 11 月 30 日更新。控制台、资产中心、任务详情和节点列表来自对团队自有域名 `gh0xe9.top` 的授权测绘，使用 2 台腾讯云 2C2G 扫描节点。AWS 画面仍来自本机 moto 模拟端点，不是真实云账号。界面语言可在右上角切换中文 / English。
 
 | | |
 | --- | --- |
@@ -49,6 +49,15 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 | AWS 资产同步 | 同步后的 AWS 资产 |
 | ![切换界面语言](./docs/images/zh/ui/11-language-switch.png) |  |
 | 切换界面语言 |  |
+
+同一轮云上测绘的步骤截图如下（凭证已脱敏）：
+
+![云节点下发表单](./docs/images/live/04-cloud-node-dispatch-form-2c2g.png)
+
+![云节点在线](./docs/images/live/07-nodes-cloud-nodes-online.png)
+
+![任务完成](./docs/images/live/15-task-detail-completed.png)
+
 
 ## 功能特性
 
@@ -83,6 +92,8 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 ## Lite版本部署
 
 下面是当前版本(平台 + 分布式扫描节点,全部本地构建镜像)从零部署的完整步骤。每一步的截图都来自一次真实部署:Debian 13 + Docker 26.1 + Compose 2.26,终端和浏览器都在同一台桌面上操作。截图中的口令、Token 和账户种子已打码。
+
+当前版本需要先把 `.env.example` 复制为 `.env` 并填好必要密钥，再执行 `docker compose up`。自动生成 `.env` 是后续计划，尚未包含在本版本中。
 
 ### 0. 准备环境
 
@@ -264,6 +275,63 @@ docker compose logs --tail 50 scanner                     # 节点日志
 
 **业务配置存放在数据库 `system_settings` 表,在「系统设置」页面修改**:默认扫描参数、失败重试与中断续扫、变化通知渠道、扫描节点镜像与接入地址(`platform.public_nats_url`)、腾讯云凭证、AWS 凭证、AI 助手接口、通知语言。密钥类配置只写不读,设置 `SECRET_KEY` 后加密存储。
 
+
+### 云节点下发（腾讯云）
+
+在「系统设置 → 云节点」保存一个或多个腾讯云账号（密钥只写，设置 `SECRET_KEY` 后加密存储）。镜像、VPC、子网和安全组可以留空，平台会自动选择可用的 Ubuntu 镜像和默认网络，系统盘默认 20 GB。
+
+云主机拿不到你本机的 Docker 镜像，需要在「系统设置 → 扫描节点」填写镜像下载地址（`scanner.image_url`，实例可访问的 HTTPS 归档，开机后 `docker load`），以及节点接入地址（`platform.public_nats_url`）。若平台没有公网入口，用下面的 frp 把本机 NATS `127.0.0.1:14222` 转出去，再把公网 `nats://` 地址填在接入地址中。
+
+然后打开「分布式节点 → 云节点」，按云上实时可售规则选择机型。2026 年 11 月 30 日在 `ap-guangzhou` 的实机验证中，没有 1C1G / 1C2G，最低可售规则是 2C2G（`S5.MEDIUM2`）。填写数量并确认计费提示后下发；cloud-init 会安装扫描器并经 NATS 注册。用完后请销毁实例，避免继续计费。
+
+![节点接入地址](./docs/images/live/03-settings-scanner-node-connect-address.png)
+
+![下发表单](./docs/images/live/04-cloud-node-dispatch-form-2c2g.png)
+
+![云节点在线](./docs/images/live/07-nodes-cloud-nodes-online.png)
+
+### 用 frp 转发 NATS
+
+当平台把 NATS 绑在 `127.0.0.1`、自身又没有公网入口时，可在一台有公网 IP 的主机上运行 [frp](https://github.com/fatedier/frp) **v0.72.0**（若写成 `0.0.72.0`，对应的就是这个上游版本）。frps 与 frpc 必须同一版本。
+
+在有公网 IP 的主机上：
+
+```toml
+# frps.toml
+bindPort = 7000
+auth.token = "replace-with-a-long-random-token"
+```
+
+在平台主机上转发本地 NATS：
+
+```toml
+# frpc.toml
+serverAddr = "YOUR_FRPS_PUBLIC_IP"
+serverPort = 7000
+auth.token = "replace-with-a-long-random-token"
+
+[[proxies]]
+name = "nats"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 14222
+remotePort = 14222
+```
+
+然后将节点接入地址设为 `nats://YOUR_FRPS_PUBLIC_IP:14222`。请用防火墙限制来源，不要把含真实令牌的配置提交到 Git。
+
+### 资产中心
+
+资产列表为单行紧凑显示（约 40px）。刷新按钮旁的齿轮可选择显示哪些列，设置保存在浏览器中。敏感信息、API 接口、URL、JS 文件的数量会作为列和顶部卡片显示；数量为 0 时为灰色，点击数字进入对应详情页签。当前数据模型里漏洞尚未关联到单条资产，所以没有按资产统计的漏洞数。
+
+![资产中心](./docs/images/zh/ui/03-assets.png)
+
+### 批量操作
+
+资产、任务、项目和节点列表支持勾选、Shift 连选和批量操作条（导出、打标签、批量删除；任务还可暂停、恢复、重试、取消）。任务中心的项目 / 状态 / 节点筛选支持多值。新建任务时：不选节点由平台自动分配，选 1 个即固定该节点，选 2 个及以上或打开分片开关则在这些节点之间拆分目标。
+
+![任务多选](./docs/images/zh/ops/tasks-selected.png)
+
 ### 伸缩策略
 
 「分布式节点 → 伸缩策略」用于自动维持一组云扫描节点，不需要手动下发。选择云账号、可选的地域和主机规则（例如 `2C2G`）后，可以设置：
@@ -277,6 +345,8 @@ docker compose logs --tail 50 scanner                     # 节点日志
 控制器约每 45 秒检查一次，并通过 Redis 锁保证多副本时只有一个后端在执行。它会对比策略、在线节点和云账号的实例列表：策略节点的云主机消失或停止、创建后 15 分钟内没有心跳、或离线超过 10 分钟时，节点会被标记为离线并自动补开新机器。该节点上已下发或运行中的任务会转为「已中断」并重新排队，从断点续扫到其他在线节点（通常就是新节点）：已完成的目标会被跳过，旧执行晚到的结果会被丢弃，不会重复扫描。策略开启时，即使关闭了 `scan.auto_resume`，中断的任务也会自动续扫。
 
 控制器只销毁自己创建、且没有运行中任务的节点；手动下发的云节点和本地节点永远不会被销毁。「预演」会显示控制器此刻会做什么，但不会创建或销毁任何实例；「伸缩事件」表记录每次扩容、缩容、替换和错误。想在不产生云费用的情况下体验，可以用 `NEXTASSETS_AUTOSCALE_FAKE=1` 启动后端，此时云节点页面和控制器都使用内存中的模拟云。
+
+下面的截图在模拟云（`NEXTASSETS_AUTOSCALE_FAKE=1`）中拍摄，用于展示界面、不产生费用；测试条已裁掉。
 
 ![伸缩策略](./docs/images/zh/autoscale/autoscale-policy.png)
 

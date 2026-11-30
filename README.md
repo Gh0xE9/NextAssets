@@ -29,7 +29,7 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 
 ## Screenshots
 
-These screenshots are from the current version of this repository running in a local demo environment: every scan target is a service started on the same machine, and the AWS data comes from a local moto mock endpoint, not a real cloud account. The UI language defaults to English and can be switched between English and 中文 in the top-right corner.
+The interface screenshots below were updated on 30 November 2026. Dashboard, Asset Center, task detail and node list come from an authorized scan of the team’s domain `gh0xe9.top` on two Tencent Cloud 2C2G scanner nodes. AWS shots still use a local moto mock, not a real cloud account. The UI language can be switched between English and 中文 in the top-right corner.
 
 | | |
 | --- | --- |
@@ -45,6 +45,15 @@ These screenshots are from the current version of this repository running in a l
 | AWS asset sync | Synced AWS assets |
 | ![Switching the UI language](./docs/images/en/ui/11-language-switch.png) |  |
 | Switching the UI language |  |
+
+The following shots are from that same cloud walkthrough (Chinese UI unless noted). Credentials are redacted.
+
+![Cloud dispatch form](./docs/images/live/04-cloud-node-dispatch-form-2c2g.png)
+
+![Cloud nodes online](./docs/images/live/07-nodes-cloud-nodes-online-en.png)
+
+![Completed task](./docs/images/live/15-task-detail-completed-en.png)
+
 
 ## Product lifecycle
 
@@ -176,6 +185,8 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 ## Lite Deployment
 
 Step-by-step deployment of the current version (platform + distributed scanner nodes, all images built locally). Every screenshot comes from a real deployment on Debian 13 with Docker 26.1 and Compose 2.26, with the terminal and browser on the same desktop. Passwords, tokens and the account seed are redacted in the screenshots.
+
+Copy `.env.example` to `.env` and fill in the required secrets before `docker compose up`. Automatic `.env` generation is a planned follow-up and is not included in this build.
 
 ### 0. Prerequisites
 
@@ -361,9 +372,60 @@ docker compose logs --tail 50 scanner                     # node log
 
 You can save one or more named Tencent Cloud accounts and one or more named AWS accounts under System Settings → Cloud nodes (Tencent Cloud) and System Settings → AWS. Each account needs credentials and a default region. Image, VPC, subnet and security group IDs are optional overrides; when they are left empty, the platform looks up a usable Ubuntu image and a default network automatically. Secrets are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; a change to one account does not rewrite the others.
 
-To dispatch scanner nodes, open Nodes → Cloud nodes, select the account(s) to use, then pick a host rule (for example `2C2G` or `2g2c`) from the live sellable types on those accounts, and set how many instances to create in each selected account. The platform chooses a matching instance type, image and network, records a scanner node, starts a pay-as-you-go CVM or EC2 instance, and cloud-init installs and registers the scanner over NATS after boot. The resulting nodes appear on the Nodes page. Failures are reported per account; a problem in one account does not cancel work already submitted on the others. If an image or network cannot be resolved automatically, the UI shows a clear error instead of asking you to fill raw cloud IDs for every dispatch.
+To dispatch scanner nodes, first set the node connect address (`platform.public_nats_url`) and a scanner image download URL (`scanner.image_url`, an HTTPS archive the instance can `docker load`) under System Settings → Scanner nodes. Cloud hosts cannot use an image that exists only on your laptop. If the platform has no public ingress, forward local NATS `127.0.0.1:14222` with frp (see below) and put the public `nats://` URL in the connect address.
+
+Then open Nodes → Cloud nodes, select the account(s) to use, pick a host rule from the live sellable types (in the 30 November 2026 walkthrough, 1C1G and 1C2G were not offered in `ap-guangzhou`; the lowest rule was `2C2G` / `S5.MEDIUM2`), and set how many instances to create. The platform chooses a matching instance type, an Ubuntu image and a default network when those fields are left empty, records a scanner node, starts a pay-as-you-go instance with a 20 GB system disk, and cloud-init installs and registers the scanner over NATS after boot. The resulting nodes appear on the Nodes page. Failures are reported per account; a problem in one account does not cancel work already submitted on the others. Terminate the instances when you are done.
+
+![Node connect address](./docs/images/live/03-settings-scanner-node-connect-address.png)
+
+![Dispatch form](./docs/images/live/04-cloud-node-dispatch-form-2c2g.png)
+
+![Cloud nodes online](./docs/images/live/07-nodes-cloud-nodes-online-en.png)
 
 AWS accounts used for node dispatch need IAM permission to list instance types, images and networks, and to run, describe, tag and terminate instances (see [docs/aws.md](docs/aws.md)). Do not point these accounts at third-party scan targets; only provision nodes in accounts you own.
+
+
+### Reach NATS with frp
+
+When the platform binds NATS to `127.0.0.1` and has no public ingress, run [frp](https://github.com/fatedier/frp) **v0.72.0** (a version written as `0.0.72.0` refers to this release) on both sides. frps and frpc must be the same version.
+
+On a host with a public IP:
+
+```toml
+# frps.toml
+bindPort = 7000
+auth.token = "replace-with-a-long-random-token"
+```
+
+On the platform host, forward local NATS:
+
+```toml
+# frpc.toml
+serverAddr = "YOUR_FRPS_PUBLIC_IP"
+serverPort = 7000
+auth.token = "replace-with-a-long-random-token"
+
+[[proxies]]
+name = "nats"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 14222
+remotePort = 14222
+```
+
+Then set the node connect address to `nats://YOUR_FRPS_PUBLIC_IP:14222`. Restrict firewall sources to the platform and the scanner nodes. Do not commit a real token.
+
+### Asset Center
+
+Asset rows are a single compact line (about 40px). A gear button next to Refresh chooses which columns are visible; the choice is stored in the browser. Per-asset counts for sensitive findings, API endpoints, URLs and JavaScript files appear as columns and as header cards. A count of zero is grey; clicking a count opens the matching detail tab. Vulnerability counts are not yet available per asset because findings are not linked to a single asset in the current data model.
+
+![Asset Center](./docs/images/en/ui/03-assets.png)
+
+### Batch operations
+
+Asset, task, project and node lists support checkboxes, Shift-click ranges and a selection bar (export, tags and batch delete; tasks also offer pause, resume, retry and cancel). Filters on Task Center (project, status, node) accept multiple values. On the new-task wizard, selecting no node assigns work automatically, one node pins the task, and two or more (or the shard toggle) split targets across those nodes.
+
+![Task multi-select](./docs/images/zh/ops/tasks-selected.png)
 
 ### Auto-scaling policy
 
@@ -378,6 +440,8 @@ Nodes → Auto-scaling keeps a pool of cloud scanner nodes alive without manual 
 About every 45 seconds the controller, which holds a Redis leader lock so only one backend replica acts, compares the policy with the online nodes and the account's instance list. A policy node whose instance disappeared or stopped, never sent a heartbeat within 15 minutes, or stayed offline for 10 minutes is marked offline and replaced. Its dispatched or running tasks are requeued as *interrupted* and resume from their checkpoint on another online node (usually the new one): completed targets are skipped, and late results from the old attempt are discarded, so nothing is scanned twice. While the policy is on, interrupted tasks resume even if `scan.auto_resume` is off.
 
 The controller only terminates nodes that it created itself and that have no running task. Manually dispatched cloud nodes and local nodes are never terminated. **Dry run** shows what the controller would do right now without touching the cloud, and the events table records every scale-up, scale-down, replacement and error. To try the feature without a cloud bill, start the backend with `NEXTASSETS_AUTOSCALE_FAKE=1`: the cloud pages and the controller then use an in-memory simulated cloud.
+
+The screenshot below used the simulated cloud (`NEXTASSETS_AUTOSCALE_FAKE=1`) so the UI can be shown without a bill; the test-mode banner was removed.
 
 ![Auto-scaling policy](./docs/images/en/autoscale/autoscale-policy.png)
 
