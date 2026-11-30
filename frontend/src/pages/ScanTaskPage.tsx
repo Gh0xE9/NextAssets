@@ -18,6 +18,10 @@ import {
 import {
   PlusOutlined,
   ReloadOutlined,
+  StopOutlined,
+  PauseOutlined,
+  CaretRightOutlined,
+  RedoOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import {
@@ -27,11 +31,14 @@ import {
   listNodes,
   listProjectsV1,
   listScanTasks,
+  batchScanTasks,
   taskTargets,
 } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 
-import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions } from "../components/TaskControls";
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions, CANCELLABLE, PAUSABLE, RESUMABLE } from "../components/TaskControls";
+import SelectionBar from "../components/SelectionBar";
+import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
 import { $t } from "../i18n";
 import { formatDateTime } from "../utils/format";
 const { Text } = Typography;
@@ -63,9 +70,9 @@ function ScanTaskPage() {
   const [tasks, setTasks] = useState<DistScanTask[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [filterProject, setFilterProject] = useState<string>("all");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [filterNode, setFilterNode] = useState<string>("all");
+  const [filterProject, setFilterProject] = useState<string[]>([]);
+  const [filterStatus, setFilterStatus] = useState<string[]>([]);
+  const [filterNode, setFilterNode] = useState<string[]>([]);
   const [nameSearch, setNameSearch] = useState("");
 
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -91,9 +98,7 @@ function ScanTaskPage() {
   const loadTasks = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const params =
-        filterProject !== "all" ? { project_id: Number(filterProject) } : undefined;
-      const list = await listScanTasks(params);
+      const list = await listScanTasks(filterProject.length ? { project_id: filterProject } : undefined);
       setTasks(list);
     } catch (err) {
       if (!silent) console.error($t("加载任务中心失败"), err);
@@ -129,8 +134,8 @@ function ScanTaskPage() {
   }, [hasActive, loadTasks]);
 
   const filteredTasks = tasks.filter((t) => {
-    if (filterStatus !== "all" && (t.status ?? "") !== filterStatus) return false;
-    if (filterNode !== "all" && String(t.node_id ?? "") !== filterNode) return false;
+    if (filterStatus.length && !filterStatus.includes(t.status ?? "")) return false;
+    if (filterNode.length && !filterNode.includes(String(t.node_id ?? ""))) return false;
     if (nameSearch.trim()) {
       const kw = nameSearch.trim().toLowerCase();
       const hay = `${t.name ?? ""} ${t.id}`.toLowerCase();
@@ -138,6 +143,43 @@ function ScanTaskPage() {
     }
     return true;
   });
+
+  const taskKey = (r: DistScanTask) => r.id;
+  const taskSel = useRowSelection(filteredTasks, taskKey);
+  const selectedTasks = filteredTasks.filter((t) => taskSel.selected.includes(t.id));
+  const canCancel = selectedTasks.some((t) => CANCELLABLE.includes(t.status ?? ""));
+  const canPause = selectedTasks.some((t) => PAUSABLE.includes(t.status ?? ""));
+  const canResume = selectedTasks.some((t) => RESUMABLE.includes(t.status ?? ""));
+  const canRetry = selectedTasks.some((t) => (t.status ?? "") === "failed");
+
+  const runBatch = async (action: "cancel" | "pause" | "resume" | "retry") => {
+    const ids = selectedTasks
+      .filter((t) => {
+        const s = t.status ?? "";
+        if (action === "cancel") return CANCELLABLE.includes(s);
+        if (action === "pause") return PAUSABLE.includes(s);
+        if (action === "resume") return RESUMABLE.includes(s);
+        if (action === "retry") return s === "failed";
+        return false;
+      })
+      .map((t) => t.id);
+    if (!ids.length) return;
+    const { data } = await batchScanTasks({ action, ids });
+    const ok = data.ok ?? 0;
+    const fail = data.failed ?? 0;
+    if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
+    else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
+    taskSel.clear();
+    void loadTasks(true);
+  };
+
+  const exportSelectedTasks = () => {
+    downloadCSV(
+      "tasks.csv",
+      ["ID", $t("名称"), $t("项目"), $t("状态"), $t("进度"), $t("节点"), $t("引擎"), $t("目标"), $t("创建时间")],
+      selectedTasks.map((t) => [t.id, t.name, t.project_name, t.status, t.progress, t.node_name, t.engine, taskTargets(t).join("; "), t.created_at]),
+    );
+  };
 
   const columns = [
     { title: $t("任务 ID"), dataIndex: "id", key: "id", width: 90 },
@@ -261,16 +303,17 @@ function ScanTaskPage() {
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Text type="secondary" style={{ flexShrink: 0 }}>{$t("项目：")}</Text>
               <Select
+                mode="multiple"
+                allowClear
+                maxTagCount="responsive"
                 value={filterProject}
                 onChange={(v) => setFilterProject(v)}
                 style={{ flex: 1, minWidth: 0 }}
-                options={[
-                  { value: "all", label: $t("全部项目") },
-                  ...projects.map((p) => ({
-                    value: String(p.id),
-                    label: p.name,
-                  })),
-                ]}
+                placeholder={$t("全部项目")}
+                options={projects.map((p) => ({
+                  value: String(p.id),
+                  label: p.name,
+                }))}
               />
             </div>
           </Col>
@@ -278,16 +321,17 @@ function ScanTaskPage() {
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Text type="secondary" style={{ flexShrink: 0 }}>{$t("状态：")}</Text>
               <Select
+                mode="multiple"
+                allowClear
+                maxTagCount="responsive"
                 value={filterStatus}
                 onChange={(v) => setFilterStatus(v)}
                 style={{ flex: 1, minWidth: 0 }}
-                options={[
-                  { value: "all", label: $t("全部状态") },
-                  ...Object.entries(STATUS_MAP).map(([k, v]) => ({
-                    value: k,
-                    label: v.label,
-                  })),
-                ]}
+                placeholder={$t("全部状态")}
+                options={Object.entries(STATUS_MAP).map(([k, v]) => ({
+                  value: k,
+                  label: v.label,
+                }))}
               />
             </div>
           </Col>
@@ -295,17 +339,17 @@ function ScanTaskPage() {
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Text type="secondary" style={{ flexShrink: 0 }}>{$t("节点：")}</Text>
               <Select
+                mode="multiple"
+                allowClear
+                maxTagCount="responsive"
                 value={filterNode}
                 onChange={(v) => setFilterNode(v)}
                 style={{ flex: 1, minWidth: 0 }}
-                allowClear={false}
-                options={[
-                  { value: "all", label: $t("全部节点") },
-                  ...nodes.map((n) => ({
-                    value: String(n.id),
-                    label: `${n.name}${n.status === "online" ? $t("（在线）") : $t("（离线）")}`,
-                  })),
-                ]}
+                placeholder={$t("全部节点")}
+                options={nodes.map((n) => ({
+                  value: String(n.id),
+                  label: `${n.name}${n.status === "online" ? $t("（在线）") : $t("（离线）")}`,
+                }))}
               />
             </div>
           </Col>
@@ -326,7 +370,15 @@ function ScanTaskPage() {
 
       {}
       <Card className="page-fill-card">
+        <SelectionBar count={taskSel.selected.length} onClear={taskSel.clear}>
+          <Button size="small" onClick={exportSelectedTasks}>{$t("导出选中")}</Button>
+          <Button size="small" icon={<PauseOutlined />} disabled={!canPause} onClick={() => void runBatch("pause")}>{$t("暂停")}</Button>
+          <Button size="small" icon={<CaretRightOutlined />} disabled={!canResume} onClick={() => void runBatch("resume")}>{$t("恢复")}</Button>
+          <Button size="small" icon={<RedoOutlined />} disabled={!canRetry} onClick={() => void runBatch("retry")}>{$t("重试")}</Button>
+          <Button size="small" danger icon={<StopOutlined />} disabled={!canCancel} onClick={() => void runBatch("cancel")}>{$t("取消")}</Button>
+        </SelectionBar>
         <Table
+          rowSelection={taskSel.rowSelection}
           dataSource={filteredTasks}
           columns={columns}
           rowKey={(r) => String(r.id)}

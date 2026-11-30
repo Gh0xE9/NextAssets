@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Alert, Button, Card, Empty, Input, Modal, Popconfirm, Space, Table, Tag, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { EditOutlined, FileTextOutlined, ReloadOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, FileTextOutlined, ReloadOutlined } from "@ant-design/icons";
 import { api, reportError } from "../api";
 
 import { $t, $td } from "../i18n";
+import SelectionBar from "../components/SelectionBar";
+import { useRowSelection } from "../hooks/useRowSelection";
 import { formatDateTime } from "../utils/format";
 const { Text, Paragraph } = Typography;
 
@@ -132,6 +134,27 @@ function AssetNotesPage() {
     },
   ];
 
+  const noteSel = useRowSelection(items, (r: NoteItem) => r.id);
+  const handleBatchDeleteNotes = () => {
+    if (!noteSel.selected.length) return;
+    Modal.confirm({
+      title: $t("确认删除选中的 {0} 条备注?", noteSel.selected.length),
+      content: $t("只会清除备注内容,不会删除资产"),
+      okText: $t("删除"),
+      okType: "danger",
+      cancelText: $t("取消"),
+      onOk: async () => {
+        const results = await Promise.allSettled(noteSel.selected.map((id) => api.put(`/api/assets/${id}/note`, { note: "" })));
+        const ok = results.filter((r) => r.status === "fulfilled").length;
+        const fail = results.length - ok;
+        if (fail === 0) message.success($t("已删除 {0} 条备注", ok));
+        else message.warning($t("已删除 {0} 条备注,{1} 个失败", ok, fail));
+        noteSel.clear();
+        void load();
+      },
+    });
+  };
+
   return (
     <div className="page-stack">
       <Card
@@ -162,7 +185,12 @@ function AssetNotesPage() {
         {error ? (
           <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>{$t("重试")}</Button>} />
         ) : (
+          <>
+          <SelectionBar count={noteSel.selected.length} onClear={noteSel.clear}>
+            <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNotes}>{$t("删除")}</Button>
+          </SelectionBar>
           <Table
+            rowSelection={noteSel.rowSelection}
             rowKey="id"
             dataSource={items}
             columns={columns}
@@ -189,6 +217,7 @@ function AssetNotesPage() {
               ),
             }}
           />
+          </>
         )}
       </Card>
       <Modal

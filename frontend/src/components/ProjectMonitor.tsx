@@ -31,13 +31,13 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
   const [stats, setStats] = useState<Record<string, number>>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [type, setType] = useState<string>("");
+  const [type, setType] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listAssetChanges({ project_id: projectId, type: type || undefined, page, page_size: pageSize });
+      const res = await listAssetChanges({ project_id: projectId, type: type.length ? type : undefined, page, page_size: pageSize });
       setRows(res.data.items ?? []);
       setTotal(res.data.total ?? 0);
       setStats(res.data.stats ?? {});
@@ -64,13 +64,17 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
         </Space>
         <Space wrap>
           <Select
+            mode="multiple"
+            allowClear
+            maxTagCount="responsive"
             value={type}
-            style={{ width: 140 }}
+            style={{ minWidth: 180 }}
+            placeholder={$t("全部类型")}
             onChange={(v) => {
               setType(v);
               setPage(1);
             }}
-            options={[{ value: "", label: $t("全部类型") }, ...Object.entries(CHANGE_TYPE_MAP).map(([k, v]) => ({ value: k, label: v.label }))]}
+            options={Object.entries(CHANGE_TYPE_MAP).map(([k, v]) => ({ value: k, label: v.label }))}
           />
           <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>
             {$t("刷新")}

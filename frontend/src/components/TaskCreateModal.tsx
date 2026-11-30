@@ -152,7 +152,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [newProjectName, setNewProjectName] = useState("");
   const [newProjectDesc, setNewProjectDesc] = useState("");
   const [newProjectSaving, setNewProjectSaving] = useState(false);
-  const [nodeId, setNodeId] = useState<number | string | null>(null);
+  const [nodeIds, setNodeIds] = useState<number[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -221,7 +221,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setNewProjectOpen(false);
     setNewProjectName("");
     setNewProjectDesc("");
-    setNodeId(null);
+    setNodeIds([]);
     setSliceMode(false);
     
     let cancelled = false;
@@ -351,7 +351,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
       setSubmitting(true);
       const created = await createScanTask({
         name,
-        slice: sliceMode || undefined,
         targets,
         ports: resolvedPorts || undefined,
         threads,
@@ -361,7 +360,9 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         crawl: engine === "nextassets" ? crawl : undefined,
         tags,
         timeout_sec: effectiveTimeout,
-        node_id: sliceMode ? null : (nodeId ?? null),
+        slice: (sliceMode || nodeIds.length > 1) || undefined,
+        node_id: (sliceMode || nodeIds.length > 1) ? null : (nodeIds[0] ?? null),
+        node_ids: (sliceMode || nodeIds.length > 1) && nodeIds.length ? nodeIds : undefined,
         engine,
         project_id: fixedProjectId != null ? Number(fixedProjectId) : projectId,
         fscan_opts: engine === "fscan" ? fscanOpts : undefined,
@@ -690,28 +691,26 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("目标节点")}</Text>
               <Space.Compact block style={{ marginBottom: 8 }}>
               <Button
-                type={sliceMode ? "primary" : "default"}
+                type={sliceMode || nodeIds.length > 1 ? "primary" : "default"}
                 icon={<ClusterOutlined />}
-                onClick={() => { setSliceMode(!sliceMode); if (!sliceMode) setNodeId(null); }}
-                title={$t("把目标列表轮询切分给所有在线节点,多引擎并行扫描")}
+                onClick={() => setSliceMode(!sliceMode)}
+                title={$t("把目标列表轮询切分给所选在线节点(未选则使用全部在线节点)")}
               >
-                {sliceMode ? $t("分片下发:开") : $t("分片下发:关")}
+                {sliceMode || nodeIds.length > 1 ? $t("分片下发:开") : $t("分片下发:关")}
               </Button>
               <Select
-                style={{ width: "100%" }}
-                value={sliceMode ? null : nodeId}
-                disabled={sliceMode}
-                onChange={(v) => setNodeId(v)}
+                mode="multiple"
                 allowClear
-                placeholder={$t("自动分配")}
-                options={[
-                  { value: null, label: $t("自动分配") },
-                  ...nodes.map((n) => ({
-                    value: n.id,
-                    disabled: n.status !== "online",
-                    label: `${n.name}${n.region ? `(${n.region})` : ""}${n.status !== "online" ? $t(" · 离线") : ""}`,
-                  })),
-                ]}
+                maxTagCount="responsive"
+                style={{ width: "100%" }}
+                value={nodeIds}
+                onChange={(v) => setNodeIds(v)}
+                placeholder={$t("自动分配,可选择多个节点进行分片")}
+                options={nodes.map((n) => ({
+                  value: n.id,
+                  disabled: n.status !== "online",
+                  label: `${n.name}${n.region ? `(${n.region})` : ""}${n.status !== "online" ? $t(" · 离线") : ""}`,
+                }))}
               />
               </Space.Compact>
             </Col>
@@ -724,7 +723,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               style={{ marginBottom: 12 }}
             />
           )}
-          {sliceMode && (
+          {(sliceMode || nodeIds.length > 1) && (
             <Alert
               type="info"
               showIcon

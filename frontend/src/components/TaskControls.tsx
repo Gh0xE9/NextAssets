@@ -21,9 +21,9 @@ export const TASK_STATUS_MAP: Record<string, { color: string; label: string }> =
 
 export const ACTIVE_TASK_STATUS = ["pending", "dispatched", "running", "interrupted", "retry_wait"];
 
-const PAUSABLE = ["pending", "dispatched", "running", "interrupted", "retry_wait"];
-const RESUMABLE = ["paused", "interrupted", "retry_wait"];
-const CANCELLABLE = ["pending", "dispatched", "running", "paused", "interrupted", "retry_wait"];
+export const PAUSABLE = ["pending", "dispatched", "running", "interrupted", "retry_wait"];
+export const RESUMABLE = ["paused", "interrupted", "retry_wait"];
+export const CANCELLABLE = ["pending", "dispatched", "running", "paused", "interrupted", "retry_wait"];
 
 export function TaskControlButtons({ task, onChanged, size = "small" }: { task: DistScanTask; onChanged?: () => void; size?: "small" | "middle" }) {
   const [busy, setBusy] = useState<string | null>(null);

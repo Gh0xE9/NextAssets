@@ -94,9 +94,9 @@ function AssetDetailPage() {
   const [spiderResults, setSpiderResults] = useState<SpiderResult[]>([]);
   const [corsResults, setCorsResults] = useState<CORSResult[]>([]);
   const [jsSourceMaps, setJsSourceMaps] = useState<JSSourceMap[]>([]);
-  const [apiStatusFilter, setApiStatusFilter] = useState<string | undefined>(undefined);
+  const [apiStatusFilter, setApiStatusFilter] = useState<string[]>([]);
   const [apiKeyword, setApiKeyword] = useState<string>("");
-  const [directoryScanFilter, setDirectoryScanFilter] = useState<string>("all");
+  const [directoryScanFilter, setDirectoryScanFilter] = useState<string[]>([]);
   const [sensitiveInfoProgress, setSensitiveInfoProgress] = useState<any>(null);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [leftPanelWidth, setLeftPanelWidth] = useState(320);
@@ -558,16 +558,15 @@ function AssetDetailPage() {
                       <Space size={8} wrap className="scan-filter-bar">
                         <span>{$t("状态码：")}</span>
                         <Select
+                          mode="multiple"
                           allowClear
+                          maxTagCount="responsive"
                           placeholder={$t("全部")}
-                          style={{ width: 120 }}
+                          style={{ minWidth: 160 }}
                           value={apiStatusFilter}
                           onChange={setApiStatusFilter}
-                        >
-                          <Select.Option value="2xx">2xx</Select.Option>
-                          <Select.Option value="4xx">4xx</Select.Option>
-                          <Select.Option value="5xx">5xx</Select.Option>
-                        </Select>
+                          options={[{ value: "2xx", label: "2xx" }, { value: "4xx", label: "4xx" }, { value: "5xx", label: "5xx" }]}
+                        />
                         <span>{$t("关键词：")}</span>
                         <Input
                           allowClear
@@ -580,11 +579,14 @@ function AssetDetailPage() {
                       {(() => {
                         const filtered = apiEndpoints.filter((ep) => {
                           
-                          if (apiStatusFilter) {
+                          if (apiStatusFilter.length) {
                             const code = ep.status_code ?? 0;
-                            if (apiStatusFilter === "2xx" && (code < 200 || code >= 300)) return false;
-                            if (apiStatusFilter === "4xx" && (code < 400 || code >= 500)) return false;
-                            if (apiStatusFilter === "5xx" && code < 500) return false;
+                            const hit = apiStatusFilter.some((f) =>
+                              (f === "2xx" && code >= 200 && code < 300) ||
+                              (f === "4xx" && code >= 400 && code < 500) ||
+                              (f === "5xx" && code >= 500)
+                            );
+                            if (!hit) return false;
                           }
                           
                           if (apiKeyword.trim()) {
@@ -789,12 +791,20 @@ function AssetDetailPage() {
                     <div className="scan-tab-body">
                       <Space size={8} wrap className="scan-filter-bar">
                         <span>{$t("状态码：")}</span>
-                        <Select value={directoryScanFilter} onChange={setDirectoryScanFilter} style={{ width: 120 }}
-                          options={[{ value: "all", label: $t("全部") }, ...Array.from(new Set(directoryScans.map((s) => s.status_code ?? s.status))).filter(Boolean).sort().map((c) => ({ value: String(c), label: String(c) }))]} />
+                        <Select
+                          mode="multiple"
+                          allowClear
+                          maxTagCount="responsive"
+                          value={directoryScanFilter}
+                          onChange={setDirectoryScanFilter}
+                          style={{ minWidth: 160 }}
+                          placeholder={$t("全部")}
+                          options={Array.from(new Set(directoryScans.map((s) => s.status_code ?? s.status))).filter(Boolean).sort().map((c) => ({ value: String(c), label: String(c) }))}
+                        />
                         <Text type="secondary">{$t("内置常见路径字典,限速探测,仅记录状态码/长度/标题")}</Text>
                       </Space>
                       <Table
-                        dataSource={directoryScans.filter(s => directoryScanFilter === "all" || (s.status_code ?? s.status) === parseInt(directoryScanFilter))}
+                        dataSource={directoryScans.filter(s => !directoryScanFilter.length || directoryScanFilter.includes(String(s.status_code ?? s.status)))}
                         rowKey="id" size="small" pagination={{ pageSize: 20 }} locale={{ emptyText: <Empty description={$t("未发现可访问路径(创建任务时开启「目录探测」)")} /> }}
                         columns={[
                           { title: "URL", dataIndex: "url", ellipsis: true, render: (v: string) => <a href={v} target="_blank" rel="noreferrer noopener">{v}</a> },

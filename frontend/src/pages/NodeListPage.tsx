@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Col,
   Dropdown,
   Empty,
@@ -54,6 +55,7 @@ import {
   type ScanNode,
   createNode,
   deleteNode,
+  batchDeleteNodes,
   getNodeTasks,
   listCloudAccounts,
   listCloudHostRules,
@@ -70,6 +72,8 @@ import AutoScalePanel from "../components/AutoScalePanel";
 
 import { TASK_STATUS_MAP } from "../components/TaskControls";
 import { $t } from "../i18n";
+import SelectionBar from "../components/SelectionBar";
+import { useRowSelection } from "../hooks/useRowSelection";
 import { formatDateTime } from "../utils/format";
 const { Text, Paragraph } = Typography;
 
@@ -735,6 +739,26 @@ function NodeListPage() {
     }
   };
 
+  const nodeSel = useRowSelection(filtered, (n: ScanNode) => n.id);
+  const handleBatchDeleteNodes = () => {
+    if (!nodeSel.selected.length) return;
+    Modal.confirm({
+      title: $t("确认删除选中的 {0} 个节点?", nodeSel.selected.length),
+      content: $t("有未完成任务的节点会被跳过,需要可勾选强制删除"),
+      okText: $t("删除"),
+      okType: "danger",
+      cancelText: $t("取消"),
+      onOk: async () => {
+        const { data } = await batchDeleteNodes(nodeSel.selected);
+        const ok = data.ok ?? 0;
+        const fail = data.failed ?? 0;
+        if (fail === 0) message.success($t("已删除 {0} 个节点", ok));
+        else message.warning($t("已删除 {0} 个节点,{1} 个因仍有任务被跳过", ok, fail));
+        nodeSel.clear();
+        void loadNodes(true);
+      },
+    });
+  };
   const nodeList = loadError ? (
     <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => void loadNodes()}>{$t("重试")}</Button>} />
   ) : !loading && nodes.length === 0 ? (
@@ -752,7 +776,12 @@ function NodeListPage() {
       </Button>
     </Empty>
   ) : viewMode === "list" ? (
+    <>
+    <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
+      <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>
+    </SelectionBar>
     <Table
+      rowSelection={nodeSel.rowSelection}
       dataSource={filtered}
       columns={columns}
       rowKey={(r) => String(r.id)}
@@ -761,7 +790,12 @@ function NodeListPage() {
       scroll={{ x: "max-content" }}
       locale={{ emptyText: $t("没有匹配的节点") }}
     />
+    </>
   ) : (
+    <>
+    <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
+      <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>
+    </SelectionBar>
     <Row gutter={[16, 16]}>
       {filtered.map((n) => (
         <Col key={n.id} xs={24} sm={12} xl={8} xxl={6}>
@@ -770,6 +804,11 @@ function NodeListPage() {
             className="node-card"
             title={
               <Space>
+                <Checkbox
+                  checked={nodeSel.selected.includes(n.id)}
+                  onChange={(e) => nodeSel.rowSelection.onSelect(n, e.target.checked, [], e.nativeEvent)}
+                  onClick={(e) => e.stopPropagation()}
+                />
                 <ClusterOutlined />
                 <span>{n.name}</span>
               </Space>
@@ -798,6 +837,7 @@ function NodeListPage() {
         </Col>
       )}
     </Row>
+    </>
   );
 
   return (
@@ -917,20 +957,19 @@ function NodeListPage() {
                       <Button icon={<ReloadOutlined />} onClick={() => void loadInstances()} loading={instanceLoading}>
                         {$t("刷新")}
                       </Button>
-                      <Popconfirm
-                        title={$t("销毁选中的 {0} 台实例?", selectedInstances.length)}
-                        okText={$t("销毁")}
-                        okButtonProps={{ danger: true }}
-                        cancelText={$t("取消")}
-                        onConfirm={() => void handleTerminate()}
-                        disabled={!selectedInstances.length}
-                      >
-                        <Button danger icon={<DeleteOutlined />} disabled={!selectedInstances.length}>
-                          {$t("销毁")}
-                        </Button>
-                      </Popconfirm>
                     </Space>
                   </div>
+                  <SelectionBar count={selectedInstances.length} onClear={() => setSelectedInstances([])}>
+                    <Popconfirm
+                      title={$t("销毁选中的 {0} 台实例?", selectedInstances.length)}
+                      okText={$t("销毁")}
+                      okButtonProps={{ danger: true }}
+                      cancelText={$t("取消")}
+                      onConfirm={() => void handleTerminate()}
+                    >
+                      <Button size="small" danger icon={<DeleteOutlined />}>{$t("销毁")}</Button>
+                    </Popconfirm>
+                  </SelectionBar>
                   <Table
                     dataSource={instances}
                     columns={instanceColumns}

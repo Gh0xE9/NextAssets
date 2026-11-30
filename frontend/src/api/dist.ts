@@ -167,6 +167,7 @@ export interface CreateScanTaskParams {
   tags?: string[];
   timeout_sec?: number;
   node_id?: number | string | null;
+  node_ids?: number[];
   engine?: "nextassets" | "fscan";
   fscan_opts?: Record<string, string>;
 }
@@ -236,8 +237,12 @@ export const revokeNodeToken = (id: number | string) =>
 export const getNodeTasks = (id: number | string) =>
   api.get<DistScanTask[]>(`/api/v1/nodes/${id}/tasks`);
 
-export const listScanTasks = async (params?: { project_id?: number | string }): Promise<DistScanTask[]> => {
-  const res = await api.get<{ items?: DistScanTask[]; list?: DistScanTask[] }>("/api/v1/scan-tasks", { params });
+export const listScanTasks = async (params?: { project_id?: number | string | Array<number | string>; limit?: number }): Promise<DistScanTask[]> => {
+  const query: Record<string, unknown> = { limit: params?.limit ?? 200 };
+  if (params?.project_id != null && params.project_id !== "") {
+    query.project_id = Array.isArray(params.project_id) ? params.project_id.join(",") : params.project_id;
+  }
+  const res = await api.get<{ items?: DistScanTask[]; list?: DistScanTask[] }>("/api/v1/scan-tasks", { params: query });
   const d = res.data;
   if (Array.isArray(d)) return d;
   if (Array.isArray(d?.items)) return d.items;
@@ -268,6 +273,18 @@ export const resumeScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/resume`);
 export const retryScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/retry`);
+
+export const batchScanTasks = (data: { action: "cancel" | "pause" | "resume" | "retry"; ids: Array<number | string> }) =>
+  api.post<{ ok: number; failed: number; errors?: string[] }>("/api/v1/scan-tasks/batch", data);
+
+export const batchDeleteNodes = (ids: Array<number | string>, force = false) =>
+  api.post<{ ok: number; failed: number; errors?: string[] }>("/api/v1/nodes/batch", { action: "delete", ids, force });
+
+export const batchDeleteProjects = (ids: Array<number | string>) =>
+  api.post<{ ok: number }>("/api/v1/projects/batch", { action: "delete", ids });
+
+export const batchAssets = (data: { action: "delete" | "add_tags"; ids: Array<number | string>; tags?: string[] }) =>
+  api.post<{ ok: number }>("/api/v1/assets/batch", data);
 
 export interface ProjectMonitor {
   project_id: number;
@@ -305,8 +322,10 @@ export const updateProjectMonitor = (id: number | string, data: Omit<ProjectMoni
   api.put<ProjectMonitor>(`/api/v1/projects/${id}/monitor`, data);
 export const runProjectMonitor = (id: number | string) =>
   api.post<{ tasks: DistScanTask[]; count: number }>(`/api/v1/projects/${id}/monitor/run`);
-export const listAssetChanges = (params: { project_id?: number | string; asset_id?: number | string; type?: string; page?: number; page_size?: number }) =>
-  api.get<ChangeListResp>("/api/v1/changes", { params });
+export const listAssetChanges = (params?: { project_id?: number | string; asset_id?: number | string; type?: string | string[]; page?: number; page_size?: number }) => {
+  const query = { ...params, type: Array.isArray(params?.type) ? params.type.join(",") : params?.type };
+  return api.get<ChangeListResp>("/api/v1/changes", { params: query });
+};
 
 export const provisionCloud = (data: ProvisionParams) =>
   api.post("/api/v1/cloud/provision", data);

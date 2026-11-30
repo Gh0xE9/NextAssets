@@ -4,6 +4,8 @@ import {
   Button,
   Card,
   Descriptions,
+  message,
+  Modal,
   Empty,
   Progress,
   Space,
@@ -13,7 +15,9 @@ import {
   Tooltip,
   Typography,
 } from "antd";
-import { ReloadOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { CopyOutlined, DeleteOutlined, ReloadOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import SelectionBar from "../components/SelectionBar";
+import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
 import StatChips from "../components/StatChips";
 import {
   type DistAsset,
@@ -23,7 +27,7 @@ import {
   type DistVuln,
   getScanTask,
   taskAssets,
-  taskVulns, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
+  taskVulns, assetBrief, assetFirstSeen, countryLabel, batchAssets } from "../api/dist";
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 import ReportExportButton from "../components/ReportExport";
@@ -217,6 +221,9 @@ function TaskDetailPage() {
     }
   }, [logs.length, tab]);
 
+  const assetSel = useRowSelection(assets, (r: DistAsset) => String(r.id ?? r.unique_key ?? r.ip ?? r.domain ?? ""));
+  const selectedAssetRows = assets.filter((a) => assetSel.selected.includes(String(a.id ?? a.unique_key ?? a.ip ?? a.domain ?? "")));
+  const selectedAssetIds = selectedAssetRows.map((a) => a.id).filter((id): id is number | string => id != null);
   const assetPicker = useColumnPicker("task-assets", TASK_ASSET_DEFAULTS);
   const assetColumns = [
     {
@@ -521,7 +528,31 @@ function TaskDetailPage() {
           </div>
 
           {tab === "assets" && (
+            <>
+            <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
+              <Button size="small" icon={<CopyOutlined />} onClick={() => {
+                const ips = Array.from(new Set(selectedAssetRows.map((a) => a.ip).filter((v): v is string => !!v)));
+                if (!ips.length) { message.warning($t("暂无可复制的 IP")); return; }
+                navigator.clipboard.writeText(ips.join("\n")).then(() => message.success($t("已复制 {0} 个 IP", ips.length)));
+              }}>{$t("复制 IP")}</Button>
+              <Button size="small" onClick={() => downloadCSV("assets.csv", ["ID", "IP", $t("域名"), $t("国家")], selectedAssetRows.map((a) => [a.id, a.ip, a.domain, a.country]))}>{$t("导出选中")}</Button>
+              <Button size="small" danger icon={<DeleteOutlined />} disabled={!selectedAssetIds.length} onClick={() => {
+                Modal.confirm({
+                  title: $t("确认删除选中的 {0} 个资产?", selectedAssetIds.length),
+                  content: $t("此操作不可恢复"),
+                  okText: $t("删除"), okType: "danger", cancelText: $t("取消"),
+                  onOk: async () => {
+                    const { data } = await batchAssets({ action: "delete", ids: selectedAssetIds });
+                    message.success($t("已删除 {0} 个资产", data.ok ?? selectedAssetIds.length));
+                    assetSel.clear();
+                    // reload by bumping via existing loaders
+                    void loadAssets();
+                  },
+                });
+              }}>{$t("删除")}</Button>
+            </SelectionBar>
             <Table
+              rowSelection={assetSel.rowSelection}
               dataSource={assets}
               columns={pickColumns(assetColumns, TASK_ASSET_PICKABLE, assetPicker.visible)}
               className="compact-table"
@@ -537,6 +568,7 @@ function TaskDetailPage() {
                 style: r.id != null ? { cursor: "pointer" } : undefined,
               })}
             />
+            </>
           )}
           {tab === "vulns" && (
             <Table

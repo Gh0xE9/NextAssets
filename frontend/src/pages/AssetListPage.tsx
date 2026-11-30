@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Key } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Button,
   Card,
+  Checkbox,
   Col,
   Empty,
   Form,
@@ -41,6 +41,9 @@ import { useProjectsQuery } from "../hooks/useAppQueries";
 import { useCurrentProject } from "../utils/currentProject";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import RowActions from "../components/RowActions";
+import SelectionBar from "../components/SelectionBar";
+import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
+import { batchAssets } from "../api/dist";
 import {
   ColumnPickerButton,
   InlineSourceTasks,
@@ -263,7 +266,7 @@ function AssetListPage() {
     vulnerability: { total: 0, critical: 0, high: 0, medium: 0, low: 0 },
   });
 
-  const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const assetKey = useCallback((a: V1Asset) => a.id, []);
   const columnPicker = useColumnPicker("asset-center", ASSET_DEFAULT_COLUMNS);
   const [assetModalOpen, setAssetModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<V1Asset | null>(null);
@@ -321,7 +324,6 @@ function AssetListPage() {
   }, [loadOverview]);
 
   useEffect(() => {
-    setSelectedRowKeys([]);
     setPage(1);
     if (currentProjectId) {
       void loadProjectAssets(currentProjectId);
@@ -358,6 +360,8 @@ function AssetListPage() {
 
   const totalCount = serverMode ? searchTotal : projectAssetsTotal;
   const loading = serverMode ? searchLoading : projectLoading;
+  const assetSel = useRowSelection(tableData, assetKey);
+  useEffect(() => { assetSel.clear(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [currentProjectId, urlQuery]);
 
   const domainCount = useMemo(
     () => new Set(projectAssets.filter((a) => a.domain).map((a) => a.domain as string)).size,
@@ -468,35 +472,76 @@ function AssetListPage() {
       onOk: async () => {
         await api.delete(`/api/v1/assets/${asset.id}`);
         message.success($t("删除成功"));
-        setSelectedRowKeys((keys) => keys.filter((k) => k !== asset.id));
+        assetSel.setSelected((keys) => keys.filter((k) => k !== asset.id));
         refresh();
       },
     });
   };
 
+  const [tagModalOpen, setTagModalOpen] = useState(false);
+  const [tagDraft, setTagDraft] = useState<string[]>([]);
+  const [tagSaving, setTagSaving] = useState(false);
+
   const handleBatchDelete = () => {
-    if (!selectedRowKeys.length) return;
+    if (!assetSel.selected.length) return;
     Modal.confirm({
-      title: $t("确认删除选中的 {0} 个资产?", selectedRowKeys.length),
+      title: $t("确认删除选中的 {0} 个资产?", assetSel.selected.length),
       content: $t("此操作不可恢复"),
       okText: $t("删除"),
       okType: "danger",
       cancelText: $t("取消"),
       onOk: async () => {
-        const results = await Promise.allSettled(
-          selectedRowKeys.map((id) =>
-            api.delete(`/api/v1/assets/${id}`, { headers: { "X-Silent": "1" } })
-          )
-        );
-        const ok = results.filter((r) => r.status === "fulfilled").length;
-        const fail = results.length - ok;
-        if (fail === 0) message.success($t("已删除 {0} 个资产", ok));
-        else message.warning($t("已删除 {0} 个资产,{1} 个失败", ok, fail));
-        setSelectedRowKeys([]);
+        const { data } = await batchAssets({ action: "delete", ids: assetSel.selected });
+        message.success($t("已删除 {0} 个资产", data.ok ?? assetSel.selected.length));
+        assetSel.clear();
         refresh();
       },
     });
   };
+
+  const handleBatchTags = async () => {
+    if (!tagDraft.length) return;
+    setTagSaving(true);
+    try {
+      const { data } = await batchAssets({ action: "add_tags", ids: assetSel.selected, tags: tagDraft });
+      message.success($t("已为 {0} 个资产添加标签", data.ok ?? assetSel.selected.length));
+      setTagModalOpen(false);
+      setTagDraft([]);
+      assetSel.clear();
+      refresh();
+    } catch (err) {
+      reportError(err, $t("添加标签失败"));
+    } finally {
+      setTagSaving(false);
+    }
+  };
+
+  const handleExportSelected = () => {
+    const map = new Map((serverMode ? searchAssets : projectAssets).map((a) => [a.id, a]));
+    // include only selected keys that we currently know about (this page in search mode)
+    const rows = assetSel.selected.map((id) => map.get(Number(id)) || tableData.find((a) => a.id === id)).filter(Boolean) as V1Asset[];
+    if (!rows.length) {
+      message.warning($t("当前页没有可导出的选中资产"));
+      return;
+    }
+    downloadCSV(
+      "assets.csv",
+      ["ID", "IP", $t("域名"), $t("端口"), $t("服务"), $t("标题"), $t("国家"), $t("标签"), $t("敏感信息"), $t("API 接口"), "URL", $t("JS 文件")],
+      rows.map((a) => [
+        a.id, a.ip, a.domain, contextPort(a), contextService(a), contextTitle(a), a.country,
+        parseAssetTags(a.tags).join(";"),
+        a.counts?.sensitive, a.counts?.api, a.counts?.urls, a.counts?.js,
+      ]),
+    );
+  };
+
+  const assetSelectionBar = (
+    <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
+      <Button size="small" onClick={handleExportSelected}>{$t("导出选中")}</Button>
+      <Button size="small" onClick={() => { setTagDraft([]); setTagModalOpen(true); }}>{$t("添加标签")}</Button>
+      <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDelete}>{$t("删除")}</Button>
+    </SelectionBar>
+  );
 
   const renderActions = (asset: V1Asset) => (
     <RowActions
@@ -548,14 +593,6 @@ function AssetListPage() {
           onChange={columnPicker.setVisible}
           onReset={columnPicker.reset}
         />
-        <Button
-          danger
-          icon={<DeleteOutlined />}
-          disabled={!selectedRowKeys.length}
-          onClick={handleBatchDelete}
-        >
-          {$t("批量删除")}{selectedRowKeys.length ? ` (${selectedRowKeys.length})` : ""}
-        </Button>
       </Space>
     </div>
   );
@@ -563,12 +600,13 @@ function AssetListPage() {
   const assetTable = (
     <>
       {tableToolbar}
+      {assetSelectionBar}
       <Table<V1Asset>
         rowKey={(r) => r.id}
         dataSource={tableData}
         loading={loading}
         scroll={{ x: "max-content" }}
-        rowSelection={{ selectedRowKeys, onChange: (keys) => setSelectedRowKeys(keys) }}
+        rowSelection={assetSel.rowSelection}
         pagination={{
           current: serverMode ? page : projectPage,
           pageSize,
@@ -663,6 +701,7 @@ function AssetListPage() {
   const assetCards = (
     <>
       {tableToolbar}
+      {assetSelectionBar}
       {loading ? (
         <div className="page-center" style={{ padding: 80 }}>
           <Spin size="large" />
@@ -678,11 +717,18 @@ function AssetListPage() {
                 style={{ height: "100%" }}
                 styles={{ body: { padding: 16 } }}
                 title={
+                  <Space size={8} style={{ maxWidth: "100%" }}>
+                  <Checkbox
+                    checked={assetSel.selected.includes(asset.id)}
+                    onChange={(e) => assetSel.rowSelection.onSelect(asset, e.target.checked, [], e.nativeEvent)}
+                    onClick={(e) => e.stopPropagation()}
+                  />
                   <Link to={`/assets/${asset.id}`} style={{ minWidth: 0, maxWidth: "100%" }}>
                     <Text strong ellipsis={{ tooltip: asset.domain || asset.ip || `#${asset.id}` }} style={{ maxWidth: 180 }}>
                       {asset.domain || asset.ip || `#${asset.id}`}
                     </Text>
                   </Link>
+                  </Space>
                 }
               >
                 <Space direction="vertical" size={6} style={{ width: "100%", fontSize: 12 }}>
@@ -817,6 +863,24 @@ function AssetListPage() {
             />
           </Form.Item>
         </Form>
+      </Modal>
+      <Modal
+        open={tagModalOpen}
+        title={$t("为选中资产添加标签")}
+        okText={$t("添加")}
+        cancelText={$t("取消")}
+        confirmLoading={tagSaving}
+        onOk={() => void handleBatchTags()}
+        onCancel={() => setTagModalOpen(false)}
+      >
+        <Select
+          mode="tags"
+          style={{ width: "100%" }}
+          value={tagDraft}
+          onChange={setTagDraft}
+          tokenSeparators={[","]}
+          placeholder={$t("输入标签后回车,可添加多个")}
+        />
       </Modal>
     </div>
   );

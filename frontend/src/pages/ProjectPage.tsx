@@ -5,6 +5,7 @@ import { useCurrentProject, setCurrentProjectId } from "../utils/currentProject"
 import {
   Button,
   Card,
+  Checkbox,
   Col,
   Empty,
   Form,
@@ -32,6 +33,7 @@ import {
   type DistProject,
   createProjectV1,
   deleteProjectV1,
+  batchDeleteProjects,
   listProjectsV1,
   updateProjectV1,
 } from "../api/dist";
@@ -39,6 +41,8 @@ import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
 import { $t, $td } from "../i18n";
 import RowActions from "../components/RowActions";
+import SelectionBar from "../components/SelectionBar";
+import { useRowSelection } from "../hooks/useRowSelection";
 const { Text, Paragraph } = Typography;
 const { TextArea } = Input;
 
@@ -144,6 +148,25 @@ function ProjectPage() {
 
   const totalTasks = projects.reduce((acc, p) => acc + (p.task_count ?? 0), 0);
 
+
+  const projectSel = useRowSelection(projects, (p: DistProject) => p.id);
+  const handleBatchDeleteProjects = () => {
+    if (!projectSel.selected.length) return;
+    Modal.confirm({
+      title: $t("确认删除选中的 {0} 个项目?", projectSel.selected.length),
+      content: $t("此操作不可恢复"),
+      okText: $t("删除"),
+      okType: "danger",
+      cancelText: $t("取消"),
+      onOk: async () => {
+        const { data } = await batchDeleteProjects(projectSel.selected);
+        message.success($t("已删除 {0} 个项目", data.ok ?? projectSel.selected.length));
+        projectSel.clear();
+        void loadProjects(true);
+      },
+    });
+  };
+
   return (
     <div className="page-fill">
       <Card
@@ -180,6 +203,9 @@ function ProjectPage() {
       </Card>
 
       <div className="page-fill-body">
+      <SelectionBar count={projectSel.selected.length} onClear={projectSel.clear}>
+        <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteProjects}>{$t("删除")}</Button>
+      </SelectionBar>
       {viewMode === "card" ? (
         <Row gutter={[16, 16]}>
           {loading ? (
@@ -245,15 +271,18 @@ function ProjectPage() {
                     />
                   }
                   title={
-                    <span
-                      className="project-card-title"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(`/projects/${p.id}`);
-                      }}
-                    >
-                      {p.name}
-                    </span>
+                    <Space size={8} onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={projectSel.selected.includes(p.id)}
+                        onChange={(e) => projectSel.rowSelection.onSelect(p, e.target.checked, [], e.nativeEvent)}
+                      />
+                      <span
+                        className="project-card-title"
+                        onClick={() => navigate(`/projects/${p.id}`)}
+                      >
+                        {p.name}
+                      </span>
+                    </Space>
                   }
                   description={
                     <>
@@ -289,6 +318,7 @@ function ProjectPage() {
           }
         >
           <Table
+          rowSelection={projectSel.rowSelection as any}
           dataSource={projects}
           rowKey={(r) => String(r?.id ?? "")}
           loading={loading}

@@ -27,6 +27,10 @@ import {
   FolderOpenOutlined,
   GlobalOutlined,
   PlusOutlined,
+  PauseOutlined,
+  CaretRightOutlined,
+  RedoOutlined,
+  StopOutlined,
   ReloadOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
@@ -42,13 +46,17 @@ import {
   deleteProjectV1,
   listProjectsV1,
   listScanTasks,
+  batchScanTasks,
+  batchAssets,
   projectAssets,
   projectStats,
   projectVulns,
   updateProjectV1,
 } from "../api/dist";
 
-import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions } from "../components/TaskControls";
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions, CANCELLABLE, PAUSABLE, RESUMABLE } from "../components/TaskControls";
+import SelectionBar from "../components/SelectionBar";
+import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
 import { $t, $td } from "../i18n";
 import { formatDateTime } from "../utils/format";
 import {
@@ -174,7 +182,7 @@ function ProjectDetailPage() {
   const [tab, setTab] = useState("tasks");
   const [tasks, setTasks] = useState<DistScanTask[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
-  const [filterStatus, setFilterStatus] = useState("all");
+  const [filterStatus, setFilterStatus] = useState<string[]>([]);
   const [taskSearch, setTaskSearch] = useState("");
 
   const [assets, setAssets] = useState<DistAsset[]>([]);
@@ -345,7 +353,7 @@ function ProjectDetailPage() {
   const filteredTasks = useMemo(
     () =>
       tasks.filter((t) => {
-        if (filterStatus !== "all" && (t.status ?? "") !== filterStatus) return false;
+        if (filterStatus.length && !filterStatus.includes(t.status ?? "")) return false;
         if (taskSearch.trim()) {
           const kw = taskSearch.trim().toLowerCase();
           const hay = `${t.name ?? ""} ${t.id}`.toLowerCase();
@@ -363,6 +371,33 @@ function ProjectDetailPage() {
       `${a.ip ?? ""} ${a.domain ?? ""}`.toLowerCase().includes(kw),
     );
   }, [assets, assetSearch]);
+
+  const taskSel = useRowSelection(filteredTasks, (r: DistScanTask) => r.id);
+  const selectedTasks = filteredTasks.filter((x) => taskSel.selected.includes(x.id));
+  const assetSel = useRowSelection(filteredAssets, (r: DistAsset) => String(r.id ?? r.unique_key ?? r.ip ?? r.domain ?? ""));
+  const selectedAssetRows = filteredAssets.filter((a) => assetSel.selected.includes(String(a.id ?? a.unique_key ?? a.ip ?? a.domain ?? "")));
+  const selectedAssetIds = selectedAssetRows.map((a) => a.id).filter((id): id is number | string => id != null);
+
+  const runTaskBatch = async (action: "cancel" | "pause" | "resume" | "retry") => {
+    const ids = selectedTasks
+      .filter((t) => {
+        const s = t.status ?? "";
+        if (action === "cancel") return CANCELLABLE.includes(s);
+        if (action === "pause") return PAUSABLE.includes(s);
+        if (action === "resume") return RESUMABLE.includes(s);
+        if (action === "retry") return s === "failed";
+        return false;
+      })
+      .map((t) => t.id);
+    if (!ids.length) return;
+    const { data } = await batchScanTasks({ action, ids });
+    const ok = data.ok ?? 0;
+    const fail = data.failed ?? 0;
+    if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
+    else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
+    taskSel.clear();
+    void loadTasks(true);
+  };
 
   const taskColumns = [
     { title: "ID", dataIndex: "id", key: "id", width: 80 },
@@ -624,13 +659,14 @@ function ProjectDetailPage() {
           {tab === "tasks" && (
             <Space wrap>
               <Select
+                mode="multiple"
+                allowClear
+                maxTagCount="responsive"
                 value={filterStatus}
                 onChange={(v) => setFilterStatus(v)}
-                style={{ minWidth: 130 }}
-                options={[
-                  { value: "all", label: $t("全部状态") },
-                  ...Object.entries(STATUS_MAP).map(([k, v]) => ({ value: k, label: v.label })),
-                ]}
+                style={{ minWidth: 180 }}
+                placeholder={$t("全部状态")}
+                options={Object.entries(STATUS_MAP).map(([k, v]) => ({ value: k, label: v.label }))}
               />
               <Input.Search
                 allowClear
@@ -666,7 +702,15 @@ function ProjectDetailPage() {
         </div>
 
         {tab === "tasks" && (
+          <>
+          <SelectionBar count={taskSel.selected.length} onClear={taskSel.clear}>
+            <Button size="small" icon={<PauseOutlined />} disabled={!selectedTasks.some((t) => PAUSABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("pause")}>{$t("暂停")}</Button>
+            <Button size="small" icon={<CaretRightOutlined />} disabled={!selectedTasks.some((t) => RESUMABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("resume")}>{$t("恢复")}</Button>
+            <Button size="small" icon={<RedoOutlined />} disabled={!selectedTasks.some((t) => (t.status ?? "") === "failed")} onClick={() => void runTaskBatch("retry")}>{$t("重试")}</Button>
+            <Button size="small" danger icon={<StopOutlined />} disabled={!selectedTasks.some((t) => CANCELLABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("cancel")}>{$t("取消")}</Button>
+          </SelectionBar>
           <Table
+            rowSelection={taskSel.rowSelection}
             dataSource={filteredTasks}
             columns={taskColumns}
             rowKey={(r) => String(r.id)}
@@ -675,9 +719,35 @@ function ProjectDetailPage() {
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无任务，点击右上角「创建任务」下发扫描")} /> }}
             scroll={{ x: "max-content" }}
           />
+          </>
         )}
         {tab === "assets" && (
+          <>
+          <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
+            <Button size="small" icon={<CopyOutlined />} onClick={() => {
+              const ips = Array.from(new Set(selectedAssetRows.map((a) => a.ip).filter((v): v is string => !!v)));
+              if (!ips.length) { message.warning($t("暂无可复制的 IP")); return; }
+              navigator.clipboard.writeText(ips.join("\n")).then(() => message.success($t("已复制 {0} 个 IP", ips.length))).catch((err) => reportError(err, $t("复制失败，请检查浏览器权限")));
+            }}>{$t("复制 IP")}</Button>
+            <Button size="small" onClick={() => {
+              downloadCSV("assets.csv", ["ID", "IP", $t("域名"), $t("国家")], selectedAssetRows.map((a) => [a.id, a.ip, a.domain, a.country]));
+            }}>{$t("导出选中")}</Button>
+            <Button size="small" danger icon={<DeleteOutlined />} disabled={!selectedAssetIds.length} onClick={() => {
+              Modal.confirm({
+                title: $t("确认删除选中的 {0} 个资产?", selectedAssetIds.length),
+                content: $t("此操作不可恢复"),
+                okText: $t("删除"), okType: "danger", cancelText: $t("取消"),
+                onOk: async () => {
+                  const { data } = await batchAssets({ action: "delete", ids: selectedAssetIds });
+                  message.success($t("已删除 {0} 个资产", data.ok ?? selectedAssetIds.length));
+                  assetSel.clear();
+                  loadAssets();
+                },
+              });
+            }}>{$t("删除")}</Button>
+          </SelectionBar>
           <Table
+            rowSelection={assetSel.rowSelection}
             dataSource={filteredAssets}
             columns={pickColumns(assetColumns, PROJECT_ASSET_PICKABLE, assetPicker.visible)}
             className="compact-table"
@@ -693,6 +763,7 @@ function ProjectDetailPage() {
               style: r.id != null ? { cursor: "pointer" } : undefined,
             })}
           />
+          </>
         )}
         {tab === "monitor" && projectId != null && <ProjectMonitorPanel projectId={projectId} />}
         {tab === "vulns" && (
