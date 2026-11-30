@@ -221,8 +221,9 @@ function TaskDetailPage() {
     }
   }, [logs.length, tab]);
 
-  const assetSel = useRowSelection(assets, (r: DistAsset) => String(r.id ?? r.unique_key ?? r.ip ?? r.domain ?? ""));
-  const selectedAssetRows = assets.filter((a) => assetSel.selected.includes(String(a.id ?? a.unique_key ?? a.ip ?? a.domain ?? "")));
+  const assetRowKey = (r: DistAsset) => String(r.id ?? r.unique_key ?? r.ip ?? r.domain ?? "");
+  const assetSel = useRowSelection(assets, assetRowKey);
+  const selectedAssetRows = assets.filter((a) => assetSel.selected.includes(assetRowKey(a)));
   const selectedAssetIds = selectedAssetRows.map((a) => a.id).filter((id): id is number | string => id != null);
   const assetPicker = useColumnPicker("task-assets", TASK_ASSET_DEFAULTS);
   const assetColumns = [
@@ -556,7 +557,7 @@ function TaskDetailPage() {
               dataSource={assets}
               columns={pickColumns(assetColumns, TASK_ASSET_PICKABLE, assetPicker.visible)}
               className="compact-table"
-              rowKey={(r, i) => String(r.unique_key ?? r.ip ?? r.domain ?? i)}
+              rowKey={assetRowKey}
               loading={assetsLoading}
               pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
               locale={{ emptyText: EMPTY }}

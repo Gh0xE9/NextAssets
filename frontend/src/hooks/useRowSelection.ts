@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from "react";
 
 export type RowKey = string | number;
 
-/** Table row selection that keeps keys across pages and supports Shift+click ranges. */
+/** Table row selection that keeps keys across pages and supports Shift+click ranges.
+ *  getKey must return the same value (and type) as the Table rowKey. */
 export function useRowSelection<T>(rows: T[], getKey: (record: T) => RowKey) {
   const [selected, setSelected] = useState<RowKey[]>([]);
   const lastKey = useRef<RowKey | null>(null);

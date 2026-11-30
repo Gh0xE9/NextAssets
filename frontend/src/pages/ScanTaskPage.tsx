@@ -381,7 +381,7 @@ function ScanTaskPage() {
           rowSelection={taskSel.rowSelection}
           dataSource={filteredTasks}
           columns={columns}
-          rowKey={(r) => String(r.id)}
+          rowKey={taskKey}
           loading={loading}
           pagination={{
             pageSizeOptions: [10, 20, 50],

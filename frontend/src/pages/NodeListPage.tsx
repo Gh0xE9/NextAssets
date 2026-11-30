@@ -784,7 +784,7 @@ function NodeListPage() {
       rowSelection={nodeSel.rowSelection}
       dataSource={filtered}
       columns={columns}
-      rowKey={(r) => String(r.id)}
+      rowKey={(r) => r.id}
       loading={loading}
       pagination={filtered.length > 20 ? { pageSize: 20 } : false}
       scroll={{ x: "max-content" }}

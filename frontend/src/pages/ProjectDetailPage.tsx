@@ -372,10 +372,12 @@ function ProjectDetailPage() {
     );
   }, [assets, assetSearch]);
 
-  const taskSel = useRowSelection(filteredTasks, (r: DistScanTask) => r.id);
+  const taskKey = (r: DistScanTask) => r.id;
+  const taskSel = useRowSelection(filteredTasks, taskKey);
   const selectedTasks = filteredTasks.filter((x) => taskSel.selected.includes(x.id));
-  const assetSel = useRowSelection(filteredAssets, (r: DistAsset) => String(r.id ?? r.unique_key ?? r.ip ?? r.domain ?? ""));
-  const selectedAssetRows = filteredAssets.filter((a) => assetSel.selected.includes(String(a.id ?? a.unique_key ?? a.ip ?? a.domain ?? "")));
+  const assetRowKey = (r: DistAsset) => String(r.id ?? r.unique_key ?? r.ip ?? r.domain ?? "");
+  const assetSel = useRowSelection(filteredAssets, assetRowKey);
+  const selectedAssetRows = filteredAssets.filter((a) => assetSel.selected.includes(assetRowKey(a)));
   const selectedAssetIds = selectedAssetRows.map((a) => a.id).filter((id): id is number | string => id != null);
 
   const runTaskBatch = async (action: "cancel" | "pause" | "resume" | "retry") => {
@@ -713,7 +715,7 @@ function ProjectDetailPage() {
             rowSelection={taskSel.rowSelection}
             dataSource={filteredTasks}
             columns={taskColumns}
-            rowKey={(r) => String(r.id)}
+            rowKey={taskKey}
             loading={tasksLoading}
             pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 个任务", total) }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无任务，点击右上角「创建任务」下发扫描")} /> }}
@@ -751,7 +753,7 @@ function ProjectDetailPage() {
             dataSource={filteredAssets}
             columns={pickColumns(assetColumns, PROJECT_ASSET_PICKABLE, assetPicker.visible)}
             className="compact-table"
-            rowKey={(r, i) => String(r.unique_key ?? r.ip ?? r.domain ?? i)}
+            rowKey={assetRowKey}
             loading={assetsLoading}
             pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无资产，请先下发扫描任务")} /> }}

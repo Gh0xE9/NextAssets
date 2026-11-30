@@ -320,7 +320,7 @@ function ProjectPage() {
           <Table
           rowSelection={projectSel.rowSelection as any}
           dataSource={projects}
-          rowKey={(r) => String(r?.id ?? "")}
+          rowKey="id"
           loading={loading}
           scroll={{ x: "max-content" }}
           pagination={{ pageSize: 10, showTotal: (total) => $t("共 {0} 个项目", total) }}
