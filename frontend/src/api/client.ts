@@ -15,7 +15,7 @@ api.interceptors.response.use(
   (res) => res,
   (err: AxiosError<{ error?: string; message?: string }>) => {
     const msg = err.response?.data?.error ?? err.response?.data?.message ?? err.message ?? "请求失败";
-    if (err.response && err.response.status >= 400 && !err.config.headers?.["X-Silent"]) {
+    if (err.response && err.response.status >= 400 && !err.config!.headers?.["X-Silent"]) {
       message.error(msg);
     }
     return Promise.reject(err);

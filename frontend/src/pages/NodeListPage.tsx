@@ -117,7 +117,7 @@ function NodeListPage() {
     try {
       setLoading(true);
       const res = await listNodes();
-      setNodes(Array.isArray(res.data) ? res.data : res.data?.items ?? []);
+      setNodes(Array.isArray(res.data) ? res.data : ((res.data as any)?.items ?? []));
     } catch (err) {
       console.error("加载节点列表失败", err);
     } finally {
@@ -129,7 +129,7 @@ function NodeListPage() {
     try {
       setInstanceLoading(true);
       const res = await listCloudInstances();
-      setInstances(Array.isArray(res.data) ? res.data : res.data?.items ?? []);
+      setInstances(Array.isArray(res.data) ? res.data : ((res.data as any)?.items ?? []));
     } catch (err) {
       console.error("加载云主机失败", err);
     } finally {

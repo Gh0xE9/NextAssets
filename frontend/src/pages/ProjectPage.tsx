@@ -204,7 +204,7 @@ function ProjectPage() {
                     disabled={currentProjectId === p.id}
                     onClick={(e) => {
                       e.stopPropagation();
-                      selectCurrentProject(p.id);
+                      selectCurrentProject(Number(p.id));
                       message.success(`已将「${p.name}」设为当前项目`);
                     }}
                   >
@@ -287,7 +287,7 @@ function ProjectPage() {
         >
           <Table
           dataSource={projects}
-          rowKey={(r) => String(r.id)}
+          rowKey={(r) => String(r?.id ?? "")}
           loading={loading}
           scroll={{ x: "max-content" }}
           pagination={{ pageSize: 10, showTotal: (total) => `共 ${total} 个项目` }}
@@ -325,14 +325,15 @@ function ProjectPage() {
               title: "操作",
               key: "actions",
               width: 180,
-              render: (_: unknown, record: DistProject) => (
+              render: (_: unknown, record?: DistProject) => (
+                record ? (
                 <Space>
                   <Button
                     size="small"
                     icon={<AimOutlined />}
                     disabled={currentProjectId === record.id}
                     onClick={() => {
-                      selectCurrentProject(record.id);
+                      selectCurrentProject(Number(record.id));
                       message.success(`已将「${record.name}」设为当前项目`);
                     }}
                   >
@@ -345,6 +346,7 @@ function ProjectPage() {
                     删除
                   </Button>
                 </Space>
+                ) : null
               ),
             },
           ]}

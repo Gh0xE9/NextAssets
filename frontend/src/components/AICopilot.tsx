@@ -224,12 +224,15 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
             status: payload.status === "success" ? "success" : payload.status === "failed" ? "error" : "loading",
           };
 
-          updateActiveSession((prev) => ({
-            liveThoughts: [...(prev.liveThoughts || []), newThought].slice(-10),
-            liveThought: payload.thought,
-            liveIntent: payload.intent,
-            progress: payload.progress || prev.progress,
-          }));
+          setSessions((prev) =>
+            prev.map((x) => (x.key === payload.session_id ? {
+              ...x,
+              liveThoughts: [...(x.liveThoughts || []), newThought].slice(-10),
+              liveThought: payload.thought,
+              liveIntent: payload.intent,
+              progress: payload.progress,
+            } : x))
+          );
         } else if (data.type === "action_intent") {
           const payload = data.payload;
           updateActiveSession({
@@ -314,7 +317,8 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
   async function executeIntentByText(text: string): Promise<CopilotActionResult | null> {
     const lower = text.toLowerCase();
     if (lower.startsWith("/goto_workbench")) {
-      navigate("/agent-workbench");
+      window.location.hash = "";
+      window.location.assign("/nodes");
       return null;
     }
 

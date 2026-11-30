@@ -121,7 +121,7 @@ function HomePage() {
   };
 
   const onlineAgentCount = useMemo(
-    () => distNodes.filter((a) => isAgentOnline(a)).length,
+    () => distNodes.filter((a: any) => isAgentOnline(a)).length,
     [distNodes]
   );
 
@@ -551,7 +551,7 @@ function HomePage() {
                   <Empty description="暂无扫描器" image={Empty.PRESENTED_IMAGE_SIMPLE} />
                 ) : (
                   <Row gutter={[12, 12]}>
-                    {distNodes.map((a) => {
+                    {distNodes.map((a: any) => {
                       const online = isAgentOnline(a);
                       return (
                         <Col key={a.id} xs={24} sm={12} xxl={8}>
