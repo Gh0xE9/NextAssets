@@ -54,6 +54,10 @@ const STATUS_MAP = TASK_STATUS_MAP;
 
 const VULN_LEVEL_MAP: Record<string, { color: string; label: string }> = {
   critical: { color: "magenta", label: $t("严重") },
+  危急: { color: "magenta", label: $t("严重") },
+  高: { color: "red", label: $t("高危") },
+  中: { color: "orange", label: $t("中危") },
+  低: { color: "gold", label: $t("低危") },
   高危: { color: "red", label: $t("高危") },
   high: { color: "red", label: $t("高危") },
   中危: { color: "orange", label: $t("中危") },
@@ -80,7 +84,7 @@ function engineTag(engine?: string) {
 }
 
 function vulnLevelTag(v: DistVuln) {
-  const key = String(v.level ?? v.severity ?? "").toLowerCase();
+  const key = String(v.level ?? v.severity ?? v.risk ?? "").toLowerCase();
   const info = VULN_LEVEL_MAP[key] ?? { color: "default", label: $td(v.level ?? v.severity ?? "-") };
   return <Tag color={info.color}>{info.label}</Tag>;
 }
