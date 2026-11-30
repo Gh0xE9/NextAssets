@@ -74,7 +74,7 @@ func (s *AssetService) ListAssetsByStatus(status int8, offset, limit int) ([]mod
 }
 
 func (s *AssetService) ScanAsset(assetID int64) error {
-	
+
 	return nil
 }
 
@@ -88,15 +88,15 @@ func (s *AssetService) GetStats() (*AssetStats, error) {
 	var ipCount int64
 	var countryCount int64
 	var portCount int64
-	
+
 	if err := s.repo.DB().Model(&model.Asset{}).Distinct("ip").Count(&ipCount).Error; err != nil {
 		return nil, err
 	}
-	
+
 	if err := s.repo.DB().Model(&model.Asset{}).Where("country_code != ''").Distinct("country_code").Count(&countryCount).Error; err != nil {
 		return nil, err
 	}
-	
+
 	var assets []model.Asset
 	if err := s.repo.DB().Select("context").Find(&assets).Error; err != nil {
 		return nil, err
@@ -113,7 +113,7 @@ func (s *AssetService) GetStats() (*AssetStats, error) {
 }
 
 func parsePortsFromContext(contextStr string) []string {
-	
+
 	type ctxStruct struct {
 		Ports interface{} `json:"ports"`
 	}
@@ -126,7 +126,7 @@ func parsePortsFromContext(contextStr string) []string {
 				ports = append(ports, fmt.Sprintf("%v", p))
 			}
 		case string:
-			
+
 			for _, p := range strings.Split(v, ",") {
 				p = strings.TrimSpace(p)
 				if p != "" {
@@ -163,17 +163,25 @@ func (s *AssetService) GetFullStats() (*FullStats, error) {
 	ctx := context.Background()
 	redisCli := data.RedisClient()
 	cacheKey := "assets:full_stats"
-	if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
-		var stats FullStats
-		if err := json.Unmarshal([]byte(val), &stats); err == nil {
-			return &stats, nil
+	load := func() *FullStats {
+		if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
+			var stats FullStats
+			if err := json.Unmarshal([]byte(val), &stats); err == nil {
+				return &stats
+			}
 		}
+		return nil
 	}
-	
-	go func() {
-		_ = s.refreshFullStats()
-	}()
-	return nil, errors.New("Statistics are refreshing; try again shortly")
+	if stats := load(); stats != nil {
+		return stats, nil
+	}
+	if err := s.refreshFullStats(); err != nil {
+		return nil, err
+	}
+	if stats := load(); stats != nil {
+		return stats, nil
+	}
+	return &FullStats{}, nil
 }
 
 func (s *AssetService) refreshFullStats() error {
@@ -200,7 +208,7 @@ func (s *AssetService) refreshFullStats() error {
 	for _, y := range yearRows {
 		years = append(years, biz.YearStat{Name: y.Year, Num: y.Num})
 	}
-	
+
 	oneYearAgo := time.Now().AddDate(-1, 0, 0)
 	db := s.repo.DB().Where("create_time >= ?", oneYearAgo)
 	batchSize := 10000
@@ -277,7 +285,7 @@ func (s *AssetService) refreshFullStats() error {
 	}
 	cost := time.Since(start)
 	fmt.Printf("[FullStats] done in %v, skipped: %d\n", cost, skipCount)
-	
+
 	if len(region) == 0 && len(years) == 0 && len(ports) == 0 && len(protocols) == 0 && len(components) == 0 && ipCount == 0 {
 		fmt.Printf("[FullStats] empty result; returning an empty structure\n")
 	}
@@ -316,7 +324,7 @@ type RegionNode struct {
 }
 
 func (s *AssetService) GetGeoStats() ([]*biz.RegionNode, error) {
-	
+
 	type GeoResult struct {
 		IP          string
 		Country     string
@@ -326,7 +334,6 @@ func (s *AssetService) GetGeoStats() ([]*biz.RegionNode, error) {
 
 	var results []GeoResult
 
-	
 	err := s.repo.DB().Raw(`
 		SELECT 
 			a.ip, 
@@ -345,18 +352,15 @@ func (s *AssetService) GetGeoStats() ([]*biz.RegionNode, error) {
 		return nil, err
 	}
 
-	
 	countryMap := make(map[string]*biz.RegionNode)
-	provinceMap := make(map[string]map[string]int) 
+	provinceMap := make(map[string]map[string]int)
 
-	
 	for _, r := range results {
 		country := r.Country
 		if country == "" {
 			country = "未知"
 		}
 
-		
 		if _, ok := countryMap[country]; !ok {
 			countryMap[country] = &biz.RegionNode{
 				Id:       country,
@@ -368,7 +372,6 @@ func (s *AssetService) GetGeoStats() ([]*biz.RegionNode, error) {
 		}
 		countryMap[country].Num++
 
-		
 		if r.Province != "" {
 			if _, ok := provinceMap[country]; !ok {
 				provinceMap[country] = make(map[string]int)
@@ -377,14 +380,12 @@ func (s *AssetService) GetGeoStats() ([]*biz.RegionNode, error) {
 		}
 	}
 
-	
 	for country, provinces := range provinceMap {
 		node, ok := countryMap[country]
 		if !ok {
 			continue
 		}
 
-		
 		node.Children = make([]*biz.RegionNode, 0, len(provinces))
 
 		for province, count := range provinces {
@@ -398,7 +399,6 @@ func (s *AssetService) GetGeoStats() ([]*biz.RegionNode, error) {
 		}
 	}
 
-	
 	regionList := make([]*biz.RegionNode, 0, len(countryMap))
 	for _, v := range countryMap {
 		regionList = append(regionList, v)
@@ -407,24 +407,40 @@ func (s *AssetService) GetGeoStats() ([]*biz.RegionNode, error) {
 	return regionList, nil
 }
 
+type DashboardAssetSummary struct {
+	ID          int64  `json:"id"`
+	IP          string `json:"ip,omitempty"`
+	Domain      string `json:"domain,omitempty"`
+	Title       string `json:"title,omitempty"`
+	UniqueKey   string `json:"unique_key"`
+	FirstSeenAt string `json:"first_seen_at,omitempty"`
+	LastSeenAt  string `json:"last_seen_at,omitempty"`
+}
+
 type DashboardOverview struct {
-	TotalAssets    int64 `json:"total_assets"`    
-	UniqueIPs      int64 `json:"unique_ips"`      
-	UniqueDomains  int64 `json:"unique_domains"`  
-	Countries      int64 `json:"countries"`       
-	ActiveAssets   int64 `json:"active_assets"`   
-	InactiveAssets int64 `json:"inactive_assets"` 
-	TodayAdded     int64 `json:"today_added"`     
-	WeekAdded      int64 `json:"week_added"`      
-	MonthAdded     int64 `json:"month_added"`     
-	
-	TotalProjects        int64             `json:"total_projects"`
-	TotalTasks           int64             `json:"total_tasks"`
-	TotalFingerprints    int64             `json:"total_fingerprints"`
-	TotalRedteamCommands int64             `json:"total_redteam_commands"` 
-	TotalVulns           int64             `json:"total_vulns"`
-	ProjectStats         []ProjectStatItem `json:"project_stats"`
-	TopTasks             []TaskStatItem    `json:"top_tasks"`
+	TotalAssets    int64 `json:"total_assets"`
+	UniqueIPs      int64 `json:"unique_ips"`
+	UniqueDomains  int64 `json:"unique_domains"`
+	Countries      int64 `json:"countries"`
+	ActiveAssets   int64 `json:"active_assets"`
+	InactiveAssets int64 `json:"inactive_assets"`
+	TodayAdded     int64 `json:"today_added"`
+	WeekAdded      int64 `json:"week_added"`
+	MonthAdded     int64 `json:"month_added"`
+	WeekUpdated    int64 `json:"week_updated"`
+	Last7Added     int64 `json:"last7_added"`
+
+	TotalProjects         int64                   `json:"total_projects"`
+	TotalTasks            int64                   `json:"total_tasks"`
+	TotalFingerprints     int64                   `json:"total_fingerprints"`
+	TotalRedteamCommands  int64                   `json:"total_redteam_commands"`
+	TotalVulns            int64                   `json:"total_vulns"`
+	ProjectStats          []ProjectStatItem       `json:"project_stats"`
+	TopTasks              []TaskStatItem          `json:"top_tasks"`
+	TodayNewAssets        []DashboardAssetSummary `json:"today_new_assets"`
+	ThisWeekNewAssets     []DashboardAssetSummary `json:"this_week_new_assets"`
+	ThisWeekUpdatedAssets []DashboardAssetSummary `json:"this_week_updated_assets"`
+	DailyNew              []DailyStat             `json:"daily_new"`
 }
 
 type ProjectStatItem struct {
@@ -445,25 +461,22 @@ type TaskStatItem struct {
 func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	var overview DashboardOverview
 
-	
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	
 	var wg sync.WaitGroup
 	errChan := make(chan error, 8)
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		
+
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT reltuples::bigint AS total_assets
 			FROM pg_class
 			WHERE relname = 'assets'
 		`).Scan(&overview.TotalAssets).Error
-		
+
 		if err != nil || overview.TotalAssets < 200000 {
 			if err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Count(&overview.TotalAssets).Error; err != nil {
 				errChan <- fmt.Errorf("failed to count assets: %w", err)
@@ -471,11 +484,10 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		
+
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT COUNT(*) as unique_ips
 				FROM (
@@ -490,7 +502,6 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -508,7 +519,6 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -526,7 +536,6 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -540,7 +549,6 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -554,68 +562,61 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		}
 	}()
 
-	
+	today := dashboardDayStart(time.Now())
+	weekStart := dashboardWeekStart(today)
+	monthStart := dashboardMonthStart(today)
+	last7Start := today.AddDate(0, 0, -6)
+
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		now := time.Now()
-		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT COUNT(*) as today_added
 			FROM assets
 			WHERE create_time >= ?
-		`, today).Scan(&overview.TodayAdded).Error
+		`, today.UTC()).Scan(&overview.TodayAdded).Error
 		if err != nil {
 			errChan <- fmt.Errorf("failed to count today's new assets: %w", err)
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		now := time.Now()
-		weekStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -int(now.Weekday()))
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT COUNT(*) as week_added
 			FROM assets
 			WHERE create_time >= ?
-		`, weekStart).Scan(&overview.WeekAdded).Error
+		`, weekStart.UTC()).Scan(&overview.WeekAdded).Error
 		if err != nil {
 			errChan <- fmt.Errorf("failed to count this week's new assets: %w", err)
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		now := time.Now()
-		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT COUNT(*) as month_added
 			FROM assets
 			WHERE create_time >= ?
-		`, monthStart).Scan(&overview.MonthAdded).Error
+		`, monthStart.UTC()).Scan(&overview.MonthAdded).Error
 		if err != nil {
 			errChan <- fmt.Errorf("failed to count this month's new assets: %w", err)
 		}
 	}()
 
-	
 	wg.Wait()
 	close(errChan)
 
-	
 	for err := range errChan {
 		return nil, err
 	}
 
-	
 	var totalProjects, totalTasks, totalFingerprints, totalRedteam int64
 	s.repo.DB().Table("projects").Count(&totalProjects)
 	s.repo.DB().Table("scan_tasks").Count(&totalTasks)
-	
+
 	s.repo.DB().Table("assets").Where(`context LIKE '%"finger":"_%'`).Count(&totalFingerprints)
 	s.repo.DB().Table("vuln").Count(&totalRedteam)
 	overview.TotalProjects = totalProjects
@@ -624,7 +625,6 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	overview.TotalRedteamCommands = totalRedteam
 	overview.TotalVulns = totalRedteam
 
-	
 	var projRows []struct {
 		ID    uint
 		Name  string
@@ -639,7 +639,6 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		overview.ProjectStats = append(overview.ProjectStats, ProjectStatItem{ProjectID: r.ID, ProjectName: r.Name, AssetCount: r.Count})
 	}
 
-	
 	var taskRows []struct {
 		ID    uint
 		Name  string
@@ -654,13 +653,86 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		overview.TopTasks = append(overview.TopTasks, TaskStatItem{TaskID: r.ID, TaskName: r.Name, AssetCount: r.Count})
 	}
 
+	var taskCounts []struct {
+		ProjectID uint
+		N         int64
+	}
+	s.repo.DB().Table("scan_tasks").Select("project_id AS project_id, count(*) AS n").
+		Where("project_id IS NOT NULL").Group("project_id").Scan(&taskCounts)
+	byProject := map[uint]int64{}
+	for _, r := range taskCounts {
+		byProject[r.ProjectID] = r.N
+	}
+	for i := range overview.ProjectStats {
+		overview.ProjectStats[i].TaskCount = byProject[overview.ProjectStats[i].ProjectID]
+	}
+
+	s.repo.DB().Model(&model.Asset{}).
+		Where("update_time >= ? AND create_time < ?", last7Start.UTC(), last7Start.UTC()).
+		Count(&overview.WeekUpdated)
+	s.repo.DB().Model(&model.Asset{}).
+		Where("create_time >= ?", last7Start.UTC()).
+		Count(&overview.Last7Added)
+
+	var todayAssets, weekNew, weekUpdated []model.Asset
+	s.repo.DB().Select("id", "ip", "domain", "hash", "context", "create_time", "update_time").
+		Where("create_time >= ?", today.UTC()).Order("id DESC").Limit(12).Find(&todayAssets)
+	s.repo.DB().Select("id", "ip", "domain", "hash", "context", "create_time", "update_time").
+		Where("create_time >= ?", last7Start.UTC()).Order("id DESC").Limit(50).Find(&weekNew)
+	s.repo.DB().Select("id", "ip", "domain", "hash", "context", "create_time", "update_time").
+		Where("update_time >= ? AND create_time < ?", last7Start.UTC(), last7Start.UTC()).
+		Order("update_time DESC").Limit(50).Find(&weekUpdated)
+	overview.TodayNewAssets = summarizeDashboardAssets(todayAssets)
+	overview.ThisWeekNewAssets = summarizeDashboardAssets(weekNew)
+	overview.ThisWeekUpdatedAssets = summarizeDashboardAssets(weekUpdated)
+
+	var createdAt []time.Time
+	s.repo.DB().Model(&model.Asset{}).Where("create_time >= ?", last7Start.UTC()).Pluck("create_time", &createdAt)
+	dayCounts := map[string]int64{}
+	for _, ts := range createdAt {
+		dayCounts[ts.In(dashboardLocation()).Format("2006-01-02")]++
+	}
+	overview.DailyNew = make([]DailyStat, 0, 7)
+	for i := 0; i < 7; i++ {
+		d := last7Start.AddDate(0, 0, i).Format("2006-01-02")
+		overview.DailyNew = append(overview.DailyNew, DailyStat{Date: d, Count: dayCounts[d]})
+	}
+
 	return &overview, nil
 }
 
+func summarizeDashboardAssets(assets []model.Asset) []DashboardAssetSummary {
+	out := make([]DashboardAssetSummary, 0, len(assets))
+	for _, a := range assets {
+		item := DashboardAssetSummary{
+			ID:        a.ID,
+			IP:        a.IP,
+			Domain:    a.Domain,
+			UniqueKey: a.Hash,
+		}
+		if !a.CreateTime.IsZero() {
+			item.FirstSeenAt = a.CreateTime.UTC().Format(time.RFC3339)
+		}
+		if !a.UpdateTime.IsZero() {
+			item.LastSeenAt = a.UpdateTime.UTC().Format(time.RFC3339)
+		}
+		if a.Context != "" {
+			var ctx map[string]any
+			if json.Unmarshal([]byte(a.Context), &ctx) == nil {
+				if title, ok := ctx["title"].(string); ok {
+					item.Title = title
+				}
+			}
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
 type DashboardTrends struct {
-	DailyStats   []biz.DailyStat   `json:"daily_stats"`   
-	MonthlyStats []biz.MonthlyStat `json:"monthly_stats"` 
-	YearlyStats  []biz.YearlyStat  `json:"yearly_stats"`  
+	DailyStats   []biz.DailyStat   `json:"daily_stats"`
+	MonthlyStats []biz.MonthlyStat `json:"monthly_stats"`
+	YearlyStats  []biz.YearlyStat  `json:"yearly_stats"`
 }
 
 type DailyStat struct {
@@ -681,15 +753,12 @@ type YearlyStat struct {
 func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 	var trends DashboardTrends
 
-	
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	
 	var wg sync.WaitGroup
 	errChan := make(chan error, 3)
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -697,7 +766,7 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 			Date  string
 			Count int64
 		}
-		
+
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT create_time::date::text as date, COUNT(*) as count
 			FROM assets
@@ -718,7 +787,6 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -746,7 +814,6 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -773,11 +840,9 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 		}
 	}()
 
-	
 	wg.Wait()
 	close(errChan)
 
-	
 	for err := range errChan {
 		return nil, err
 	}
@@ -786,9 +851,9 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 }
 
 type GeographicData struct {
-	TopCountries []biz.CountryStat  `json:"top_countries"` 
-	TopProvinces []biz.ProvinceStat `json:"top_provinces"` 
-	WorldMap     []biz.WorldMapItem `json:"world_map"`     
+	TopCountries []biz.CountryStat  `json:"top_countries"`
+	TopProvinces []biz.ProvinceStat `json:"top_provinces"`
+	WorldMap     []biz.WorldMapItem `json:"world_map"`
 }
 
 type CountryStat struct {
@@ -813,15 +878,12 @@ type WorldMapItem struct {
 func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 	var geoData GeographicData
 
-	
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	
 	var wg sync.WaitGroup
 	errChan := make(chan error, 3)
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -831,7 +893,7 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 			Count       int64
 			Icon        string
 		}
-		
+
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT 
 				country, 
@@ -863,7 +925,6 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -901,7 +962,6 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -938,11 +998,9 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 		}
 	}()
 
-	
 	wg.Wait()
 	close(errChan)
 
-	
 	for err := range errChan {
 		return nil, err
 	}
@@ -951,16 +1009,16 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 }
 
 type SecurityData struct {
-	TopPorts        []biz.PortStat      `json:"top_ports"`       
-	TopProtocols    []biz.ProtocolStat  `json:"top_protocols"`   
-	Components      []biz.ComponentStat `json:"components"`      
-	Vulnerabilities []biz.VulnStat      `json:"vulnerabilities"` 
+	TopPorts        []biz.PortStat      `json:"top_ports"`
+	TopProtocols    []biz.ProtocolStat  `json:"top_protocols"`
+	Components      []biz.ComponentStat `json:"components"`
+	Vulnerabilities []biz.VulnStat      `json:"vulnerabilities"`
 }
 
 type PortStat struct {
 	Port  string `json:"port"`
 	Count int64  `json:"count"`
-	Risk  string `json:"risk"` 
+	Risk  string `json:"risk"`
 }
 
 type ProtocolStat struct {
@@ -977,21 +1035,18 @@ type ComponentStat struct {
 type VulnStat struct {
 	Type  string `json:"type"`
 	Count int64  `json:"count"`
-	Level string `json:"level"` 
+	Level string `json:"level"`
 }
 
 func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 	var securityData SecurityData
 
-	
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 
-	
 	var wg sync.WaitGroup
 	errChan := make(chan error, 4)
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -999,7 +1054,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 			Port  string
 			Count int64
 		}
-		
+
 		err := s.repo.DB().WithContext(ctx).Raw(`
 			SELECT
 				context::jsonb->'ports'->>0 as port,
@@ -1028,7 +1083,6 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -1063,7 +1117,6 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -1093,13 +1146,12 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 				securityData.Components = append(securityData.Components, biz.ComponentStat{
 					Component: row.Component,
 					Count:     row.Count,
-					Version:   "", 
+					Version:   "",
 				})
 			}
 		}
 	}()
 
-	
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -1129,17 +1181,15 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 				securityData.Vulnerabilities = append(securityData.Vulnerabilities, biz.VulnStat{
 					Type:  row.Type,
 					Count: row.Count,
-					Level: "未知", 
+					Level: "未知",
 				})
 			}
 		}
 	}()
 
-	
 	wg.Wait()
 	close(errChan)
 
-	
 	for err := range errChan {
 		return nil, err
 	}
@@ -1158,21 +1208,17 @@ func (s *AssetService) GetDashboardRealtime() (*RealtimeData, error) {
 	var realtimeData RealtimeData
 	realtimeData.CurrentTime = time.Now()
 
-	
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	
 	if err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Where("status = ?", 1).Count(&realtimeData.OnlineAssets).Error; err != nil {
 		return nil, fmt.Errorf("failed to count online assets: %w", err)
 	}
 
-	
 	if err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Where("status != ?", 1).Count(&realtimeData.OfflineAssets).Error; err != nil {
 		return nil, fmt.Errorf("failed to count offline assets: %w", err)
 	}
 
-	
 	var recentAssets []model.Asset
 	err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).
 		Select("create_time, domain, ip").
@@ -1197,15 +1243,15 @@ func (s *AssetService) GetDashboardRealtime() (*RealtimeData, error) {
 
 func getPortRisk(port string) string {
 	highRiskPorts := map[string]bool{
-		"22":    true, 
-		"23":    true, 
-		"21":    true, 
-		"3389":  true, 
-		"1433":  true, 
-		"3306":  true, 
-		"5432":  true, 
-		"6379":  true, 
-		"27017": true, 
+		"22":    true,
+		"23":    true,
+		"21":    true,
+		"3389":  true,
+		"1433":  true,
+		"3306":  true,
+		"5432":  true,
+		"6379":  true,
+		"27017": true,
 	}
 
 	if highRiskPorts[port] {
@@ -1213,10 +1259,10 @@ func getPortRisk(port string) string {
 	}
 
 	mediumRiskPorts := map[string]bool{
-		"80":   true, 
-		"443":  true, 
-		"8080": true, 
-		"8443": true, 
+		"80":   true,
+		"443":  true,
+		"8080": true,
+		"8443": true,
 	}
 
 	if mediumRiskPorts[port] {
@@ -1302,28 +1348,24 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		return nil, err
 	}
 
-	
 	sqlWhere, args, err := data.BuildSQLFromExpr(expr)
 	if err != nil {
 		return nil, err
 	}
 
-	
 	if sqlWhere == "" {
 		sqlWhere = "1=1"
 		args = []interface{}{}
 	}
 
-	
 	var wg sync.WaitGroup
 	errChan := make(chan error, 5)
 
-	
 	var regionList []*biz.RegionNode
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		
+
 		type GeoResult struct {
 			IP          string
 			Country     string
@@ -1333,7 +1375,6 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 
 		var results []GeoResult
 
-		
 		geoQuery := s.repo.DB().Raw(`
 			SELECT 
 				a.ip, 
@@ -1355,14 +1396,12 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 			return
 		}
 
-		
 		countryMap := make(map[string]*biz.RegionNode)
-		provinceMap := make(map[string]map[string]int64) 
+		provinceMap := make(map[string]map[string]int64)
 
 		for _, r := range results {
 			country := r.Country
 
-			
 			if _, ok := countryMap[country]; !ok {
 				countryMap[country] = &biz.RegionNode{
 					Id:       country,
@@ -1374,7 +1413,6 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 			}
 			countryMap[country].Num++
 
-			
 			if r.Province != "" {
 				if _, ok := provinceMap[country]; !ok {
 					provinceMap[country] = make(map[string]int64)
@@ -1383,7 +1421,6 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 			}
 		}
 
-		
 		for country, provinces := range provinceMap {
 			node, ok := countryMap[country]
 			if !ok {
@@ -1402,14 +1439,12 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 			}
 		}
 
-		
 		regionList = make([]*biz.RegionNode, 0, len(countryMap))
 		for _, v := range countryMap {
 			regionList = append(regionList, v)
 		}
 	}()
 
-	
 	var years []biz.YearStat
 	wg.Add(1)
 	go func() {
@@ -1427,7 +1462,6 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		}
 	}()
 
-	
 	var ipCount int64
 	wg.Add(1)
 	go func() {
@@ -1443,7 +1477,6 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		}
 	}()
 
-	
 	portMap := map[string]int64{}
 	protocolMap := map[string]int64{}
 	componentMap := map[string]int64{}
@@ -1451,10 +1484,9 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		
+
 		oneYearAgo := time.Now().AddDate(-1, 0, 0)
 
-		
 		contextQuery := s.repo.DB().Model(&model.Asset{}).Select("context")
 		if sqlWhere != "" {
 			contextQuery = contextQuery.Where(sqlWhere, args...)
@@ -1474,13 +1506,11 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 				continue
 			}
 
-			
 			var data map[string]interface{}
 			if err := json.Unmarshal([]byte(contextStr), &data); err != nil {
 				continue
 			}
 
-			
 			parseField := func(field string) []string {
 				if val, ok := data[field]; ok {
 					if arr, ok := val.([]interface{}); ok {
@@ -1508,17 +1538,14 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		}
 	}()
 
-	
 	wg.Wait()
 	close(errChan)
 
-	
 	for err := range errChan {
 		fmt.Printf("[GetFullStatsWithQuery] %v\n", err)
 		return nil, fmt.Errorf("failed to compute task stats: %w", err)
 	}
 
-	
 	convertMap := func(m map[string]int64) []biz.NameNumStat {
 		result := make([]biz.NameNumStat, 0, len(m))
 		for k, v := range m {

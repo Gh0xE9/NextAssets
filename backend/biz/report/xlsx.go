@@ -1,7 +1,9 @@
 package report
 
 import (
+	"fmt"
 	"io"
+	"strings"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -16,7 +18,8 @@ func WriteXLSX(r *Report, w io.Writer) error {
 	head, _ := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Color: "FFFFFF"}, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"1677FF"}},
 		Alignment: &excelize.Alignment{Vertical: "center"}})
 
-	sh := tr(r.Lang, "概览")
+	used := map[string]int{}
+	sh := uniqueSheetName(used, tr(r.Lang, "概览"))
 	f.SetSheetName("Sheet1", sh)
 	f.SetCellValue(sh, "A1", r.Title)
 	f.SetCellStyle(sh, "A1", "A1", title)
@@ -44,7 +47,7 @@ func WriteXLSX(r *Report, w io.Writer) error {
 	f.SetColWidth(sh, "B", "B", 100)
 
 	for _, t := range r.Tables {
-		name := t.Title
+		name := uniqueSheetName(used, t.Title)
 		if _, err := f.NewSheet(name); err != nil {
 			return err
 		}
@@ -80,4 +83,39 @@ func WriteXLSX(r *Report, w io.Writer) error {
 	}
 	f.SetActiveSheet(0)
 	return f.Write(w)
+}
+
+func sheetName(s string) string {
+	s = strings.NewReplacer(":", " ", "\\", " ", "/", " ", "?", " ", "*", " ", "[", "(", "]", ")").Replace(s)
+	s = strings.TrimSpace(s)
+	if s == "" {
+		s = "Sheet"
+	}
+	r := []rune(s)
+	if len(r) > 31 {
+		return string(r[:31])
+	}
+	return s
+}
+
+func uniqueSheetName(used map[string]int, title string) string {
+	base := sheetName(title)
+	if used[base] == 0 {
+		used[base] = 1
+		return base
+	}
+	used[base]++
+	n := used[base]
+	suffix := fmt.Sprintf(" (%d)", n)
+	limit := 31 - len([]rune(suffix))
+	if limit < 1 {
+		limit = 1
+	}
+	r := []rune(base)
+	if len(r) > limit {
+		base = string(r[:limit])
+	}
+	name := base + suffix
+	used[name] = 1
+	return name
 }

@@ -34,7 +34,7 @@ func TestXLSX(t *testing.T) {
 	if got := f.GetSheetList(); strings.Join(got, ",") != "概览,资产清单,漏洞清单" {
 		t.Fatalf("sheets: %v", got)
 	}
-	
+
 	if fm, _ := f.GetCellFormula("资产清单", "E2"); fm != "" {
 		t.Fatalf("cell stored as formula: %q", fm)
 	}
@@ -62,5 +62,29 @@ func TestTTCExtractAndPDF(t *testing.T) {
 	}
 	if _, err := toTTF([]byte("OTTO0000000000000000")); err == nil {
 		t.Fatal("CFF font should be rejected")
+	}
+}
+
+func TestSheetNameLimit(t *testing.T) {
+	long := "Asset changes found by this task"
+	if len(long) <= 31 {
+		t.Fatalf("fixture should exceed 31 chars, got %d", len(long))
+	}
+	var buf bytes.Buffer
+	r := sample()
+	r.Lang = "en"
+	r.Tables = append(r.Tables, Table{Title: long, Headers: []string{"A"}, Rows: [][]string{{"1"}}})
+	r.Tables = append(r.Tables, Table{Title: long, Headers: []string{"A"}, Rows: [][]string{{"2"}}})
+	if err := WriteXLSX(r, &buf); err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenReader(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range f.GetSheetList() {
+		if len([]rune(name)) > 31 {
+			t.Fatalf("sheet name too long: %q (%d)", name, len([]rune(name)))
+		}
 	}
 }

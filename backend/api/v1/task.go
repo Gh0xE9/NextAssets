@@ -59,7 +59,7 @@ func (h *TasksHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: targets is required"})
 		return
 	}
-	
+
 	if req.Slice {
 		tasks, err := h.pub.CreateTaskSliced(&req)
 		if err != nil {
@@ -83,7 +83,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	
+
 	buildQuery := func() *gorm.DB {
 		q := h.db.Model(&node.ScanTask{})
 		if ps := c.Query("project_id"); ps != "" {
@@ -111,7 +111,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query tasks"})
 		return
 	}
-	
+
 	nodeIDs := make(map[uint]bool)
 	for _, t := range tasks {
 		if t.NodeID != nil {
@@ -131,7 +131,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 			}
 		}
 	}
-	
+
 	projectIDs := make(map[uint]bool)
 	for _, t := range tasks {
 		if t.ProjectID != nil {
@@ -174,14 +174,14 @@ func (h *TasksHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
 		return
 	}
-	
+
 	var logs []string
 	key := fmt.Sprintf("scanlog:%d", id)
 	ctx := context.Background()
 	var logCount int64
 	h.db.Model(&node.ScanTaskLog{}).Where("task_id = ?", id).Count(&logCount)
 	if logCount > 0 {
-		
+
 		var rows []node.ScanTaskLog
 		var offset int64 = 0
 		if logCount > 500 {
@@ -194,7 +194,7 @@ func (h *TasksHandler) Get(c *gin.Context) {
 	} else if res, err := data.RedisClient().LRange(ctx, key, -200, -1).Result(); err == nil {
 		logs = res
 	}
-	
+
 	nodeName, projectName := "", ""
 	if task.NodeID != nil {
 		var n node.ScannerNode
@@ -234,11 +234,13 @@ func (h *TasksHandler) Cancel(c *gin.Context) {
 	}
 	task, err := h.pub.CancelTask(uint(id))
 	if err != nil {
-		if task == nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
+		code := http.StatusBadRequest
+		if task == nil && err.Error() == "Task not found" {
+			code = http.StatusNotFound
+		} else if task == nil {
+			code = http.StatusInternalServerError
 		}
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		c.JSON(code, gin.H{"error": err.Error()})
 		return
 	}
 	c.JSON(http.StatusOK, task)
