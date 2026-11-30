@@ -24,15 +24,19 @@ type Config struct {
 	SecretAccessKey string
 	SessionToken    string
 	Regions         []string
-	
+
 	Endpoint string
 }
 
 type ClientFactory func(region string) EC2API
 
 func NewClientFactory(c Config) ClientFactory {
+	return func(region string) EC2API { return NewEC2Factory(c)(region) }
+}
+
+func NewEC2Factory(c Config) func(region string) *ec2.Client {
 	creds := aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(c.AccessKeyID, c.SecretAccessKey, c.SessionToken))
-	return func(region string) EC2API {
+	return func(region string) *ec2.Client {
 		cfg := aws.Config{Region: region, Credentials: creds, RetryMaxAttempts: 3}
 		return ec2.NewFromConfig(cfg, func(o *ec2.Options) {
 			if c.Endpoint != "" {
@@ -43,7 +47,7 @@ func NewClientFactory(c Config) ClientFactory {
 }
 
 type Resource struct {
-	Kind          string `json:"kind"` 
+	Kind          string `json:"kind"`
 	Region        string `json:"region"`
 	IP            string `json:"ip"`
 	PrivateIP     string `json:"private_ip,omitempty"`
@@ -55,7 +59,7 @@ type Resource struct {
 	AllocationID  string `json:"allocation_id,omitempty"`
 	AssociationID string `json:"association_id,omitempty"`
 	VpcID         string `json:"vpc_id,omitempty"`
-	Private       bool   `json:"private,omitempty"` 
+	Private       bool   `json:"private,omitempty"`
 }
 
 func (r Resource) Running() bool {
@@ -148,11 +152,7 @@ func CollectRegion(ctx context.Context, api EC2API, region string, includePrivat
 			}
 		}
 	}
-	
-	
-	
-	
-	
+
 	ec2Idx := map[string]int{}
 	for i, r := range out {
 		if r.Kind == "ec2" {

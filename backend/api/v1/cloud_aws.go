@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaws"
+	"github.com/Gh0xE9/NextAssets/backend/biz/cloudnode"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 
 	"github.com/gin-gonic/gin"
@@ -13,13 +15,63 @@ import (
 
 var awsClientFactory = cloudaws.NewClientFactory
 
+var errSelectAWSAccount = errAWSAccountRequired{}
+
+type errAWSAccountRequired struct{}
+
+func (errAWSAccountRequired) Error() string {
+	return "Select which AWS account to use"
+}
+
 func (h *CloudHandler) registerAWSRoutes(r gin.IRoutes) {
 	r.POST("/aws/test", h.AWSTest)
 	r.POST("/aws/sync", h.AWSSync)
 }
 
-func (h *CloudHandler) AWSTest(c *gin.Context) {
+type awsAccountReq struct {
+	AccountID uint   `json:"account_id"`
+	ProjectID *uint  `json:"project_id"`
+	Regions   string `json:"regions"`
+}
+
+func (h *CloudHandler) resolveAWSConfig(accountID uint) (cloudaws.Config, string, error) {
+	fallback := node.GetSetting(h.db, "aws.endpoint")
+	if accountID != 0 {
+		a, err := cloudaccount.Get(h.db, accountID)
+		if err != nil {
+			return cloudaws.Config{}, "", err
+		}
+		cfg, err := cloudnode.AWSConfigFromAccount(a, fallback)
+		if err != nil {
+			return cfg, a.Name, err
+		}
+		return cfg, a.Name, nil
+	}
+	rows, err := cloudaccount.List(h.db, cloudaccount.ProviderAWS)
+	if err != nil {
+		return cloudaws.Config{}, "", err
+	}
+	var ready []cloudaccount.Account
+	for _, a := range rows {
+		if a.Ready() {
+			ready = append(ready, a)
+		}
+	}
+	if len(ready) == 1 {
+		cfg, err := cloudnode.AWSConfigFromAccount(ready[0], fallback)
+		return cfg, ready[0].Name, err
+	}
+	if len(ready) > 1 {
+		return cloudaws.Config{}, "", errSelectAWSAccount
+	}
 	cfg, err := cloudaws.ConfigFromSettings(h.db)
+	return cfg, "", err
+}
+
+func (h *CloudHandler) AWSTest(c *gin.Context) {
+	var req awsAccountReq
+	_ = c.ShouldBindJSON(&req)
+	cfg, name, err := h.resolveAWSConfig(req.AccountID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -28,13 +80,18 @@ func (h *CloudHandler) AWSTest(c *gin.Context) {
 	defer cancel()
 	regions, err := cloudaws.ListRegions(ctx, awsClientFactory(cfg)(cfg.Regions[0]))
 	if err != nil {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "AWS connection failed: " + err.Error()})
+		msg := "AWS connection failed: " + err.Error()
+		if name != "" {
+			msg = "AWS account " + name + ": " + msg
+		}
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": msg})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": "AWS connection OK", "regions": regions})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": "AWS connection OK", "regions": regions, "account": name})
 }
 
 type awsSyncReq struct {
+	AccountID uint   `json:"account_id"`
 	ProjectID *uint  `json:"project_id"`
 	Regions   string `json:"regions"`
 }
@@ -42,7 +99,7 @@ type awsSyncReq struct {
 func (h *CloudHandler) AWSSync(c *gin.Context) {
 	var req awsSyncReq
 	_ = c.ShouldBindJSON(&req)
-	cfg, err := cloudaws.ConfigFromSettings(h.db)
+	cfg, name, err := h.resolveAWSConfig(req.AccountID)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
@@ -69,7 +126,11 @@ func (h *CloudHandler) AWSSync(c *gin.Context) {
 	includePrivate := node.GetSetting(h.db, cloudaws.KeyIncludePrivate) == "true"
 	res, err := cloudaws.Sync(ctx, h.db, awsClientFactory(cfg), regions, includePrivate, req.ProjectID)
 	if err != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": err.Error(), "result": res})
+		msg := err.Error()
+		if name != "" {
+			msg = "AWS account " + name + ": " + msg
+		}
+		c.JSON(http.StatusBadGateway, gin.H{"error": msg, "result": res, "account": name})
 		return
 	}
 	c.JSON(http.StatusOK, res)

@@ -16,10 +16,12 @@ var SecretKeys = map[string]bool{
 	"cloud.secret_id":  true,
 	"cloud.secret_key": true,
 	"ai.api_key":       true,
-	
-	"aws.access_key_id":     true,
-	"aws.secret_access_key": true,
-	
+
+	"aws.access_key_id":        true,
+	"aws.secret_access_key":    true,
+	"cloud_account.secret_id":  true,
+	"cloud_account.secret_key": true,
+
 	"notify.dingtalk_webhook": true,
 	"notify.dingtalk_secret":  true,
 	"notify.feishu_webhook":   true,
@@ -35,8 +37,10 @@ var encryptedKeys = map[string]bool{
 	"ai.api_key":       true,
 	"auth.jwt_secret":  true,
 
-	"aws.access_key_id":     true,
-	"aws.secret_access_key": true,
+	"aws.access_key_id":        true,
+	"aws.secret_access_key":    true,
+	"cloud_account.secret_id":  true,
+	"cloud_account.secret_key": true,
 
 	"notify.dingtalk_webhook": true,
 	"notify.dingtalk_secret":  true,
@@ -123,3 +127,7 @@ func MaskSecret(v string) string {
 func IsMasked(v string) bool {
 	return strings.HasPrefix(v, "********")
 }
+
+func EncryptSetting(key, v string) string { return encryptValue(key, v) }
+
+func DecryptSetting(key, v string) string { return decryptValue(key, v) }

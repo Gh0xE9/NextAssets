@@ -1,58 +1,43 @@
 package v1
 
 import (
-	"encoding/base64"
 	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
-	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
+	"github.com/Gh0xE9/NextAssets/backend/biz/cloudnode"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 
 	"github.com/gin-gonic/gin"
-	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
-	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
-	cvm "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm/v20170312"
 	"gorm.io/gorm"
 )
 
 type CloudHandler struct {
-	db *gorm.DB
+	db        *gorm.DB
+	newDriver cloudnode.DriverFactory
 }
 
 func NewCloudHandler(db *gorm.DB) *CloudHandler {
-	return &CloudHandler{db}
+	return &CloudHandler{db: db, newDriver: cloudnode.DefaultDriverFactory()}
 }
 
 func (h *CloudHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("/provision", h.Provision)
 	r.POST("/terminate", h.Terminate)
 	r.GET("/instances", h.Instances)
+	r.GET("/accounts", h.ListAccounts)
+	r.POST("/accounts", h.CreateAccount)
+	r.PUT("/accounts/:id", h.UpdateAccount)
+	r.DELETE("/accounts/:id", h.DeleteAccount)
 	h.registerAWSRoutes(r)
 }
 
-func (h *CloudHandler) cloudCreds() (secretID, secretKey string, ok bool) {
-	secretID = node.GetSetting(h.db, "cloud.secret_id")
-	secretKey = node.GetSetting(h.db, "cloud.secret_key")
-	return secretID, secretKey, secretID != "" && secretKey != ""
-}
-
-func (h *CloudHandler) newCvmClient(region string) (*cvm.Client, error) {
-	id, key, ok := h.cloudCreds()
-	if !ok {
-		return nil, fmt.Errorf("Tencent Cloud credentials are missing; set cloud.secret_id / cloud.secret_key in System Settings")
-	}
-
-	
-	credential := common.NewCredential(id, key)
-	cpf := profile.NewClientProfile()
-	return cvm.NewClient(credential, region, cpf)
-}
-
 type provisionReq struct {
+	AccountIDs   []uint `json:"account_ids"`
 	Region       string `json:"region"`
-	InstanceType string `json:"instance_type" binding:"required"`
+	InstanceType string `json:"instance_type"`
 	Count        int64  `json:"count" binding:"required,min=1,max=20"`
 	ScannerImage string `json:"scanner_image"`
 }
@@ -63,25 +48,28 @@ func (h *CloudHandler) Provision(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
-	if _, _, ok := h.cloudCreds(); !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Tencent Cloud credentials are missing; set cloud.secret_id / cloud.secret_key in System Settings"})
+	if req.Count < 1 || req.Count > 20 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "The instance count must be between 1 and 20"})
 		return
 	}
-	region := req.Region
-	if region == "" {
-		region = node.GetSetting(h.db, "cloud.region")
+	accounts, err := h.resolveAccounts(req.AccountIDs)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if len(accounts) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Select at least one Tencent Cloud or AWS account to dispatch nodes"})
+		return
 	}
 	publicNATS := node.GetSetting(h.db, "platform.public_nats_url")
 	if publicNATS == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "platform.public_nats_url is not set (scanner agents need a reachable NATS address); fill it in under System Settings"})
 		return
 	}
-	imageID := node.GetSetting(h.db, "cloud.image_id")
 	scannerImage := req.ScannerImage
 	if scannerImage == "" {
 		scannerImage = node.GetSetting(h.db, "scanner.image")
 	}
-	
 	if !ValidateImageRef(scannerImage) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scanner image"})
 		return
@@ -90,191 +78,227 @@ func (h *CloudHandler) Provision(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid platform.public_nats_url"})
 		return
 	}
-	if req.Count < 1 || req.Count > 20 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "The instance count must be between 1 and 20"})
-		return
-	}
 
-	client, err := h.newCvmClient(region)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	type provisioned struct {
-		NodeID     uint   `json:"node_id"`
-		Token      string `json:"token,omitempty"`
-		InstanceID string `json:"instance_id,omitempty"`
-		Error      string `json:"error,omitempty"`
-	}
-	results := make([]provisioned, 0, req.Count)
-
-	for i := int64(0); i < req.Count; i++ {
-		token, tokenHash, err := node.NewNodeToken()
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate the node token"})
-			return
-		}
-		n := node.ScannerNode{Name: fmt.Sprintf("cloud-%s-%d-%d", region, time.Now().Unix(), i+1), Region: region, Token: tokenHash, Status: "unknown"}
-		if err := h.db.Create(&n).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create the node record"})
-			return
-		}
-
-		userData := buildCloudInit(publicNATS, fmt.Sprintf("%d", n.ID), token, scannerImage)
-		runReq := cvm.NewRunInstancesRequest()
-		runReq.ImageId = common.StringPtr(imageID)
-		runReq.InstanceType = common.StringPtr(req.InstanceType)
-		runReq.InstanceCount = common.Int64Ptr(1)
-		runReq.InstanceName = common.StringPtr("nextassets-scanner")
-		runReq.UserData = common.StringPtr(base64.StdEncoding.EncodeToString([]byte(userData)))
-		if sg := node.GetSetting(h.db, "cloud.security_group_id"); sg != "" {
-			runReq.SecurityGroupIds = []*string{common.StringPtr(sg)}
-		}
-		if vpc := node.GetSetting(h.db, "cloud.vpc_id"); vpc != "" {
-			runReq.VirtualPrivateCloud = &cvm.VirtualPrivateCloud{VpcId: common.StringPtr(vpc)}
-		}
-
-		resp, err := client.RunInstances(runReq)
-		if err != nil {
-			
-			h.db.Delete(&node.ScannerNode{}, n.ID)
-			results = append(results, provisioned{NodeID: 0, Error: cloudErr(err)})
-			continue
-		}
-		instanceID := ""
-		if len(resp.Response.InstanceIdSet) > 0 && resp.Response.InstanceIdSet[0] != nil {
-			instanceID = *resp.Response.InstanceIdSet[0]
-		}
-		results = append(results, provisioned{NodeID: n.ID, Token: token, InstanceID: instanceID})
-	}
-
+	results := cloudnode.Dispatch(c.Request.Context(), h.db, accounts, cloudnode.Options{
+		Region:       req.Region,
+		InstanceType: req.InstanceType,
+		Count:        int(req.Count),
+		NewDriver:    h.newDriver,
+		UserData: func(nodeID, token string) (string, error) {
+			return cloudnode.BuildUserData(publicNATS, nodeID, token, scannerImage), nil
+		},
+	})
 	c.JSON(http.StatusOK, gin.H{"message": "Provisioning request submitted", "nodes": results})
 }
 
+type terminateItem struct {
+	AccountID  uint   `json:"account_id"`
+	InstanceID string `json:"instance_id"`
+	Region     string `json:"region"`
+}
+
 type terminateReq struct {
-	Region      string   `json:"region"`
-	InstanceIDs []string `json:"instance_ids" binding:"required,min=1"`
+	Items       []terminateItem `json:"items"`
+	AccountID   uint            `json:"account_id"`
+	Region      string          `json:"region"`
+	InstanceIDs []string        `json:"instance_ids"`
 }
 
 func (h *CloudHandler) Terminate(c *gin.Context) {
 	var req terminateReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: instance_ids is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: items or instance_ids is required"})
 		return
 	}
-	region := req.Region
-	if region == "" {
-		region = "ap-guangzhou"
+	items := make([]cloudnode.Instance, 0, len(req.Items)+len(req.InstanceIDs))
+	for _, it := range req.Items {
+		if strings.TrimSpace(it.InstanceID) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Each item needs an instance_id"})
+			return
+		}
+		items = append(items, cloudnode.Instance{AccountID: it.AccountID, InstanceID: it.InstanceID, Region: it.Region})
 	}
-	client, err := h.newCvmClient(region)
+	for _, id := range req.InstanceIDs {
+		if strings.TrimSpace(id) == "" {
+			continue
+		}
+		items = append(items, cloudnode.Instance{AccountID: req.AccountID, InstanceID: id, Region: req.Region})
+	}
+	if len(items) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: items or instance_ids is required"})
+		return
+	}
+	ids := uniqueAccountIDs(items, req.AccountID)
+	accounts, err := h.loadAccountMap(ids)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	termReq := cvm.NewTerminateInstancesRequest()
-	ids := make([]*string, 0, len(req.InstanceIDs))
-	for _, id := range req.InstanceIDs {
-		ids = append(ids, common.StringPtr(id))
+	if len(accounts) == 1 {
+		var only uint
+		for id := range accounts {
+			only = id
+		}
+		for i := range items {
+			if items[i].AccountID == 0 {
+				items[i].AccountID = only
+			}
+		}
 	}
-	termReq.InstanceIds = ids
-	if _, err := client.TerminateInstances(termReq); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": cloudErr(err)})
+	errs := cloudnode.Terminate(c.Request.Context(), accounts, items, cloudnode.Options{Region: req.Region, NewDriver: h.newDriver})
+	if len(errs) == len(groupAccountIDs(items)) && len(errs) > 0 {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": errs[0].Error, "errors": errs})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "Termination request submitted", "instance_ids": req.InstanceIDs})
+	c.JSON(http.StatusOK, gin.H{"message": "Termination request submitted", "errors": errs})
 }
 
 func (h *CloudHandler) Instances(c *gin.Context) {
-	region := c.DefaultQuery("region", "ap-guangzhou")
-	client, err := h.newCvmClient(region)
+	ids, err := parseIDList(c.Query("account_ids"))
 	if err != nil {
-		
-		c.JSON(http.StatusOK, gin.H{"total": 0, "items": []any{}, "configured": false, "message": "Tencent Cloud credentials are not configured; fill in SecretId / SecretKey in System Settings"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid account_ids"})
 		return
 	}
-	descReq := cvm.NewDescribeInstancesRequest()
-	descReq.Limit = common.Int64Ptr(100)
-	descReq.Filters = []*cvm.Filter{
-		{Name: common.StringPtr("instance-name"), Values: []*string{common.StringPtr("nextassets-scanner")}},
+	if v := c.Query("account_id"); v != "" {
+		id, err := strconv.ParseUint(v, 10, 64)
+		if err != nil || id == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid account_id"})
+			return
+		}
+		ids = append(ids, uint(id))
 	}
-	resp, err := client.DescribeInstances(descReq)
+	var accounts []cloudaccount.Account
+	if len(ids) == 0 {
+		accounts, err = cloudaccount.List(h.db, "")
+	} else {
+		accounts, err = cloudaccount.GetMany(h.db, ids)
+	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": cloudErr(err)})
+		if err == gorm.ErrRecordNotFound || strings.Contains(err.Error(), "was not found") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load cloud accounts"})
 		return
 	}
-	out := make([]gin.H, 0, len(resp.Response.InstanceSet))
-	for _, ins := range resp.Response.InstanceSet {
-		privateIP, publicIP := "", ""
-		if len(ins.PrivateIpAddresses) > 0 {
-			privateIP = *ins.PrivateIpAddresses[0]
+	configured := false
+	for _, a := range accounts {
+		if a.Ready() {
+			configured = true
+			break
 		}
-		if len(ins.PublicIpAddresses) > 0 {
-			publicIP = *ins.PublicIpAddresses[0]
-		}
-		out = append(out, gin.H{
-			"instance_id":   *ins.InstanceId,
-			"instance_name": *ins.InstanceName,
-			"instance_type": *ins.InstanceType,
-			"region":        region,
-			"private_ip":    privateIP,
-			"public_ip":     publicIP,
-			"instance_state": func() string {
-				if ins.InstanceState != nil {
-					return *ins.InstanceState
-				}
-				return ""
-			}(),
-			"created_time": func() string {
-				if ins.CreatedTime != nil {
-					return *ins.CreatedTime
-				}
-				return ""
-			}(),
+	}
+	if !configured {
+		c.JSON(http.StatusOK, gin.H{
+			"total":      0,
+			"items":      []any{},
+			"errors":     []any{},
+			"configured": false,
+			"message":    "No Tencent Cloud or AWS accounts are configured; add them under System Settings",
 		})
+		return
 	}
-	c.JSON(http.StatusOK, gin.H{"total": len(out), "items": out, "configured": true})
+	items, errs := cloudnode.ListInstances(c.Request.Context(), accounts, cloudnode.Options{NewDriver: h.newDriver})
+	c.JSON(http.StatusOK, gin.H{"total": len(items), "items": items, "errors": errs, "configured": true})
 }
 
-func shellQuote(v string) string {
-	return "'" + strings.ReplaceAll(v, "'", `'"'"'`) + "'"
-}
-
-func cloudErr(err error) string {
-	msg := err.Error()
-	if i := strings.Index(msg, "Code="); i >= 0 {
-		code := msg[i+5:]
-		if j := strings.IndexAny(code, ", "); j >= 0 {
-			code = code[:j]
+func (h *CloudHandler) resolveAccounts(ids []uint) ([]cloudaccount.Account, error) {
+	if len(ids) == 0 {
+		all, err := cloudaccount.List(h.db, "")
+		if err != nil {
+			return nil, err
 		}
-		return "Cloud API call failed: " + code
+		var ready []cloudaccount.Account
+		for _, a := range all {
+			if a.Ready() {
+				ready = append(ready, a)
+			}
+		}
+		if len(ready) == 1 {
+			return ready, nil
+		}
+		if len(ready) == 0 {
+			return nil, fmt.Errorf("Select at least one Tencent Cloud or AWS account to dispatch nodes")
+		}
+		return nil, fmt.Errorf("Select which cloud account(s) to use to dispatch nodes")
 	}
-	return "Cloud API call failed"
+	if len(ids) > 20 {
+		return nil, fmt.Errorf("Select at most 20 cloud accounts at a time")
+	}
+	return cloudaccount.GetMany(h.db, ids)
 }
 
-func buildCloudInit(natsURL, nodeID, nodeToken, scannerImage string) string {
-	natsToken := os.Getenv("NEXTASSETS_NATS_TOKEN")
-	if node.PerNodeNATS() {
-		natsToken = "" 
+func (h *CloudHandler) loadAccountMap(ids []uint) (map[uint]cloudaccount.Account, error) {
+	needed := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if id != 0 {
+			needed = append(needed, id)
+		}
 	}
-	var env strings.Builder
-	fmt.Fprintf(&env, "NEXTASSETS_NATS_URL=%s\n", natsURL)
-	fmt.Fprintf(&env, "NEXTASSETS_NODE_ID=%s\n", nodeID)
-	fmt.Fprintf(&env, "NEXTASSETS_NODE_TOKEN=%s\n", nodeToken)
-	if natsToken != "" {
-		fmt.Fprintf(&env, "NEXTASSETS_NATS_TOKEN=%s\n", natsToken)
+	out := map[uint]cloudaccount.Account{}
+	if len(needed) == 0 {
+		all, err := cloudaccount.List(h.db, "")
+		if err != nil {
+			return nil, err
+		}
+		var ready []cloudaccount.Account
+		for _, a := range all {
+			if a.Ready() {
+				ready = append(ready, a)
+			}
+		}
+		if len(ready) == 1 {
+			out[ready[0].ID] = ready[0]
+			return out, nil
+		}
+		return nil, fmt.Errorf("Select which cloud account the instances belong to")
 	}
-	return fmt.Sprintf(`#!/bin/bash
-set -euo pipefail
-apt-get update -y
-apt-get install -y docker.io
-systemctl enable --now docker
-install -d -m 700 /etc/nextassets
-umask 077
-printf %%b %s > /etc/nextassets/scanner.env
-docker rm -f nextassets-scanner 2>/dev/null || true
-docker run -d --name nextassets-scanner --restart always --network host \
-  --env-file /etc/nextassets/scanner.env \
-  %s agent
-`, shellQuote(env.String()), shellQuote(scannerImage))
+	rows, err := cloudaccount.GetMany(h.db, needed)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range rows {
+		out[a.ID] = a
+	}
+	return out, nil
+}
+
+func uniqueAccountIDs(items []cloudnode.Instance, extra uint) []uint {
+	seen := map[uint]bool{}
+	var ids []uint
+	if extra != 0 {
+		seen[extra] = true
+		ids = append(ids, extra)
+	}
+	for _, it := range items {
+		if it.AccountID == 0 || seen[it.AccountID] {
+			continue
+		}
+		seen[it.AccountID] = true
+		ids = append(ids, it.AccountID)
+	}
+	return ids
+}
+
+func groupAccountIDs(items []cloudnode.Instance) []uint {
+	return uniqueAccountIDs(items, 0)
+}
+
+func parseIDList(v string) ([]uint, error) {
+	if strings.TrimSpace(v) == "" {
+		return nil, nil
+	}
+	var ids []uint
+	for _, p := range strings.Split(v, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		n, err := strconv.ParseUint(p, 10, 64)
+		if err != nil || n == 0 {
+			return nil, fmt.Errorf("invalid id")
+		}
+		ids = append(ids, uint(n))
+	}
+	return ids, nil
 }

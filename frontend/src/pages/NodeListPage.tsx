@@ -27,6 +27,7 @@ import {
   message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import type { FormInstance } from "antd/es/form";
 import {
   ClusterOutlined,
   CloudServerOutlined,
@@ -43,6 +44,8 @@ import {
 } from "@ant-design/icons";
 import { reportError } from "../api/client";
 import {
+  type CloudAccount,
+  type CloudAccountError,
   type CloudInstance,
   type DistScanTask,
   type NodeConnectInfo,
@@ -50,6 +53,7 @@ import {
   createNode,
   deleteNode,
   getNodeTasks,
+  listCloudAccounts,
   listCloudInstances,
   listNodes,
   provisionCloud,
@@ -57,6 +61,7 @@ import {
   terminateCloud,
   updateNode,
 } from "../api/dist";
+import { AWS_REGION_OPTIONS } from "../components/CloudAccountsPanel";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import StatChips from "../components/StatChips";
 
@@ -235,6 +240,89 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
   );
 }
 
+
+function CloudProvisionForm({
+  form,
+  accounts,
+  disabled,
+  provisioning,
+  onFinish,
+}: {
+  form: FormInstance;
+  accounts: CloudAccount[];
+  disabled: boolean;
+  provisioning: boolean;
+  onFinish: (values: { account_ids?: number[]; region?: string; instance_type?: string; count: number }) => void;
+}) {
+  const selectedIds = (Form.useWatch("account_ids", form) as number[] | undefined) ?? [];
+  const selected = accounts.filter((a) => selectedIds.includes(a.id));
+  const providers = new Set(selected.map((a) => a.provider));
+  const mixed = providers.has("tencent") && providers.has("aws");
+  const regionOptions =
+    providers.has("aws") && !providers.has("tencent")
+      ? AWS_REGION_OPTIONS
+      : mixed
+        ? [...REGION_OPTIONS, ...AWS_REGION_OPTIONS]
+        : REGION_OPTIONS;
+  const ready = accounts.filter((a) => a.configured);
+  return (
+    <Form form={form} layout="vertical" initialValues={{ count: 1 }} onFinish={onFinish} disabled={disabled}>
+      <Row gutter={[16, 0]} align="bottom">
+        <Col xs={24} md={10}>
+          <Form.Item
+            name="account_ids"
+            label={$t("下发账号")}
+            rules={[{ required: true, type: "array", min: 1, message: $t("请选择用于下发节点的云账号") }]}
+            extra={$t("可同时选择腾讯云和 AWS 账号,各账号按自身默认区域开通")}
+          >
+            <Select
+              mode="multiple"
+              allowClear
+              placeholder={$t("选择用于下发节点的云账号")}
+              options={accounts.map((a) => ({
+                value: a.id,
+                label: `${a.name} (${a.provider === "aws" ? "AWS" : $t("腾讯云")}${a.region ? " · " + a.region : ""})`,
+                disabled: !a.configured,
+              }))}
+            />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12} md={6}>
+          <Form.Item name="region" label={$t("区域")} extra={mixed ? $t("混选腾讯云与 AWS 时请留空,使用各账号默认区域") : $t("留空使用该账号的默认区域")}>
+            <Select allowClear options={regionOptions} placeholder={$t("留空使用该账号的默认区域")} />
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12} md={4}>
+          <Form.Item name="instance_type" label={$t("实例规格")} extra={$t("留空使用账号或系统默认规格")}>
+            <Input placeholder={providers.has("aws") && !providers.has("tencent") ? "t3.medium" : "S5.MEDIUM4"} />
+          </Form.Item>
+        </Col>
+        <Col xs={12} md={4}>
+          <Form.Item name="count" label={$t("每账号数量")} rules={[{ required: true, message: $t("请输入数量") }]} extra={$t("每个账号创建的实例数量")}>
+            <InputNumber min={1} max={10} style={{ width: "100%" }} />
+          </Form.Item>
+        </Col>
+        <Col xs={12} md={24}>
+          <Form.Item label=" ">
+            <Popconfirm
+              title={$t("确认开通云节点?")}
+              description={$t("将按所选账号分别创建实例(每个账号 {0} 台),可能产生费用。", form.getFieldValue("count") || 1)}
+              okText={$t("开通")}
+              cancelText={$t("取消")}
+              onConfirm={() => form.submit()}
+              disabled={!ready.length}
+            >
+              <Button type="primary" loading={provisioning} icon={<CloudServerOutlined />} disabled={!ready.length}>
+                {$t("开通云节点")}
+              </Button>
+            </Popconfirm>
+          </Form.Item>
+        </Col>
+      </Row>
+    </Form>
+  );
+}
+
 function NodeListPage() {
   const [nodes, setNodes] = useState<ScanNode[]>([]);
   const [loading, setLoading] = useState(true);
@@ -255,6 +343,8 @@ function NodeListPage() {
   const [provisioning, setProvisioning] = useState(false);
   const [instances, setInstances] = useState<CloudInstance[]>([]);
   const [cloudConfigured, setCloudConfigured] = useState<boolean | null>(null);
+  const [cloudErrors, setCloudErrors] = useState<CloudAccountError[]>([]);
+  const [cloudAccounts, setCloudAccounts] = useState<CloudAccount[]>([]);
   const [instanceLoading, setInstanceLoading] = useState(false);
   const [selectedInstances, setSelectedInstances] = useState<string[]>([]);
 
@@ -272,11 +362,23 @@ function NodeListPage() {
     }
   }, []);
 
+  const instanceKey = (r: CloudInstance) => `${r.account_id ?? 0}:${r.instance_id ?? ""}`;
+
+  const loadAccounts = useCallback(async () => {
+    try {
+      const res = await listCloudAccounts();
+      setCloudAccounts(res.data.items ?? []);
+    } catch (err) {
+      reportError(err, $t("加载云账号失败"));
+    }
+  }, []);
+
   const loadInstances = useCallback(async () => {
     try {
       setInstanceLoading(true);
       const res = await listCloudInstances();
       setInstances(res.data?.items ?? []);
+      setCloudErrors(res.data?.errors ?? []);
       setCloudConfigured(res.data?.configured !== false);
     } catch (err) {
       reportError(err, $t("查询云主机失败"));
@@ -287,9 +389,11 @@ function NodeListPage() {
 
   useEffect(() => {
     void loadNodes();
+    void loadAccounts();
+    void loadInstances();
     const t = window.setInterval(() => void loadNodes(true), 10000);
     return () => window.clearInterval(t);
-  }, [loadNodes]);
+  }, [loadNodes, loadAccounts, loadInstances]);
 
   const stats = useMemo(() => {
     const online = nodes.filter((n) => n.status === "online");
@@ -494,17 +598,22 @@ function NodeListPage() {
 
   const instanceColumns: ColumnsType<CloudInstance> = [
     { title: $t("实例"), key: "id", render: (_, r) => <Space direction="vertical" size={0}><Text>{r.instance_name}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.instance_id}</Text></Space> },
+    { title: $t("账号"), key: "account", render: (_, r) => <Space direction="vertical" size={0}><Text>{r.account_name || "-"}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.provider === "aws" ? "AWS" : r.provider === "tencent" ? $t("腾讯云") : r.provider || "-"}</Text></Space> },
     { title: $t("规格"), dataIndex: "instance_type" },
-    { title: $t("状态"), dataIndex: "instance_state", render: (v) => <Tag color={v === "RUNNING" ? "green" : "default"}>{v || "-"}</Tag> },
+    { title: $t("状态"), dataIndex: "instance_state", render: (v: string) => {
+      const s = (v || "").toLowerCase();
+      return <Tag color={s === "running" || s === "pending" ? "green" : "default"}>{v || "-"}</Tag>;
+    } },
     { title: $t("公网 IP"), dataIndex: "public_ip", render: (v) => v || "-" },
     { title: $t("内网 IP"), dataIndex: "private_ip", render: (v) => v || "-" },
+    { title: $t("区域"), dataIndex: "region", render: (v) => v || "-" },
     { title: $t("创建时间"), dataIndex: "created_time", render: (v) => relTime(v) },
   ];
 
-  const handleProvision = async (values: { region: string; instance_type?: string; count: number }) => {
+  const handleProvision = async (values: { account_ids?: number[]; region?: string; instance_type?: string; count: number }) => {
     try {
       setProvisioning(true);
-      const res = await provisionCloud(values);
+      const res = await provisionCloud({ ...values, account_ids: values.account_ids ?? [] });
       const results = (res.data?.nodes ?? []) as { node_id: number; error?: string }[];
       const ok = results.filter((r) => !r.error).length;
       const failed = results.filter((r) => r.error);
@@ -521,7 +630,10 @@ function NodeListPage() {
 
   const handleTerminate = async () => {
     try {
-      await terminateCloud(selectedInstances);
+      const items = instances
+        .filter((r) => selectedInstances.includes(instanceKey(r)))
+        .map((r) => ({ account_id: r.account_id, instance_id: r.instance_id || "", region: r.region }));
+      await terminateCloud(items);
       message.success($t("销毁请求已提交"));
       setSelectedInstances([]);
       void loadInstances();
@@ -676,49 +788,33 @@ function NodeListPage() {
                       type="info"
                       showIcon
                       style={{ marginBottom: 16 }}
-                      message={<span>{$t("尚未配置腾讯云凭证。请先在")} <Link to="/settings">{$t("系统设置 · 云节点")}</Link> {$t("中填写 SecretId / SecretKey。")}</span>}
+                      message={<span>{$t("尚未配置云账号。请先在")} <Link to="/settings">{$t("系统设置 · 云节点")}</Link> {$t("中添加腾讯云或 AWS 账号。")}</span>}
                     />
                   )}
-                  <Form
+                  {cloudErrors.length > 0 && (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      style={{ marginBottom: 16 }}
+                      message={$t("部分账号查询失败")}
+                      description={
+                        <Space direction="vertical" size={2}>
+                          {cloudErrors.map((e) => (
+                            <Text key={`${e.account_id}-${e.error}`} type="danger">
+                              {$t("账号 {0}: {1}", e.account_name || e.account_id, e.error)}
+                            </Text>
+                          ))}
+                        </Space>
+                      }
+                    />
+                  )}
+                  <CloudProvisionForm
                     form={cloudForm}
-                    layout="vertical"
-                    initialValues={{ region: "ap-guangzhou", count: 1 }}
-                    onFinish={handleProvision}
+                    accounts={cloudAccounts}
                     disabled={cloudConfigured === false}
-                  >
-                    <Row gutter={[16, 0]} align="bottom">
-                      <Col xs={24} sm={12} md={8}>
-                        <Form.Item name="region" label={$t("区域")} rules={[{ required: true, message: $t("请选择区域") }]}>
-                          <Select options={REGION_OPTIONS} />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={24} sm={12} md={6}>
-                        <Form.Item name="instance_type" label={$t("实例规格")} extra={$t("留空使用系统设置中的规格")}>
-                          <Input placeholder="S5.MEDIUM4" />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} md={4}>
-                        <Form.Item name="count" label={$t("数量")} rules={[{ required: true, message: $t("请输入数量") }]}>
-                          <InputNumber min={1} max={10} style={{ width: "100%" }} />
-                        </Form.Item>
-                      </Col>
-                      <Col xs={12} md={6}>
-                        <Form.Item label=" ">
-                          <Popconfirm
-                            title={$t("确认开通云节点?")}
-                            description={$t("将在腾讯云按量计费创建实例,产生费用。")}
-                            okText={$t("开通")}
-                            cancelText={$t("取消")}
-                            onConfirm={() => cloudForm.submit()}
-                          >
-                            <Button type="primary" loading={provisioning} icon={<CloudServerOutlined />}>
-                              {$t("开通云节点")}
-                            </Button>
-                          </Popconfirm>
-                        </Form.Item>
-                      </Col>
-                    </Row>
-                  </Form>
+                    provisioning={provisioning}
+                    onFinish={handleProvision}
+                  />
                   <div className="toolbar-row">
                     <Text type="secondary">{$t("名称以 nextassets-scanner 开头的实例")}</Text>
                     <Space>
@@ -742,7 +838,7 @@ function NodeListPage() {
                   <Table
                     dataSource={instances}
                     columns={instanceColumns}
-                    rowKey={(r) => r.instance_id ?? ""}
+                    rowKey={(r) => instanceKey(r)}
                     loading={instanceLoading}
                     pagination={false}
                     scroll={{ x: "max-content" }}

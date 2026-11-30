@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gh0xE9/NextAssets/backend/api/v1"
 	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
+	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/config"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
@@ -83,6 +84,9 @@ func main() {
 	
 	if err := node.EnsureNodeTables(db); err != nil {
 		panic("Scanner node table initialization failed: " + err.Error())
+	}
+	if err := cloudaccount.Ensure(db); err != nil {
+		panic("Cloud account table initialization failed: " + err.Error())
 	}
 
 	

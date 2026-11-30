@@ -145,7 +145,7 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 
 ### Distributed Architecture
 
-- **Multi-cloud elastic nodes**: provision global elastic compute nodes on Tencent Cloud / Alibaba Cloud / AWS and more; cloud-init installs the scanner automatically and nodes register themselves on boot
+- **Multi-cloud elastic nodes**: save one or more named Tencent Cloud and AWS accounts, then choose which account(s) to use when dispatching scanner nodes; cloud-init installs the scanner automatically and nodes register themselves on boot
 - **Message-driven**: NATS JetStream persistent task queues, node registration / heartbeats / token auth, automatic reconnection and task redelivery on interruption
 - **Adjustable concurrency**: per-node concurrent task count is configurable — multiple tasks and engines run without blocking each other
 
@@ -160,10 +160,10 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 ### Deployment & Operations
 
 - **Out of the box**: `docker compose up -d` boots PostgreSQL / Redis / NATS / platform with automatic DB migration and zero config files
-- **Visual configuration**: Tencent Cloud credentials, public NATS address, scanner image, default scan parameters — all stored in the database and editable in the web UI
+- **Visual configuration**: named Tencent Cloud and AWS accounts, public NATS address, scanner image, default scan parameters — all stored in the database and editable in the web UI
 - **Screenshot evidence**: web assets are automatically screenshotted and archived
 - **English and Chinese UI**: the whole frontend is available in English and Simplified Chinese, defaults to English, and can be switched from the header or the sign-in page; backend, scanner and startup logs are in English; exported reports follow the UI language and the notification language is set under System Settings → Notifications
-- **AWS asset source**: read-only sync of EC2 instances and Elastic IPs into the Asset Center with the official AWS SDK for Go v2; credentials are encrypted at rest (see "AWS asset source" below)
+- **AWS asset source**: read-only sync of EC2 instances and Elastic IPs from one or more AWS accounts into the Asset Center with the official AWS SDK for Go v2; credentials are encrypted at rest (see "AWS asset source" below)
 
 > Asset polling usage — use the command-line version first, it works better than the built-in one
 
@@ -355,11 +355,19 @@ docker compose logs --tail 50 scanner                     # node log
 - **PDF reports fail**: the platform image ships a CJK font; when running a self-built binary, install a TrueType CJK font such as `wqy-zenhei` or point `NEXTASSETS_PDF_FONT` to a `.ttf` / `.ttc` file.
 - **Upgrade**: `git pull && docker compose --profile agent build && docker compose --profile agent up -d`.
 
-**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, failure retry and interrupted-task resume, notification channels, scanner image and node connect address (`platform.public_nats_url`), Tencent Cloud credentials, AWS credentials, the AI assistant endpoint and the notification language. Secrets are write-only and are encrypted at rest when `SECRET_KEY` is set.
+**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, failure retry and interrupted-task resume, notification channels, scanner image and node connect address (`platform.public_nats_url`), default cloud instance settings, the AI assistant endpoint and the notification language. Named Tencent Cloud and AWS accounts are stored in the `cloud_accounts` table (System Settings → Cloud nodes / AWS). Secrets are write-only and are encrypted at rest when `SECRET_KEY` is set.
+
+### Cloud-native scanner nodes (Tencent Cloud / AWS)
+
+You can save one or more named Tencent Cloud accounts and one or more named AWS accounts under System Settings → Cloud nodes (Tencent Cloud) and System Settings → AWS. Each account has its own credentials and default region, instance type, image/AMI and network IDs. Secrets are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; a change to one account does not rewrite the others.
+
+To dispatch scanner nodes, open Nodes → Cloud nodes, select the account(s) to use, optionally override the region or instance type, and set how many instances to create in each selected account. The platform records a scanner node, starts a pay-as-you-go CVM or EC2 instance with cloud-init, and the agent registers itself over NATS after boot. Failures are reported per account; a problem in one account does not cancel work already submitted on the others.
+
+AWS accounts used for node dispatch need an AMI ID for the target region and IAM permission to run, describe, tag and terminate instances (see [docs/aws.md](docs/aws.md)). Do not point these accounts at third-party scan targets; only provision nodes in accounts you own.
 
 ### AWS asset source (EC2 / Elastic IP)
 
-The platform can import EC2 instances and Elastic IPs from an AWS account as assets. It uses the official AWS SDK for Go v2 and only calls the read-only APIs `ec2:DescribeInstances`, `ec2:DescribeAddresses` and `ec2:DescribeRegions`.
+The platform can import EC2 instances and Elastic IPs from one or more AWS accounts as assets. It uses the official AWS SDK for Go v2 and only calls the read-only APIs `ec2:DescribeInstances`, `ec2:DescribeAddresses` and `ec2:DescribeRegions`.
 
 1. Create a dedicated IAM user with only this minimal policy (these Describe actions do not support resource-level permissions, so `Resource` must be `*`):
 
@@ -381,8 +389,8 @@ The platform can import EC2 instances and Elastic IPs from an AWS account as ass
 }
 ```
 
-2. Under System Settings → AWS, enter the Access Key ID, the Secret Access Key and the regions to sync (comma-separated, e.g. `us-east-1,ap-northeast-1`). Both keys are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; only the keys saved here are used, never environment variables or `~/.aws` on the platform host.
-3. Click Test connection, optionally pick a project, then Sync now. Running instances and associated Elastic IPs are online; stopped instances and unassociated Elastic IPs are offline. An IP that is also found by a scan is merged into the same asset, tagged `aws`, `ec2`/`eip` and the region.
+2. Under System Settings → AWS, add a named account with the Access Key ID, Secret Access Key and the regions to sync (comma-separated, e.g. `us-east-1,ap-northeast-1`). You can add more than one account and choose which one to test or sync. Both keys are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; only the keys saved on that account are used, never environment variables or `~/.aws` on the platform host.
+3. Select the account, click Test connection, optionally pick a project, then Sync now. Running instances and associated Elastic IPs are online; stopped instances and unassociated Elastic IPs are offline. An IP that is also found by a scan is merged into the same asset, tagged `aws`, `ec2`/`eip` and the region.
 
 ![AWS asset sync](./docs/images/en/ui/09-aws-settings.png)
 
@@ -401,7 +409,7 @@ The system consists of two major parts: the **platform** (a single Go backend wi
 
 - Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
 - Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP) plus the embedded `fscan` SDK engine (weak passwords / POC / service identification).
-- Node management: scanner nodes are managed centrally in the web UI, with one-click Tencent Cloud CVM elastic node provisioning / destruction.
+- Node management: scanner nodes are managed centrally in the web UI, with one-click provisioning and destruction of elastic nodes on selected Tencent Cloud CVM and AWS EC2 accounts.
 - Task model: a project → task hierarchy, with assets automatically deduplicated across tasks while keeping their source-task tags.
 
 The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as it can reach the platform's NATS address.

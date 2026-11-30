@@ -84,13 +84,60 @@ export interface CloudInstance {
   public_ip?: string;
   region?: string;
   created_time?: string;
+  account_id?: number;
+  account_name?: string;
+  provider?: "tencent" | "aws" | string;
+}
+
+export interface CloudAccountError {
+  account_id?: number;
+  account_name?: string;
+  provider?: string;
+  error?: string;
 }
 
 export interface CloudInstanceList {
   total: number;
   items: CloudInstance[];
+  errors?: CloudAccountError[];
   configured?: boolean;
   message?: string;
+}
+
+export interface CloudAccount {
+  id: number;
+  provider: "tencent" | "aws" | string;
+  name: string;
+  secret_id?: string;
+  has_secret_key?: boolean;
+  configured?: boolean;
+  region?: string;
+  regions?: string;
+  instance_type?: string;
+  image_id?: string;
+  vpc_id?: string;
+  subnet_id?: string;
+  security_group_id?: string;
+  endpoint?: string;
+  remark?: string;
+}
+
+export interface CloudAccountInput {
+  provider: "tencent" | "aws" | string;
+  name: string;
+  secret_id?: string;
+  secret_key?: string;
+  clear_secret_id?: boolean;
+  clear_secret_key?: boolean;
+  region?: string;
+  regions?: string;
+  instance_type?: string;
+  image_id?: string;
+  vpc_id?: string;
+  subnet_id?: string;
+  security_group_id?: string;
+  endpoint?: string;
+  remark?: string;
 }
 
 export interface CreateNodeParams {
@@ -125,10 +172,17 @@ export interface CreateScanTaskParams {
 }
 
 export interface ProvisionParams {
-  region: string;
+  account_ids?: number[];
+  region?: string;
   instance_type?: string;
   count?: number;
   scanner_image?: string;
+}
+
+export interface TerminateCloudItem {
+  account_id?: number;
+  instance_id: string;
+  region?: string;
 }
 
 export const listProjectsV1 = () =>
@@ -237,11 +291,27 @@ export const listAssetChanges = (params: { project_id?: number | string; asset_i
 export const provisionCloud = (data: ProvisionParams) =>
   api.post("/api/v1/cloud/provision", data);
 
-export const terminateCloud = (instanceIds: string[]) =>
-  api.post("/api/v1/cloud/terminate", { instance_ids: instanceIds });
+export const terminateCloud = (items: TerminateCloudItem[]) =>
+  api.post("/api/v1/cloud/terminate", { items });
 
-export const listCloudInstances = () =>
-  api.get<CloudInstanceList>("/api/v1/cloud/instances");
+export const listCloudInstances = (accountIds?: number[]) =>
+  api.get<CloudInstanceList>("/api/v1/cloud/instances", {
+    params: accountIds?.length ? { account_ids: accountIds.join(",") } : undefined,
+  });
+
+export const listCloudAccounts = (provider?: string) =>
+  api.get<{ items: CloudAccount[]; total: number }>("/api/v1/cloud/accounts", {
+    params: provider ? { provider } : undefined,
+  });
+
+export const createCloudAccount = (data: CloudAccountInput) =>
+  api.post<CloudAccount>("/api/v1/cloud/accounts", data);
+
+export const updateCloudAccount = (id: number | string, data: CloudAccountInput) =>
+  api.put<CloudAccount>(`/api/v1/cloud/accounts/${id}`, data);
+
+export const deleteCloudAccount = (id: number | string) =>
+  api.delete(`/api/v1/cloud/accounts/${id}`);
 
 export interface SourceTaskRef {
   task_id: number | string;

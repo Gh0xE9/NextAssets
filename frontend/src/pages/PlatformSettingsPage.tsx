@@ -35,7 +35,8 @@ import {
   KeyOutlined,
 } from "@ant-design/icons";
 import { api, reportError } from "../api";
-import { listProjectsV1, type DistProject } from "../api/dist";
+import { listProjectsV1, type CloudAccount, type DistProject } from "../api/dist";
+import CloudAccountsPanel from "../components/CloudAccountsPanel";
 import { useAuth } from "../auth/AuthProvider";
 import ChangePasswordModal from "../components/ChangePasswordModal";
 
@@ -58,9 +59,7 @@ interface FieldDef {
 
 const FIELD_DEFS: FieldDef[] = [
   
-  { key: "cloud.secret_id", label: "SecretId", group: "cloud", type: "secret", placeholder: $t("腾讯云 API SecretId") },
-  { key: "cloud.secret_key", label: "SecretKey", group: "cloud", type: "secret", placeholder: $t("腾讯云 API SecretKey"), extra: $t("建议使用只具备 CVM 创建/销毁权限的子账号") },
-  { key: "cloud.region", label: $t("默认区域"), group: "cloud", placeholder: "ap-guangzhou" },
+  { key: "cloud.region", label: $t("默认区域"), group: "cloud", placeholder: "ap-guangzhou", extra: $t("账号未单独填写区域时作为后备默认值") },
   { key: "cloud.instance_type", label: $t("实例规格"), group: "cloud", placeholder: "S5.MEDIUM4" },
   { key: "cloud.image_id", label: $t("镜像 ID"), group: "cloud", placeholder: "img-l8ogq96v" },
   { key: "cloud.vpc_id", label: "VPC ID", group: "cloud", placeholder: $t("vpc-xxxxxx(可选)") },
@@ -124,17 +123,13 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "notify.webhook_url", label: $t("通用 Webhook 地址"), group: "notify", type: "secret", placeholder: "https://example.internal/hooks/nextassets", extra: "POST JSON:event / project / task_id / changes[]" },
   { key: "notify.webhook_secret", label: $t("通用 Webhook 签名密钥"), group: "notify", type: "secret", extra: $t("设置后请求头带 X-NextAssets-Signature: sha256=HMAC(密钥, 时间戳.body)") },
   
-  { key: "aws.access_key_id", label: "Access Key ID", group: "aws", type: "secret", placeholder: "AKIA..." },
-  { key: "aws.secret_access_key", label: "Secret Access Key", group: "aws", type: "secret", extra: $t("建议使用只读 IAM 用户,最小权限策略见 README") },
-  { key: "aws.regions", label: $t("同步区域"), group: "aws", placeholder: "us-east-1,ap-northeast-1", extra: $t("逗号分隔,同步时逐个区域调用 DescribeInstances / DescribeAddresses") },
   { key: "aws.include_private", label: $t("包含私有 IP"), group: "aws", type: "switch", extra: $t("没有公网 IP 的实例按私有 IP 导入") },
-  { key: "aws.endpoint", label: $t("自定义 Endpoint"), group: "aws", placeholder: $t("留空使用 AWS 官方端点"), extra: $t("仅用于测试环境(如 LocalStack / moto),http 只允许 localhost") },
   { key: "scan.auto_resume", label: $t("中断自动续扫"), group: "scan", type: "switch", extra: $t("节点离线或重启导致任务中断时,自动从断点续扫到在线节点") },
 ];
 
 const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string }> = {
-  aws: { label: "AWS", icon: <CloudOutlined />, desc: $t("从 AWS 同步 EC2 实例与弹性 IP 到资产中心,只调用只读 Describe 接口。凭证按密钥加密存储,接口不回显。") },
-  cloud: { label: $t("云节点"), icon: <CloudServerOutlined />, desc: $t("配置腾讯云凭证后,可在「分布式节点」页一键开通/销毁扫描节点。") },
+  aws: { label: "AWS", icon: <CloudOutlined />, desc: $t("保存一个或多个 AWS 账号,用于开通扫描节点,或只读同步 EC2 实例与弹性 IP 到资产中心。凭证按密钥加密存储,接口不回显。") },
+  cloud: { label: $t("云节点"), icon: <CloudServerOutlined />, desc: $t("保存一个或多个腾讯云账号,并设置开通节点时的默认规格。在「分布式节点」页选择要用的账号进行下发。") },
   scanner: { label: $t("扫描节点"), icon: <SettingOutlined />, desc: $t("扫描节点镜像与接入地址,用于生成节点部署命令。") },
   ai: { label: $t("AI 助手"), icon: <RobotOutlined />, desc: $t("接入 OpenAI 兼容的大模型接口。") },
   notify: { label: $t("通知"), icon: <BellOutlined />, desc: $t("资产变化推送到钉钉、飞书、企业微信群机器人或通用 Webhook。Webhook 地址含令牌,按密钥加密存储。") },
@@ -215,6 +210,15 @@ function PlatformSettingsPage() {
   const [testingAWS, setTestingAWS] = useState(false);
   const [syncingAWS, setSyncingAWS] = useState(false);
   const [awsProject, setAwsProject] = useState<number | undefined>();
+  const [awsAccountId, setAwsAccountId] = useState<number | undefined>();
+  const [awsAccounts, setAwsAccounts] = useState<CloudAccount[]>([]);
+  const onAwsAccounts = useCallback((items: CloudAccount[]) => {
+    setAwsAccounts(items);
+    setAwsAccountId((cur) => {
+      if (cur && items.some((a) => a.id === cur)) return cur;
+      return items.find((a) => a.configured)?.id ?? items[0]?.id;
+    });
+  }, []);
   const [projects, setProjects] = useState<DistProject[]>([]);
   const [awsResult, setAwsResult] = useState<AWSSyncResult | null>(null);
   useEffect(() => {
@@ -224,7 +228,7 @@ function PlatformSettingsPage() {
   const testAWS = async () => {
     try {
       setTestingAWS(true);
-      const res = await api.post<{ success: boolean; message: string; regions?: string[] }>("/api/v1/cloud/aws/test");
+      const res = await api.post<{ success: boolean; message: string; regions?: string[] }>("/api/v1/cloud/aws/test", { account_id: awsAccountId });
       if (res.data.success) message.success($t("AWS 连接正常,可用区域 {0} 个", res.data.regions?.length ?? 0));
       else message.error($td(res.data.message));
     } catch (err) {
@@ -237,7 +241,7 @@ function PlatformSettingsPage() {
     try {
       setSyncingAWS(true);
       setAwsResult(null);
-      const res = await api.post<AWSSyncResult>("/api/v1/cloud/aws/sync", { project_id: awsProject }, { timeout: 200000 });
+      const res = await api.post<AWSSyncResult>("/api/v1/cloud/aws/sync", { project_id: awsProject, account_id: awsAccountId }, { timeout: 200000 });
       setAwsResult(res.data);
       message.success($t("同步完成:发现 {0} 个,新增 {1} 个,更新 {2} 个", res.data.found, res.data.created, res.data.updated));
     } catch (err) {
@@ -274,9 +278,13 @@ function PlatformSettingsPage() {
     }
   };
 
+  const hiddenSettingKeys = useMemo(
+    () => new Set(["cloud.secret_id", "cloud.secret_key", "aws.access_key_id", "aws.secret_access_key", "aws.regions", "aws.endpoint", "cloud.accounts_migrated"]),
+    []
+  );
   const unknownKeys = useMemo(
-    () => Object.keys(settings).filter((k) => !FIELD_DEFS.some((f) => f.key === k)).sort(),
-    [settings]
+    () => Object.keys(settings).filter((k) => !FIELD_DEFS.some((f) => f.key === k) && !hiddenSettingKeys.has(k)).sort(),
+    [settings, hiddenSettingKeys]
   );
 
   const save = async (clear: string[] = []) => {
@@ -367,6 +375,8 @@ function PlatformSettingsPage() {
           <Paragraph type="secondary" style={{ marginBottom: 16 }}>
             {GROUP_META[group].desc}
           </Paragraph>
+          {group === "cloud" && <CloudAccountsPanel provider="tencent" />}
+          {group === "aws" && <CloudAccountsPanel provider="aws" onChange={onAwsAccounts} />}
           <Row gutter={[24, 4]}>{FIELD_DEFS.filter((f) => f.group === group).map(renderField)}</Row>
           {group === "notify" && (
             <Space wrap>
@@ -388,7 +398,14 @@ function PlatformSettingsPage() {
           {group === "aws" && (
             <Space direction="vertical" style={{ width: "100%" }}>
               <Space wrap>
-                <Button onClick={() => void testAWS()} loading={testingAWS} disabled={!settings["aws.access_key_id"]}>
+                <Select
+                  style={{ minWidth: 220 }}
+                  placeholder={$t("选择 AWS 账号")}
+                  value={awsAccountId}
+                  onChange={(v) => setAwsAccountId(v)}
+                  options={awsAccounts.map((a) => ({ value: a.id, label: a.name }))}
+                />
+                <Button onClick={() => void testAWS()} loading={testingAWS} disabled={!awsAccountId}>
                   {$t("测试连接")}
                 </Button>
                 <Select
@@ -399,7 +416,7 @@ function PlatformSettingsPage() {
                   onChange={(v) => setAwsProject(v)}
                   options={projects.map((p) => ({ value: p.id, label: p.name }))}
                 />
-                <Button type="primary" icon={<SyncOutlined />} onClick={() => void syncAWS()} loading={syncingAWS} disabled={!settings["aws.access_key_id"]}>
+                <Button type="primary" icon={<SyncOutlined />} onClick={() => void syncAWS()} loading={syncingAWS} disabled={!awsAccountId}>
                   {$t("立即同步")}
                 </Button>
                 <Text type="secondary" style={{ fontSize: 12 }}>
