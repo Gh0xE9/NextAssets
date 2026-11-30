@@ -25,11 +25,11 @@ An earlier version was written in Python, and it was pretty rough: https://githu
 
 The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@nextassets.example` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
 
-![](./docs/images/screen.jpg)
+![](./docs/screen.jpg)
 
-![](./docs/images/index.jpg)
+![](./docs/index.jpg)
 
-![](./docs/images/assets.jpg)
+![](./docs/assets.jpg)
 
 ## Features
 
@@ -66,50 +66,47 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
-![](./docs/images/muzumi.png)
 
 **⚠ Important: the following is the deployment guide for the offline / self-hosted version of this repository**
 
 ## Quick Start
 
-All you need is Docker (with the Compose plugin) — no `.env`, no config files:
+All you need is Docker with the Compose plugin:
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-docker compose up -d
+cp .env.example .env          # set POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN to long random strings
+docker compose up -d --build  # builds the nextassets-platform / nextassets-scanner images locally
+docker compose logs backend | grep -i password   # if ADMIN_PASSWORD is empty, the generated admin password is printed once
 ```
 
-Then open `http://localhost:18080` in your browser. On first start the platform connects to PostgreSQL and runs the database migrations automatically — no manual schema setup required.
+Open `http://localhost:18080` and sign in with the admin account (change the password from the user menu at the top right). Database migrations run automatically on first start.
 
-> The stack includes five infrastructure services: PostgreSQL 16, Redis 7, NATS 2 (JetStream, host port `14222` for cloud scanner nodes to connect back), and the platform backend (web UI mapped to host port `18080`).
+> The stack has 4 services: PostgreSQL 16, Redis 7 (password protected), NATS 2 (JetStream with token auth, bound to `127.0.0.1:14222` by default) and the platform backend (web UI on port `18080`; every API requires login).
 
-**All business configuration lives in the database `system_settings` table and is edited from the "System Settings" page in the web UI**, including:
-
-- Tencent Cloud AK/SK (`cloud.secret_id` / `cloud.secret_key`, used for cloud asset sync and elastic CVM nodes)
-- Public NATS URL (`platform.public_nats_url`, for external scanner nodes to connect back)
-- Scanner image, default scan parameters, and more
+**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, scanner image and node connect address (`platform.public_nats_url`), Tencent Cloud credentials and the AI assistant endpoint. Cloud credentials and the AI key are write-only and are encrypted at rest when `SECRET_KEY` is set.
 
 ## Adding Scanner Nodes
 
-1. Create a node on the node management page in the web UI; the platform generates a `docker run` command containing `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN`.
-2. Copy that command to your scanning machine and run it. The scanner (image `gh0xe9/nextassets-scanner`) connects back to the platform via NATS and starts receiving dispatched tasks automatically.
-3. Alternatively, run a built-in node locally: `docker compose --profile agent up -d` (node ID, token, and NATS URL are injected via the compose environment variables `NEXTASSETS_NODE_ID`, `NEXTASSETS_NODE_TOKEN`, `NEXTASSETS_NATS_URL` — see `docker-compose.yml`).
+1. On the "Nodes" page click "Add node". The platform generates a node token and a start command (the token is shown once; only its hash is stored).
+2. Run the command on the scanning machine. The node connects back over NATS and its heartbeats and results are signature-checked. Before connecting remote nodes, set `NATS_BIND=0.0.0.0` in `.env` and allow only the scanner IPs in your firewall.
+3. Local node: put the token into `SCANNER_NODE_TOKEN` (and the node ID into `SCANNER_NODE_ID`) in `.env`, then run `docker compose --profile agent up -d scanner`.
 
-**GeoLite2 note**: due to the MaxMind EULA, GeoLite2-City.mmdb / GeoLite2-ASN.mmdb are not distributed with this repository. Download them from MaxMind yourself and place them in `./nextassets_scanner/mmdb/` (the agent container mounts that directory read-only at `/app/mmdb`) for ASN and geolocation identification.
+**GeoLite2 note**: due to the MaxMind EULA, GeoLite2-City.mmdb / GeoLite2-ASN.mmdb are not distributed with this repository. Download them yourself and place them in `./scanner/mmdb/` (mounted read-only at `/app/mmdb` in the scanner container) for ASN and geolocation data.
 
-![image-20250713155509753](./docs/images/image-20250713155509753.png)
+![image-20250713155509753](./docs/image-20250713155509753.png)
 
 ## Local Development
 
-- Backend: Go 1.26, `go run .` (requires a reachable PostgreSQL / Redis / NATS).
+- Backend: Go 1.27.4+, `go run .` (requires a reachable PostgreSQL / Redis / NATS).
 - Frontend: pnpm 12 + Node 22, `pnpm install && pnpm dev`; the `pnpm build` output is embedded into the Go binary (`dict/`) when packaging.
 
 ## Architecture
 
 The system consists of two major parts: the **platform** (a single Go backend with an embedded frontend, handling situation aggregation and task dispatch) and the **scanner** (a distributed probe agent).
 
-![image-20250709001409876](./docs/images/image-20250709001409876.png)
+![image-20250709001409876](./docs/image-20250709001409876.png)
 
 - Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
 - Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP) plus the embedded `fscan` SDK engine (weak passwords / POC / service identification).
@@ -126,7 +123,7 @@ There is a search box on the homepage; enter the corresponding syntax to search 
 
 > Search
 
-![image-20250713162049187](./docs/images/image-20250713162049187.png)
+![image-20250713162049187](./docs/image-20250713162049187.png)
 
 - Syntax details
 
@@ -145,35 +142,35 @@ update_time	Update time	update_time>="1989-01-01"
 
 > Situation dashboard
 
-![image-20250713164642611](./docs/images/image-20250713164642611.png)
+![image-20250713164642611](./docs/image-20250713164642611.png)
 
 > Data display
 
-![image-20250714132631395](./docs/images/image-20250714132631395.png)
+![image-20250714132631395](./docs/image-20250714132631395.png)
 
-![image-20250714132617620](./docs/images/image-20250714132617620.png)
+![image-20250714132617620](./docs/image-20250714132617620.png)
 
-![image-20250714132525069](./docs/images/image-20250714132525069.png)
+![image-20250714132525069](./docs/image-20250714132525069.png)
 
-![image-20250714131828920](./docs/images/image-20250714131828920.png)
+![image-20250714131828920](./docs/image-20250714131828920.png)
 
-![image-20250713160959980](./docs/images/image-20250713160959980.png)
+![image-20250713160959980](./docs/image-20250713160959980.png)
 
 > Sensitive information identification
 
-![image-20250713164757443](./docs/images/image-20250713164757443.png)
+![image-20250713164757443](./docs/image-20250713164757443.png)
 
 > Site screenshots
 
-![image-20250713164829394](./docs/images/image-20250713164829394.png)
+![image-20250713164829394](./docs/image-20250713164829394.png)
 
 > Asset summary and organization
 
-![image-20250713164940913](./docs/images/image-20250713164940913.png)
+![image-20250713164940913](./docs/image-20250713164940913.png)
 
 > Risk path identification
 
-![image-20250713164838437](./docs/images/image-20250713164838437.png)
+![image-20250713164838437](./docs/image-20250713164838437.png)
 
 Not uploading any more images — masking them is exhausting.
 

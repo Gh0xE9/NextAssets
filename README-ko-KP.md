@@ -25,11 +25,11 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 
 버전은 SaaS 버전으로 진화했습니다. 승인된 자산 측량을 제공하며, 자세한 내용은 `contact@nextassets.example`으로 **[测绘申请] XXX单位外部攻击面测绘** 메모를 남겨 문의해 주세요. 아래는 일부 스크린샷입니다.
 
-![](./docs/images/screen.jpg)
+![](./docs/screen.jpg)
 
-![](./docs/images/index.jpg)
+![](./docs/index.jpg)
 
-![](./docs/images/assets.jpg)
+![](./docs/assets.jpg)
 
 ## 기능
 
@@ -66,50 +66,47 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
-![](./docs/images/muzumi.png)
 
 **⚠ 중요: 아래는 저장소 오프라인 버전 배포 가이드입니다**
 
 ## 빠른 시작
 
-Docker(Compose 플러그인 포함)만 있으면 됩니다. .env도, 설정 파일도 없습니다:
+Docker(Compose 플러그인 포함)만 있으면 됩니다:
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-docker compose up -d
+cp .env.example .env          # POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN 을 긴 무작위 문자열로 변경
+docker compose up -d --build  # nextassets-platform / nextassets-scanner 이미지를 로컬에서 빌드
+docker compose logs backend | grep -i password   # ADMIN_PASSWORD 가 비어 있으면 처음 생성된 관리자 비밀번호 확인
 ```
 
-그런 다음 브라우저에서 `http://localhost:18080`을 열면 됩니다. 첫 시작 시 PostgreSQL에 자동으로 연결해 데이터베이스 마이그레이션을 완료하므로, 수동으로 데이터베이스를 만들거나 스키마를 가져올 필요가 없습니다.
+브라우저에서 `http://localhost:18080` 을 열고 관리자 계정으로 로그인합니다(오른쪽 위 사용자 메뉴에서 비밀번호 변경). 첫 실행 시 데이터베이스 마이그레이션이 자동으로 진행됩니다.
 
-> 플랫폼 스택은 5개의 인프라 서비스로 구성됩니다: PostgreSQL 16, Redis 7, NATS 2(JetStream, 클라우드 스캔 노드의 역접속을 위해 호스트 포트 `14222` 매핑), 그리고 플랫폼 백엔드(웹 UI는 호스트 포트 `18080`에 매핑).
+> 플랫폼은 4개 서비스로 구성됩니다: PostgreSQL 16, Redis 7(비밀번호 설정), NATS 2(JetStream + 토큰 인증, 기본적으로 `127.0.0.1:14222` 에만 바인딩), 플랫폼 백엔드(웹 포트 `18080`, 모든 API 로그인 필요).
 
-**모든 비즈니스 설정은 데이터베이스의 `system_settings` 테이블에 저장되며, 웹 UI의「시스템 설정」페이지에서 수정합니다**:
-
-- 텐센트 클라우드 AK/SK(`cloud.secret_id` / `cloud.secret_key`, 클라우드 자산 동기화 및 CVM 탄력적 노드에 사용)
-- 공개 NATS 주소(`platform.public_nats_url`, 외부 스캔 노드의 역접속용)
-- 스캐너 이미지, 기본 스캔 매개변수 등
+**업무 설정은 데이터베이스 `system_settings` 테이블에 저장되며 「시스템 설정」 페이지에서 수정합니다**: 기본 스캔 파라미터, 스캐너 이미지와 노드 접속 주소(`platform.public_nats_url`), Tencent Cloud 자격 증명, AI 도우미 API. 클라우드 자격 증명과 AI Key 는 쓰기 전용이며 `SECRET_KEY` 설정 시 암호화되어 저장됩니다.
 
 ## 스캔 노드 추가
 
-1. 웹 UI의 노드 관리 페이지에서 노드를 생성하면, 플랫폼이 `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN`이 포함된 `docker run` 명령을 생성합니다.
-2. 이 명령을 스캔 머신에 복사해 실행하면, 스캐너(`gh0xe9/nextassets-scanner` 이미지)가 NATS를 통해 플랫폼에 역접속해 작업 dispatch를 자동으로 받습니다.
-3. 또는 로컬에서 내장 노드를 바로 실행할 수 있습니다: `docker compose --profile agent up -d`(노드 ID, 토큰, NATS 주소는 compose 환경 변수 `NEXTASSETS_NODE_ID`, `NEXTASSETS_NODE_TOKEN`, `NEXTASSETS_NATS_URL`로 주입됩니다. 자세한 내용은 `docker-compose.yml` 참조).
+1. 「분산 노드」 페이지에서 「노드 추가」를 누르면 노드 토큰과 실행 명령이 생성됩니다(토큰은 한 번만 표시되며 플랫폼은 해시만 저장).
+2. 스캔 머신에서 명령을 실행하면 노드가 NATS 로 플랫폼에 연결되고, 하트비트와 결과는 서명 검증을 거칩니다. 원격 노드를 연결하기 전에 `.env` 의 `NATS_BIND` 를 `0.0.0.0` 으로 바꾸고 방화벽에서 스캐너 IP 만 허용하세요.
+3. 로컬 노드: `.env` 의 `SCANNER_NODE_TOKEN` 에 토큰을, `SCANNER_NODE_ID` 에 노드 ID 를 넣고 `docker compose --profile agent up -d scanner` 를 실행합니다.
 
-**GeoLite2 안내**: MaxMind EULA에 따라 GeoLite2-City.mmdb / GeoLite2-ASN.mmdb는 저장소에 함께 배포되지 않습니다. MaxMind에서 직접 다운로드해 `./nextassets_scanner/mmdb/` 디렉터리에 넣으세요(agent 컨테이너가 해당 디렉터리를 읽기 전용으로 `/app/mmdb`에 마운트합니다). ASN 및 지리 위치 식별에 사용됩니다.
+**GeoLite2 안내**: MaxMind EULA 에 따라 GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 는 저장소에 포함되지 않습니다. 직접 다운로드해 `./scanner/mmdb/` 에 넣으세요(scanner 컨테이너가 `/app/mmdb` 에 읽기 전용으로 마운트). ASN 및 지리 위치 식별에 사용됩니다.
 
-![image-20250713155509753](./docs/images/image-20250713155509753.png)
+![image-20250713155509753](./docs/image-20250713155509753.png)
 
 ## 로컬 개발
 
-- 백엔드: Go 1.26, `go run .`(접근 가능한 PostgreSQL / Redis / NATS 필요).
+- 백엔드: Go 1.27.4+, `go run .`(접근 가능한 PostgreSQL / Redis / NATS 필요).
 - 프런트엔드: pnpm 12 + Node 22, `pnpm install && pnpm dev`; `pnpm build` 결과물은 패키징 시 Go 바이너리(`dict/`)에 내장됩니다.
 
 ## 아키텍처
 
 시스템은 크게 두 부분으로 나뉩니다: **플랫폼**(상황 집계와 작업 dispatch를 담당하는, 프런트엔드가 내장된 Go 백엔드 단일 서비스)과 **스캐너**(분산형 프로브 에이전트).
 
-![image-20250709001409876](./docs/images/image-20250709001409876.png)
+![image-20250709001409876](./docs/image-20250709001409876.png)
 
 - 플랫폼: 웹 UI, 자산 관리, 구문 검색, 시스템 설정. 모든 비즈니스 설정은 데이터베이스에 저장되며, NATS(JetStream)를 통해 스캔 노드에 작업을 dispatch하고 결과를 회수합니다.
 - 스캐너: `nextassets_scanner agent` 모드로 시작해 NATS에 연결해 작업을 수신하며, 듀얼 엔진 설계 — `nextassets` 자체 엔진(포트 스캔 / HTTP 프로브 / 스크린샷 / GeoIP) + `fscan` 임베디드 SDK 엔진(약한 비밀번호 / POC / 서비스 식별).
@@ -126,7 +123,7 @@ docker compose up -d
 
 > 검색
 
-![image-20250713162049187](./docs/images/image-20250713162049187.png)
+![image-20250713162049187](./docs/image-20250713162049187.png)
 
 - 구문 상세
 
@@ -145,35 +142,35 @@ update_time	갱신 시간	update_time>="1989-01-01"
 
 > 상황 대시보드
 
-![image-20250713164642611](./docs/images/image-20250713164642611.png)
+![image-20250713164642611](./docs/image-20250713164642611.png)
 
 > 데이터 표시
 
-![image-20250714132631395](./docs/images/image-20250714132631395.png)
+![image-20250714132631395](./docs/image-20250714132631395.png)
 
-![image-20250714132617620](./docs/images/image-20250714132617620.png)
+![image-20250714132617620](./docs/image-20250714132617620.png)
 
-![image-20250714132525069](./docs/images/image-20250714132525069.png)
+![image-20250714132525069](./docs/image-20250714132525069.png)
 
-![image-20250714131828920](./docs/images/image-20250714131828920.png)
+![image-20250714131828920](./docs/image-20250714131828920.png)
 
-![image-20250713160959980](./docs/images/image-20250713160959980.png)
+![image-20250713160959980](./docs/image-20250713160959980.png)
 
 > 민감 정보 식별
 
-![image-20250713164757443](./docs/images/image-20250713164757443.png)
+![image-20250713164757443](./docs/image-20250713164757443.png)
 
 > 사이트 스크린샷
 
-![image-20250713164829394](./docs/images/image-20250713164829394.png)
+![image-20250713164829394](./docs/image-20250713164829394.png)
 
 > 자산 정리 및 요약
 
-![image-20250713164940913](./docs/images/image-20250713164940913.png)
+![image-20250713164940913](./docs/image-20250713164940913.png)
 
 > 위험 경로 식별
 
-![image-20250713164838437](./docs/images/image-20250713164838437.png)
+![image-20250713164838437](./docs/image-20250713164838437.png)
 
 이미지는 더 이상 올리지 않겠습니다. 마스킹하기가 너무 귀찮네요.
 

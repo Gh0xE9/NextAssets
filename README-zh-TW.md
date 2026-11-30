@@ -25,11 +25,11 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 
 版本已進化為 SaaS 版，我們提供授權用的資產測繪，詳情請發送郵件 `contact@nextassets.example` 備註 **[测绘申请] XXX单位外部攻击面测绘**，下面為部分截圖
 
-![](./docs/images/screen.jpg)
+![](./docs/screen.jpg)
 
-![](./docs/images/index.jpg)
+![](./docs/index.jpg)
 
-![](./docs/images/assets.jpg)
+![](./docs/assets.jpg)
 
 ## 功能特性
 
@@ -66,50 +66,47 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
-![](./docs/images/muzumi.png)
 
 **⚠重要：以下為倉庫離線版本部署教程**
 
 ## 快速開始
 
-只需要 Docker（含 Compose 外掛），沒有 .env，沒有配置文件：
+只需要 Docker(含 Compose 外掛):
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-docker compose up -d
+cp .env.example .env          # 將 POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN 改為隨機長字串
+docker compose up -d --build  # 本機建置 nextassets-platform / nextassets-scanner 映像
+docker compose logs backend | grep -i password   # ADMIN_PASSWORD 留空時,查看首次產生的管理員密碼
 ```
 
-然後瀏覽器打開 `http://localhost:18080` 即可。首次啟動會自動連接 PostgreSQL 並完成數據庫遷移，不需要手動建庫導表。
+瀏覽器開啟 `http://localhost:18080`,以管理員帳號登入(登入後可在右上角修改密碼)。首次啟動會自動完成資料庫遷移。
 
-> 平臺內建 5 個基礎設施服務：PostgreSQL 16、Redis 7、NATS 2（JetStream，宿主機映射端口 `14222` 供雲端掃描節點回連）、以及平臺後端（Web 界面映射在宿主機 `18080` 端口）。
+> 平台由 4 個服務組成:PostgreSQL 16、Redis 7(帶密碼)、NATS 2(JetStream + Token 認證,預設只綁定本機 `127.0.0.1:14222`)、平台後端(Web 埠 `18080`,所有介面皆需登入)。
 
-**所有業務配置都存在數據庫 `system_settings` 表裏，直接在前端「系統設置」頁面修改**，包括：
-
-- 騰訊雲 AK/SK（`cloud.secret_id` / `cloud.secret_key`，用於雲端資產同步與 CVM 彈性節點）
-- 公網 NATS 地址（`platform.public_nats_url`，供外部掃描節點回連）
-- 掃描器鏡像、默認掃描參數等
+**業務設定存放在資料庫 `system_settings` 表,於「系統設定」頁修改**:預設掃描參數、掃描節點映像與接入位址(`platform.public_nats_url`)、騰訊雲憑證、AI 助手介面。雲憑證與 AI Key 只寫不讀,設定 `SECRET_KEY` 後在資料庫中加密儲存。
 
 ## 添加掃描節點
 
-1. 在 Web 界面的節點管理頁面創建一個節點，平臺會生成一條帶 `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN` 的 `docker run` 命令。
-2. 把這條命令複製到你的掃描機器上執行，掃描器（`gh0xe9/nextassets-scanner` 鏡像）會通過 NATS 回連平臺並自動接管任務分發。
-3. 也可以在本機直接跑一個內置節點：`docker compose --profile agent up -d`（節點 ID、Token、NATS 地址通過 compose 環境變量 `NEXTASSETS_NODE_ID`、`NEXTASSETS_NODE_TOKEN`、`NEXTASSETS_NATS_URL` 注入，詳見 `docker-compose.yml`）。
+1. 在「分散式節點」頁點擊「添加節點」,平台產生節點 Token 與啟動指令(Token 只顯示一次,平台只保存雜湊)。
+2. 在掃描機器上執行該指令,節點透過 NATS 回連平台,心跳與結果皆帶簽章校驗。遠端節點接入前,將 `.env` 中 `NATS_BIND` 改為 `0.0.0.0`,並在防火牆只放行掃描節點 IP。
+3. 本機節點:把產生的 Token 填入 `.env` 的 `SCANNER_NODE_TOKEN`(`SCANNER_NODE_ID` 填節點 ID),再執行 `docker compose --profile agent up -d scanner`。
 
-**GeoLite2 說明**：受 MaxMind EULA 限制，GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不隨倉庫分發，請自行從 MaxMind 下載後放到 `./nextassets_scanner/mmdb/` 目錄（agent 容器會以只讀方式掛載到 `/app/mmdb`），用於 ASN 與地理位置識別。
+**GeoLite2 說明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不隨倉庫分發,請自行下載後放到 `./scanner/mmdb/` 目錄(scanner 容器以唯讀方式掛載到 `/app/mmdb`),用於 ASN 與地理位置識別。
 
-![image-20250713155509753](./docs/images/image-20250713155509753.png)
+![image-20250713155509753](./docs/image-20250713155509753.png)
 
 ## 本地開發
 
-- 後端：Go 1.26，`go run .`（需要可用的 PostgreSQL / Redis / NATS）。
+- 後端：Go 1.27.4+，`go run .`（需要可用的 PostgreSQL / Redis / NATS）。
 - 前端：pnpm 12 + Node 22，`pnpm install && pnpm dev`；`pnpm build` 產物會嵌入 Go 二進制（`dict/`）一起打包。
 
 ## 架構說明
 
 系統分為兩大部分：**平臺**（Go 後端 + 內嵌前端的單體服務，態勢聚合與任務調度）和**掃描器**（分佈式探針 Agent）。
 
-![image-20250709001409876](./docs/images/image-20250709001409876.png)
+![image-20250709001409876](./docs/image-20250709001409876.png)
 
 - 平臺：Web UI、資產管理、語法搜索、系統設置，全部業務配置存於數據庫；通過 NATS（JetStream）向掃描節點分發任務並回收結果。
 - 掃描器：`nextassets_scanner agent` 模式啟動，連接 NATS 接收任務，雙引擎設計 —— `nextassets` 自研引擎（端口掃描 / HTTP 探測 / 截圖 / GeoIP）+ `fscan` 嵌入式 SDK 引擎（弱口令 / POC / 服務識別）。
@@ -126,7 +123,7 @@ docker compose up -d
 
 > 搜索
 
-![image-20250713162049187](./docs/images/image-20250713162049187.png)
+![image-20250713162049187](./docs/image-20250713162049187.png)
 
 - 語法明細
 
@@ -145,35 +142,35 @@ update_time	更新時間	update_time>="1989-01-01"
 
 > 態勢大屏
 
-![image-20250713164642611](./docs/images/image-20250713164642611.png)
+![image-20250713164642611](./docs/image-20250713164642611.png)
 
 > 數據展示
 
-![image-20250714132631395](./docs/images/image-20250714132631395.png)
+![image-20250714132631395](./docs/image-20250714132631395.png)
 
-![image-20250714132617620](./docs/images/image-20250714132617620.png)
+![image-20250714132617620](./docs/image-20250714132617620.png)
 
-![image-20250714132525069](./docs/images/image-20250714132525069.png)
+![image-20250714132525069](./docs/image-20250714132525069.png)
 
-![image-20250714131828920](./docs/images/image-20250714131828920.png)
+![image-20250714131828920](./docs/image-20250714131828920.png)
 
-![image-20250713160959980](./docs/images/image-20250713160959980.png)
+![image-20250713160959980](./docs/image-20250713160959980.png)
 
 > 敏感信息識別
 
-![image-20250713164757443](./docs/images/image-20250713164757443.png)
+![image-20250713164757443](./docs/image-20250713164757443.png)
 
 > 站點截圖
 
-![image-20250713164829394](./docs/images/image-20250713164829394.png)
+![image-20250713164829394](./docs/image-20250713164829394.png)
 
 > 資產歸納整理
 
-![image-20250713164940913](./docs/images/image-20250713164940913.png)
+![image-20250713164940913](./docs/image-20250713164940913.png)
 
 > 風險路徑識別
 
-![image-20250713164838437](./docs/images/image-20250713164838437.png)
+![image-20250713164838437](./docs/image-20250713164838437.png)
 
 圖不傳了，打碼好累的說
 

@@ -67,31 +67,29 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 
 ## NextAssets旧版引擎部署
 
-只需要 Docker（含 Compose 插件），没有 .env，没有配置文件：
+只需要 Docker(含 Compose 插件):
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-docker compose up -d
+cp .env.example .env          # 修改 POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN 为随机长字符串
+docker compose up -d --build  # 本地构建 nextassets-platform / nextassets-scanner 镜像
+docker compose logs backend | grep -i password   # ADMIN_PASSWORD 留空时,查看首次生成的管理员密码
 ```
 
-然后浏览器打开 `http://localhost:18080` 即可。首次启动会自动连接 PostgreSQL 并完成数据库迁移，不需要手动建库导表。
+浏览器打开 `http://localhost:18080`,用管理员账号登录(首次登录后可在右上角修改密码)。首次启动会自动完成数据库迁移。
 
-> 平台内建 5 个基础设施服务：PostgreSQL 16、Redis 7、NATS 2（JetStream，宿主机映射端口 `14222` 供云端扫描节点回连）、以及平台后端（Web 界面映射在宿主机 `18080` 端口）。
+> 平台由 4 个服务组成:PostgreSQL 16、Redis 7(带口令)、NATS 2(JetStream + Token 认证,默认只绑定本机 `127.0.0.1:14222`)、平台后端(Web 端口 `18080`,所有接口均需登录)。
 
-**所有业务配置都存在数据库 `system_settings` 表里，直接在前端「系统设置」页面修改**，包括：
-
-- 腾讯云 AK/SK（`cloud.secret_id` / `cloud.secret_key`，用于云端资产同步与 CVM 弹性节点）
-- 公网 NATS 地址（`platform.public_nats_url`，供外部扫描节点回连）
-- 扫描器镜像、默认扫描参数等
+**业务配置存放在数据库 `system_settings` 表,在「系统设置」页面修改**:默认扫描参数、扫描节点镜像与接入地址(`platform.public_nats_url`)、腾讯云凭证、AI 助手接口。云凭证和 AI Key 只写不读,设置 `SECRET_KEY` 后在数据库中加密存储。
 
 ### 添加扫描节点
 
-1. 在 Web 界面的节点管理页面创建一个节点，平台会生成一条带 `NEXTASSETS_NODE_ID` / `NEXTASSETS_NODE_TOKEN` 的 `docker run` 命令。
-2. 把这条命令复制到你的扫描机器上执行，扫描器（`gh0xe9/nextassets-scanner` 镜像）会通过 NATS 回连平台并自动接管任务分发。
-3. 也可以在本机直接跑一个内置节点：`docker compose --profile agent up -d`（节点 ID、Token、NATS 地址通过 compose 环境变量 `NEXTASSETS_NODE_ID`、`NEXTASSETS_NODE_TOKEN`、`NEXTASSETS_NATS_URL` 注入，详见 `docker-compose.yml`）。
+1. 在「分布式节点」页点击「添加节点」,平台生成节点 Token 与启动命令(Token 只显示一次,平台只保存哈希)。
+2. 在扫描机器上执行该命令,节点通过 NATS 回连平台,心跳和结果均带签名校验。远程节点接入前,把 `.env` 中 `NATS_BIND` 改为 `0.0.0.0` 并在防火墙中只放行扫描节点 IP。
+3. 本机节点:把生成的 Token 填入 `.env` 的 `SCANNER_NODE_TOKEN`(`SCANNER_NODE_ID` 填节点 ID),再执行 `docker compose --profile agent up -d scanner`。
 
-**GeoLite2 说明**：受 MaxMind EULA 限制，GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不随仓库分发，请自行从 MaxMind 下载后放到 `./nextassets_scanner/mmdb/` 目录（agent 容器会以只读方式挂载到 `/app/mmdb`），用于 ASN 与地理位置识别。
+**GeoLite2 说明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不随仓库分发,请自行下载后放到 `./scanner/mmdb/` 目录(scanner 容器以只读方式挂载到 `/app/mmdb`),用于 ASN 与地理位置识别。
 
 ![image-20250713155509753](./docs/image-20250713155509753.png)
 
