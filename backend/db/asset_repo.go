@@ -2,14 +2,15 @@ package data
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"github.com/Gh0xE9/NextAssets/backend/biz"
-	"github.com/Gh0xE9/NextAssets/backend/biz/model"
 	"net"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Gh0xE9/NextAssets/backend/biz"
+	"github.com/Gh0xE9/NextAssets/backend/biz/model"
 
 	"gorm.io/gorm"
 )
@@ -66,7 +67,7 @@ func (r *AssetRepo) List(offset, limit int) ([]model.Asset, int64, error) {
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	
+
 	if err := r.db.WithContext(ctx).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
@@ -107,7 +108,7 @@ func (r *AssetRepo) ListDomainsPaged(offset, limit int) ([]string, int64, error)
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("domain != ''").Distinct().Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	
+
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("domain != ''").Distinct().Order("domain").Offset(offset).Limit(limit).Pluck("domain", &domains).Error; err != nil {
 		return nil, 0, err
 	}
@@ -126,17 +127,48 @@ func (r *AssetRepo) GetByTag(tag string, offset, limit int) ([]model.Asset, int6
 	var assets []model.Asset
 	var total int64
 
-	
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("tags = ?", tag).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	
 	if err := r.db.WithContext(ctx).Where("tags = ?", tag).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
 
 	return assets, total, nil
+}
+
+// portMatchSQL matches ip.port against context.ports (string or numeric JSON arrays)
+// and context.port, and ignores rows whose context is not valid JSON.
+func portMatchSQL(values []string, negate bool) (string, []interface{}) {
+	var parts []string
+	var args []interface{}
+	for _, raw := range values {
+		v := strings.TrimSpace(strings.Trim(raw, "\""))
+		if v == "" {
+			continue
+		}
+		clause := `(context IS NOT NULL AND btrim(context) <> '' AND left(ltrim(context), 1) IN ('{', '[') AND (` +
+			`context::jsonb->'ports' @> to_jsonb(?::text) OR context::jsonb->>'port' = ?`
+		args = append(args, v, v)
+		if _, err := strconv.Atoi(v); err == nil {
+			clause += ` OR context::jsonb->'ports' @> to_jsonb(?::int)`
+			args = append(args, v)
+		}
+		clause += `))`
+		parts = append(parts, clause)
+	}
+	if len(parts) == 0 {
+		if negate {
+			return "TRUE", nil
+		}
+		return "FALSE", nil
+	}
+	joined := strings.Join(parts, " OR ")
+	if negate {
+		return "NOT (" + joined + ")", args
+	}
+	return "(" + joined + ")", args
 }
 
 func (r *AssetRepo) QueryByConds(conds []biz.QueryCond, offset, limit int) ([]model.Asset, int64, error) {
@@ -158,7 +190,8 @@ func (r *AssetRepo) QueryByConds(conds []biz.QueryCond, offset, limit int) ([]mo
 				db = db.Where("ip = ?", cond.Value)
 			}
 		case "ip.port":
-			db = db.Where("context::jsonb->'ports' @> ?::jsonb", cond.Value)
+			sql, args := portMatchSQL([]string{cond.Value}, cond.Op == "!=" || cond.Op == "<>" || cond.Op == "NOT IN")
+			db = db.Where(sql, args...)
 		case "web.title":
 			db = db.Where("context::jsonb->>'title' LIKE ?", "%"+cond.Value+"%")
 		case "web.similar_icon":
@@ -178,18 +211,16 @@ func (r *AssetRepo) QueryByConds(conds []biz.QueryCond, offset, limit int) ([]mo
 }
 
 func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset, int64, error) {
-	
+
 	conds := extractCondsFromExpr(expr)
 	if !biz.IsSafeQuery(conds) {
 		return nil, 0, biz.QueryErrorf("the query contains an unsupported field")
 	}
 
-	
 	if err := checkQueryScope(expr, limit); err != nil {
 		return nil, 0, biz.QueryErrorf("%v", err)
 	}
 
-	
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var err error
@@ -198,18 +229,15 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 		return nil, 0, biz.QueryErrorf("%v", err)
 	}
 
-	
 	if sqlWhere == "" {
 		sqlWhere = "1=1"
 		args = []interface{}{}
 	}
 
-	
 	if containsCIDRQuery(expr) {
 		return r.queryWithCIDROptimization(sqlWhere, args, offset, limit)
 	}
 
-	
 	db := r.db.WithContext(ctx).Model(&model.Asset{})
 	if sqlWhere != "" {
 		db = db.Where(sqlWhere, args...)
@@ -226,15 +254,10 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 }
 
 func checkQueryScope(expr biz.Expr, limit int) error {
-	
+
 	if containsContextQuery(expr) && limit > 50 {
 		return fmt.Errorf("page size cannot exceed 50 when querying context fields")
 	}
-
-	
-	
-	
-	
 
 	return nil
 }
@@ -264,7 +287,7 @@ func containsNonPrefixFuzzyQuery(expr biz.Expr) bool {
 	case *biz.CondExpr:
 		if e.Op == "~" {
 			valueStr := fmt.Sprintf("%v", e.Value)
-			
+
 			if !strings.HasSuffix(valueStr, "%") {
 				return true
 			}
@@ -296,8 +319,6 @@ func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	
-	
 	countSQL := fmt.Sprintf(`
 		SELECT COUNT(*) 
 		FROM assets 
@@ -309,7 +330,6 @@ func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{
 		return nil, 0, fmt.Errorf("failed to count: %w", err)
 	}
 
-	
 	querySQL := fmt.Sprintf(`
 		SELECT *
 		FROM assets
@@ -351,7 +371,6 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 		return nil, fmt.Errorf("failed to build SQL: %w", err)
 	}
 
-	
 	if sqlWhere == "" {
 		sqlWhere = "1=1"
 		args = []interface{}{}
@@ -370,9 +389,7 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 }
 
 func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
-	
 
-	
 	if expr == nil {
 		return "1=1", []interface{}{}, nil
 	}
@@ -409,7 +426,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		op := strings.ToUpper(e.Op)
 		var sql string
 		var args []interface{}
-		
+
 		switch field {
 		case "ip":
 			if op == "IN" || op == "NOT IN" {
@@ -421,49 +438,44 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 					args = append(args, v)
 				}
 			} else if (op == "=" || op == "==") && strings.Contains(fmt.Sprintf("%v", e.Value), "/") {
-				
+
 				cidrStr := fmt.Sprintf("%v", e.Value)
-				cidrStr = strings.Trim(cidrStr, "\"") 
+				cidrStr = strings.Trim(cidrStr, "\"")
 				start, end := parseCIDR(cidrStr)
 				if start == "" || end == "" {
 					return "", []interface{}{}, fmt.Errorf("invalid CIDR: %v", e.Value)
 				}
-				
+
 				sql = "ip_int BETWEEN (?::inet - '0.0.0.0'::inet) AND (?::inet - '0.0.0.0'::inet)"
 				args = append(args, start, end)
 			} else {
-				
+
 				ipVal := fmt.Sprintf("%v", e.Value)
 				ipVal = strings.Trim(ipVal, "\"")
 				sql = fmt.Sprintf("ip %s ?", op)
 				args = append(args, ipVal)
 			}
 		case "ip.port":
-			
-			jsonVal, _ := json.Marshal(e.Value)
+			var vals []string
 			if op == "IN" || op == "NOT IN" {
-				vals := e.Value.([]string)
-				var conds []string
-				for _, v := range vals {
-					jv, _ := json.Marshal(v)
-					conds = append(conds, "context::jsonb->'ports' @> ?::jsonb")
-					args = append(args, string(jv))
+				switch v := e.Value.(type) {
+				case []string:
+					vals = v
+				case string:
+					vals = []string{v}
 				}
-				joinOp := "OR"
-				if op == "NOT IN" {
-					joinOp = "AND NOT"
-				}
-				sql = fmt.Sprintf("(%s)", strings.Join(conds, fmt.Sprintf(" %s ", joinOp)))
 			} else {
-				sql = "context::jsonb->'ports' @> ?::jsonb"
-				args = append(args, string(jsonVal))
+				vals = []string{fmt.Sprintf("%v", e.Value)}
 			}
+			var portArgs []interface{}
+			sql, portArgs = portMatchSQL(vals, op == "!=" || op == "<>" || op == "NOT IN")
+			args = append(args, portArgs...)
 		case "web.title":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -474,23 +486,23 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("context::jsonb->>'title' %s ?", op)
 				args = append(args, val)
 			}
 		case "web.similar_icon":
 			val := fmt.Sprintf("%v", e.Value)
-			
+
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("context::jsonb->>'similar_icon' %s ?", op)
 			args = append(args, val)
 		case "domain":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -501,23 +513,23 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("domain %s ?", op)
 				args = append(args, val)
 			}
 		case "hash":
 			val := fmt.Sprintf("%v", e.Value)
-			
+
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("hash %s ?", op)
 			args = append(args, val)
 		case "protocol":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -528,7 +540,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("context::jsonb->>'protocol' %s ?", op)
 				args = append(args, val)
@@ -536,9 +548,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "component":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -549,7 +561,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("context::jsonb->>'component' %s ?", op)
 				args = append(args, val)
@@ -557,9 +569,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "country":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -570,7 +582,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("country %s ?", op)
 				args = append(args, val)
@@ -578,9 +590,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "province":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -591,7 +603,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("province %s ?", op)
 				args = append(args, val)
@@ -599,9 +611,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "country_code":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -612,36 +624,36 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("country_code %s ?", op)
 				args = append(args, val)
 			}
 		case "status":
 			val := fmt.Sprintf("%v", e.Value)
-			
+
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("status %s ?", op)
 			args = append(args, val)
 		case "create_time":
 			val := fmt.Sprintf("%v", e.Value)
-			
+
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("create_time %s ?", op)
 			args = append(args, val)
 		case "update_time":
 			val := fmt.Sprintf("%v", e.Value)
-			
+
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("update_time %s ?", op)
 			args = append(args, val)
 		default:
-			
+
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
-				
+
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -651,12 +663,12 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				if !contextFieldRe.MatchString(field) {
 					return "", nil, fmt.Errorf("unsupported query field: %s", field)
 				}
-				
+
 				sql = "context::jsonb->>? LIKE ?"
 				args = append(args, field, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				
+
 				val = strings.Trim(val, "\"")
 				if !contextFieldRe.MatchString(field) {
 					return "", nil, fmt.Errorf("unsupported query field: %s", field)
@@ -725,7 +737,6 @@ func (r *AssetRepo) ListAssetsByTag(tagName string, offset, limit int) ([]model.
 		return nil, 0, err
 	}
 
-	
 	var assetIDs []uint64
 	if err := r.db.Table("assets_tags").Where("tags_id = ?", tag.ID).Pluck("assets_id", &assetIDs).Error; err != nil {
 		return nil, 0, err
@@ -734,12 +745,10 @@ func (r *AssetRepo) ListAssetsByTag(tagName string, offset, limit int) ([]model.
 		return []model.Asset{}, 0, nil
 	}
 
-	
 	var total int64
 	dbCount := r.db.Table("assets").Where("id IN ?", assetIDs)
 	dbCount.Count(&total)
 
-	
 	var assets []model.Asset
 	dbAssets := r.db.Table("assets").
 		Where("id IN ?", assetIDs).

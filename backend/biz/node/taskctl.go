@@ -110,13 +110,13 @@ func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 	if js == nil {
 		return &task, fmt.Errorf("NATS is not connected")
 	}
-	
+
 	publishControl(oldNode, task.ID, "supersede", oldAttempt)
 	updates := map[string]any{
 		"attempt": attempt, "node_id": node.ID, "status": "dispatched",
 		"next_retry_at": nil, "finished_at": nil,
 	}
-	updates["error"] = "" 
+	updates["error"] = ""
 	if err := p.db.Model(&task).Updates(updates).Error; err != nil {
 		return nil, err
 	}
@@ -213,13 +213,45 @@ func markInterrupted(db *gorm.DB, t *ScanTask, why string) {
 	}
 }
 
+const heartbeatMissingMsg = "the node heartbeat no longer lists this task (the node may have restarted)"
+
+func clearFalseHeartbeatInterrupt(db *gorm.DB, taskID uint) {
+	like := "%Task interrupted: " + heartbeatMissingMsg + "%"
+	db.Where("task_id = ? AND line LIKE ?", taskID, like).Delete(&ScanTaskLog{})
+	if rc := data.RedisClient(); rc != nil {
+		key := fmt.Sprintf("scanlog:%d", taskID)
+		ctx := context.Background()
+		lines, err := rc.LRange(ctx, key, 0, -1).Result()
+		if err != nil || len(lines) == 0 {
+			return
+		}
+		kept := make([]any, 0, len(lines))
+		removed := false
+		for _, line := range lines {
+			if strings.Contains(line, "Task interrupted: "+heartbeatMissingMsg) {
+				removed = true
+				continue
+			}
+			kept = append(kept, line)
+		}
+		if !removed {
+			return
+		}
+		_ = rc.Del(ctx, key).Err()
+		if len(kept) > 0 {
+			_ = rc.RPush(ctx, key, kept...).Err()
+			_ = rc.LTrim(ctx, key, -2000, -1).Err()
+		}
+	}
+}
+
 func checkMissingTasks(db *gorm.DB, nodeID uint, reported []string) {
 	running := map[string]bool{}
 	for _, k := range reported {
 		running[k] = true
 	}
 	var tasks []ScanTask
-	db.Select("id", "attempt", "done_targets").Where("node_id = ? AND status = ? AND updated_at < ?", nodeID, "running", time.Now().Add(-45*time.Second)).Find(&tasks)
+	db.Select("id", "attempt", "done_targets").Where("node_id = ? AND status = ? AND updated_at < ?", nodeID, "running", time.Now().Add(-2*time.Minute)).Find(&tasks)
 	for i := range tasks {
 		a := tasks[i].Attempt
 		if a <= 0 {
@@ -262,7 +294,7 @@ func runTaskScheduler(db *gorm.DB, pub *Publisher) {
 	db.Select("id").Where("status = ? AND next_retry_at IS NOT NULL AND next_retry_at <= ?", "retry_wait", time.Now()).Limit(20).Find(&due)
 	for _, t := range due {
 		if _, err := pub.ResumeTask(t.ID, "retry"); err != nil {
-			
+
 			next := time.Now().Add(30 * time.Second)
 			db.Model(&ScanTask{}).Where("id = ? AND status = ?", t.ID, "retry_wait").Update("next_retry_at", &next)
 		}
@@ -275,7 +307,7 @@ func runTaskScheduler(db *gorm.DB, pub *Publisher) {
 	db.Select("id").Where("status = ? AND updated_at < ?", "interrupted", time.Now().Add(-20*time.Second)).Limit(20).Find(&interrupted)
 	for _, t := range interrupted {
 		if _, err := pub.ResumeTask(t.ID, "auto"); err != nil {
-			db.Model(&ScanTask{}).Where("id = ?", t.ID).Update("updated_at", time.Now()) 
+			db.Model(&ScanTask{}).Where("id = ?", t.ID).Update("updated_at", time.Now())
 		}
 	}
 }

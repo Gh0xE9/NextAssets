@@ -43,12 +43,12 @@ type sourceTask struct {
 
 type assetView struct {
 	model.Asset
-	SourceTasks []sourceTask `json:"source_tasks"` 
+	SourceTasks []sourceTask `json:"source_tasks"`
 }
 
-func (h *ResultHandler) withSourceTasks(assetIDs []int64) map[int64][]sourceTask {
+func loadSourceTasks(db *gorm.DB, assetIDs []int64) map[int64][]sourceTask {
 	out := map[int64][]sourceTask{}
-	if len(assetIDs) == 0 {
+	if db == nil || len(assetIDs) == 0 {
 		return out
 	}
 	var rows []struct {
@@ -57,7 +57,7 @@ func (h *ResultHandler) withSourceTasks(assetIDs []int64) map[int64][]sourceTask
 		Name      string
 		FirstSeen *time.Time
 	}
-	h.db.Table("asset_tasks").
+	db.Table("asset_tasks").
 		Select("asset_tasks.asset_id, scan_tasks.id AS task_id, scan_tasks.name AS name, asset_tasks.first_seen").
 		Joins("LEFT JOIN scan_tasks ON scan_tasks.id = asset_tasks.task_id").
 		Where("asset_tasks.asset_id IN ?", assetIDs).
@@ -66,6 +66,19 @@ func (h *ResultHandler) withSourceTasks(assetIDs []int64) map[int64][]sourceTask
 		out[r.AssetID] = append(out[r.AssetID], sourceTask{TaskID: r.TaskID, Name: r.Name, FirstSeen: r.FirstSeen})
 	}
 	return out
+}
+
+func assetsWithSourceTasks(db *gorm.DB, assets []model.Asset) []assetView {
+	ids := make([]int64, 0, len(assets))
+	for i := range assets {
+		ids = append(ids, assets[i].ID)
+	}
+	src := loadSourceTasks(db, ids)
+	list := make([]assetView, 0, len(assets))
+	for i := range assets {
+		list = append(list, assetView{Asset: assets[i], SourceTasks: src[assets[i].ID]})
+	}
+	return list
 }
 
 func (h *ResultHandler) taskAssets(c *gin.Context) {
@@ -85,7 +98,7 @@ func (h *ResultHandler) taskAssets(c *gin.Context) {
 	for i := range assets {
 		ids = append(ids, assets[i].ID)
 	}
-	src := h.withSourceTasks(ids)
+	src := loadSourceTasks(h.db, ids)
 	list := make([]assetView, 0, len(assets))
 	for i := range assets {
 		list = append(list, assetView{Asset: assets[i], SourceTasks: src[assets[i].ID]})
@@ -126,7 +139,7 @@ func (h *ResultHandler) projectAssets(c *gin.Context) {
 	for i := range assets {
 		ids = append(ids, assets[i].ID)
 	}
-	src := h.withSourceTasks(ids)
+	src := loadSourceTasks(h.db, ids)
 	list := make([]assetView, 0, len(assets))
 	for i := range assets {
 		list = append(list, assetView{Asset: assets[i], SourceTasks: src[assets[i].ID]})

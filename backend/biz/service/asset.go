@@ -411,6 +411,7 @@ type DashboardAssetSummary struct {
 	ID          int64  `json:"id"`
 	IP          string `json:"ip,omitempty"`
 	Domain      string `json:"domain,omitempty"`
+	Port        string `json:"port,omitempty"`
 	Title       string `json:"title,omitempty"`
 	UniqueKey   string `json:"unique_key"`
 	FirstSeenAt string `json:"first_seen_at,omitempty"`
@@ -701,6 +702,42 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	return &overview, nil
 }
 
+func dashboardPort(ctx map[string]any) string {
+	if ctx == nil {
+		return ""
+	}
+	if p, ok := ctx["port"]; ok && p != nil {
+		s := strings.TrimSpace(fmt.Sprintf("%v", p))
+		if s != "" && s != "<nil>" {
+			return s
+		}
+	}
+	switch v := ctx["ports"].(type) {
+	case []any:
+		for _, item := range v {
+			s := strings.TrimSpace(fmt.Sprintf("%v", item))
+			if s != "" && s != "<nil>" {
+				return s
+			}
+		}
+	case []string:
+		for _, s := range v {
+			s = strings.TrimSpace(s)
+			if s != "" {
+				return s
+			}
+		}
+	case string:
+		for _, s := range strings.Split(v, ",") {
+			s = strings.TrimSpace(s)
+			if s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}
+
 func summarizeDashboardAssets(assets []model.Asset) []DashboardAssetSummary {
 	out := make([]DashboardAssetSummary, 0, len(assets))
 	for _, a := range assets {
@@ -722,6 +759,7 @@ func summarizeDashboardAssets(assets []model.Asset) []DashboardAssetSummary {
 				if title, ok := ctx["title"].(string); ok {
 					item.Title = title
 				}
+				item.Port = dashboardPort(ctx)
 			}
 		}
 		out = append(out, item)

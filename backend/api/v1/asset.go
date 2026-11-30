@@ -60,14 +60,14 @@ func (h *AssetHandler) Create(c *gin.Context) {
 	}
 	asset := req.Asset
 	if asset.Hash == "" {
-		
+
 		asset.Hash = fmt.Sprintf("%x", md5.Sum([]byte(asset.IP+"|"+asset.Domain)))
 	}
 	if err := h.svc.CreateAsset(&asset); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Create failed"})
 		return
 	}
-	
+
 	if req.ProjectID != nil && h.db != nil {
 		var n int64
 		h.db.Model(&node.AssetTask{}).Where("asset_id = ? AND project_id = ?", asset.ID, *req.ProjectID).Count(&n)
@@ -203,11 +203,10 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 		Query string `json:"query"`
 	}
 	var req StatsReq
-	_ = c.ShouldBindJSON(&req) 
+	_ = c.ShouldBindJSON(&req)
 	ctx := context.Background()
 	redisCli := data.RedisClient()
 
-	
 	if req.Query != "" {
 		cacheKey := fmt.Sprintf("assets:full_stats:%x", md5.Sum([]byte(req.Query)))
 		if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
@@ -227,7 +226,7 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 		}
 		c.JSON(200, stats)
 	} else {
-		
+
 		stats, err := h.svc.GetFullStats()
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Statistics failed"})
@@ -326,7 +325,7 @@ func (h *AssetHandler) GetIPsByDomain(c *gin.Context) {
 func (h *AssetHandler) ListTags(c *gin.Context) {
 	query := c.Query("query")
 	if query == "" {
-		
+
 		tags, err := h.svc.GetTags()
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load tags"})
@@ -336,7 +335,6 @@ func (h *AssetHandler) ListTags(c *gin.Context) {
 		return
 	}
 
-	
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
 	offset := (page - 1) * size
@@ -362,7 +360,7 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	}
 	var req QueryReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		
+
 		req.Query = c.Query("query")
 		req.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
 		req.Size, _ = strconv.Atoi(c.DefaultQuery("size", "20"))
@@ -373,7 +371,6 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 		req.Size = 20
 	}
 
-	
 	if req.LastID > 0 {
 		assets, err := h.svc.QueryAssetsSeek(req.Query, req.LastID, req.Size)
 		if err != nil {
@@ -384,7 +381,7 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 		if len(assets) > 0 {
 			nextLastID = assets[len(assets)-1].ID
 		}
-		c.JSON(200, gin.H{"list": assets, "next_last_id": nextLastID})
+		c.JSON(200, gin.H{"list": assetsWithSourceTasks(h.db, assets), "next_last_id": nextLastID})
 		return
 	}
 
@@ -393,13 +390,11 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	}
 	offset := (req.Page - 1) * req.Size
 
-	
 	if err := checkPageParam(req.Page, req.Size, offset); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	
 	assets, total, err := h.svc.QueryAssets(req.Query, offset, req.Size)
 	if err != nil {
 		var qe *biz.QueryError
@@ -412,5 +407,5 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 		return
 	}
 
-	c.JSON(200, gin.H{"total": total, "list": assets})
+	c.JSON(200, gin.H{"total": total, "list": assetsWithSourceTasks(h.db, assets)})
 }

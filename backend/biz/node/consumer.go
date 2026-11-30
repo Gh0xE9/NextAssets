@@ -115,7 +115,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	
+
 	var task struct {
 		Status  string
 		NodeID  *uint
@@ -131,8 +131,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	
-	
+
 	if sn, ok := subjectNode(msg.Subject()); ok {
 		if sn != env.NodeID {
 			log.Printf("dropped result: subject %s does not match envelope node %d", msg.Subject(), env.NodeID)
@@ -149,7 +148,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	
+
 	envAttempt, taskAttempt := env.Attempt, task.Attempt
 	if envAttempt <= 0 {
 		envAttempt = 1
@@ -164,7 +163,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	
+
 	if task.Status == "cancelled" {
 		_ = msg.Ack()
 		return
@@ -190,12 +189,12 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		}
 	case "log":
 		line := string(env.Data)
-		
+
 		db.Create(&ScanTaskLog{TaskID: env.TaskID, Line: line})
 		if err := data.RedisClient().RPush(ctx, fmt.Sprintf("scanlog:%d", env.TaskID), line).Err(); err == nil {
 			data.RedisClient().LTrim(ctx, fmt.Sprintf("scanlog:%d", env.TaskID), -2000, -1)
 		} else {
-			
+
 			db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 				Update("result_summary", gorm.Expr("COALESCE(result_summary, '') || ?", "\n"+line))
 		}
@@ -224,12 +223,12 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 				state = sd.Status
 			}
 			updates := map[string]interface{}{"progress": pct}
-			
+
 			if state == "running" && task.Status != "paused" {
 				updates["status"] = "running"
 			}
 			db.Model(&ScanTask{}).Where("id = ?", env.TaskID).Updates(updates)
-			
+
 			if state == "running" {
 				db.Model(&ScanTask{}).Where("id = ? AND started_at IS NULL", env.TaskID).Update("started_at", time.Now())
 			}
@@ -244,6 +243,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 			Updates(map[string]interface{}{"status": "completed", "progress": 100, "result_summary": summary, "finished_at": &now, "error": "", "next_retry_at": nil})
 		db.Model(&ScanTask{}).Where("id = ? AND started_at IS NULL", env.TaskID).Update("started_at", now)
+		clearFalseHeartbeatInterrupt(db, env.TaskID)
 		onTaskCompleted(db, env.TaskID)
 		InvalidateDashboardCache()
 	case "error":
@@ -253,7 +253,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 			errMsg = ed.Message
 		}
 		if task.Status == "paused" {
-			break 
+			break
 		}
 		if scheduleRetry(db, env.TaskID, errMsg) {
 			break
@@ -283,7 +283,7 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 	var existing model.Asset
 	err := db.Where("hash = ?", asset.Hash).First(&existing).Error
 	if err == nil {
-		
+
 		asset.ID = existing.ID
 		asset.CreateTime = existing.CreateTime
 		asset.Note = existing.Note
@@ -335,7 +335,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 			_ = msg.Ack()
 			return
 		}
-		
+
 		if ts, err := time.Parse(time.RFC3339, hb.Ts); err != nil || time.Since(ts) > 5*time.Minute || time.Until(ts) > 5*time.Minute {
 			log.Printf("node %d heartbeat timestamp invalid or clock skew too large: %s", hb.NodeID, hb.Ts)
 			_ = msg.Ack()
@@ -353,7 +353,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		if hb.Version != "" {
 			updates["version"] = hb.Version
 		}
-		
+
 		if hb.Hostname != "" {
 			updates["hostname"] = hb.Hostname
 		}
@@ -366,8 +366,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		if err := db.Model(&node).Updates(updates).Error; err != nil {
 			log.Printf("failed to update node heartbeat: %v", err)
 		}
-		
-		
+
 		var cancelledIDs []uint
 		recent := time.Now().Add(-7 * 24 * time.Hour)
 		db.Model(&ScanTask{}).Where("node_id = ? AND status = ? AND updated_at > ?", node.ID, "cancelled", recent).Pluck("id", &cancelledIDs)
@@ -376,7 +375,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 				_ = nc.Publish(CancelSubject(&node.ID, tid), []byte(fmt.Sprintf(`{"task_id":%d}`, tid)))
 			}
 		}
-		
+
 		var paused []ScanTask
 		db.Select("id", "attempt").Where("node_id = ? AND status = ? AND updated_at > ?", node.ID, "paused", recent).Find(&paused)
 		for _, t := range paused {
@@ -407,7 +406,7 @@ func startNodeSweeper(db *gorm.DB) {
 			log.Printf("offline-node sweep failed: %v", err)
 		}
 		interruptNodeTasks(db, goingOffline)
-		
+
 		if err := db.Model(&ScannerNode{}).
 			Where("status = ? AND last_heartbeat IS NULL AND updated_at < ?", "unknown", threshold).
 			Update("status", "offline").Error; err != nil {
