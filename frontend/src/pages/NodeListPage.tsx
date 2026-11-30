@@ -41,6 +41,7 @@ import {
   UnorderedListOutlined,
   CheckCircleOutlined,
   ThunderboltOutlined,
+  DeploymentUnitOutlined,
 } from "@ant-design/icons";
 import { reportError } from "../api/client";
 import {
@@ -65,6 +66,7 @@ import {
 } from "../api/dist";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import StatChips from "../components/StatChips";
+import AutoScalePanel from "../components/AutoScalePanel";
 
 import { TASK_STATUS_MAP } from "../components/TaskControls";
 import { $t } from "../i18n";
@@ -941,6 +943,16 @@ function NodeListPage() {
                   />
                 </>
               ),
+            },
+            {
+              key: "autoscale",
+              label: (
+                <Space>
+                  <DeploymentUnitOutlined />
+                  {$t("伸缩策略")}
+                </Space>
+              ),
+              children: <AutoScalePanel />,
             },
           ]}
         />

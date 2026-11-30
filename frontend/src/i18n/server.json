@@ -1990,5 +1990,165 @@
  [
   "%s (例如 us-east-1,ap-northeast-1)",
   "%s (e.g. us-east-1,ap-northeast-1)"
+ ],
+ [
+  "未启用伸缩策略",
+  "policy is disabled"
+ ],
+ [
+  "当前不在生效时段内",
+  "outside the schedule window"
+ ],
+ [
+  "还需要 %d 台节点,但已达到实例上限 (%d)",
+  "need %d more node(s) but the instance cap (%d) is reached"
+ ],
+ [
+  "已连续失败 %d 次,正在退避等待",
+  "backing off after %d failure(s)"
+ ],
+ [
+  "处于 %d 分钟的扩容冷却期",
+  "in the %d min scale-up cooldown"
+ ],
+ [
+  "受实例上限或最多节点限制,本次只开 %d 台",
+  "limited to %d by the instance cap or max nodes"
+ ],
+ [
+  "在线节点超过上限,但多出的节点正在运行任务或不归本策略管理",
+  "above max nodes, but the extra nodes are busy or not owned by the policy"
+ ],
+ [
+  "伸缩策略未选择云账号",
+  "no cloud account is selected in the auto-scaling policy"
+ ],
+ [
+  "%d 台在线 + %d 台启动中 < 目标 %d 台",
+  "%d online + %d starting < desired %d"
+ ],
+ [
+  "实例 %s 状态为 %s",
+  "instance %s is %s"
+ ],
+ [
+  "创建后 %d 分钟内没有心跳",
+  "no heartbeat within %d min of creation"
+ ],
+ [
+  "离线超过 %d 分钟",
+  "offline for more than %d min"
+ ],
+ [
+  "%d 台在线 > 最多 %d 台",
+  "%d online > max %d"
+ ],
+ [
+  "空闲超过 %d 分钟",
+  "idle for more than %d min"
+ ],
+ [
+  "已开 %d 台 %s 节点",
+  "provisioned %d %s node(s)"
+ ],
+ [
+  "已销毁 %d 台实例",
+  "terminated %d instance(s)"
+ ],
+ [
+  "节点所在的云主机已停止或消失",
+  "the cloud instance of the executing node stopped or disappeared"
+ ],
+ [
+  "节点已被伸缩策略销毁",
+  "the node was terminated by the auto-scaling policy"
+ ],
+ [
+  "销毁: %s",
+  "terminate: %s"
+ ],
+ [
+  "扩容: %s",
+  "scale up: %s"
+ ],
+ [
+  "%s; 已重新排队 %d 个任务",
+  "%s; %d task(s) requeued"
+ ],
+ [
+  "伸缩策略已保存",
+  "Auto-scaling policy saved"
+ ],
+ [
+  "保存伸缩策略失败",
+  "Failed to save the auto-scaling policy"
+ ],
+ [
+  "最少节点必须在 0 到 20 之间",
+  "min nodes must be between 0 and 20"
+ ],
+ [
+  "最多节点必须在 1 到 20 之间",
+  "max nodes must be between 1 and 20"
+ ],
+ [
+  "实例上限必须在 1 到 20 之间",
+  "the instance cap must be between 1 and 20"
+ ],
+ [
+  "最少节点不能大于最多节点",
+  "min nodes cannot be greater than max nodes"
+ ],
+ [
+  "最多节点不能大于实例上限",
+  "max nodes cannot be greater than the instance cap"
+ ],
+ [
+  "扩容冷却必须在 1 到 1440 分钟之间",
+  "the scale-up cooldown must be between 1 and 1440 minutes"
+ ],
+ [
+  "空闲超时必须在 5 到 1440 分钟之间",
+  "the idle timeout must be between 5 and 1440 minutes"
+ ],
+ [
+  "地域格式不正确",
+  "invalid region"
+ ],
+ [
+  "生效时段需要同时填写开始和结束时间,或都留空",
+  "set both the start and the end of the schedule window, or neither"
+ ],
+ [
+  "时间格式不正确,请使用 HH:MM",
+  "invalid schedule time; use HH:MM"
+ ],
+ [
+  "未找到云账号",
+  "cloud account was not found"
+ ],
+ [
+  "请选择用于创建节点的云账号",
+  "select the cloud account used to create nodes"
+ ],
+ [
+  "策略已启用: 最少 %d 台, 最多 %d 台, 上限 %d 台, 规则 %s",
+  "policy enabled: min %d, max %d, cap %d, rule %s"
+ ],
+ [
+  "策略已停用: 最少 %d 台, 最多 %d 台, 上限 %d 台, 规则 %s",
+  "policy disabled: min %d, max %d, cap %d, rule %s"
+ ],
+ [
+  "实例 %s 已不存在",
+  "instance %s no longer exists"
+ ],
+ [
+  "实例 %s 已不存在; 已重新排队 %d 个任务",
+  "instance %s no longer exists; %d task(s) requeued"
+ ],
+ [
+  "实例 %s 状态为 %s; 已重新排队 %d 个任务",
+  "instance %s is %s; %d task(s) requeued"
  ]
 ]

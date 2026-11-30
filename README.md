@@ -365,6 +365,22 @@ To dispatch scanner nodes, open Nodes → Cloud nodes, select the account(s) to 
 
 AWS accounts used for node dispatch need IAM permission to list instance types, images and networks, and to run, describe, tag and terminate instances (see [docs/aws.md](docs/aws.md)). Do not point these accounts at third-party scan targets; only provision nodes in accounts you own.
 
+### Auto-scaling policy
+
+Nodes → Auto-scaling keeps a pool of cloud scanner nodes alive without manual dispatch. Pick a cloud account, an optional region and a host rule (for example `2C2G`), then set:
+
+- **Min / max nodes**: the controller provisions nodes when fewer than *min* cloud nodes are online (nodes still booting count), and terminates idle policy nodes when more than *max* are online. When *min* is 0 it still starts one node if tasks are waiting and no node can run them.
+- **Instance cap** (default 3): the most instances the policy may own at once, whatever the other settings say. It must be ≥ max nodes.
+- **Scale-up cooldown**: the minimum gap between scale-ups. Provider errors back off exponentially; billing, quota and credential errors (for example `InsufficientBalance`) start at 30 minutes and are shown on the tab. Saving the policy again clears the backoff and retries now.
+- **Scale down when idle / idle timeout**: optionally terminate policy nodes that have been idle longer than the timeout while above *min*.
+- **Active hours** (optional, `HH:MM`–`HH:MM`): outside the window no new nodes are started.
+
+About every 45 seconds the controller, which holds a Redis leader lock so only one backend replica acts, compares the policy with the online nodes and the account's instance list. A policy node whose instance disappeared or stopped, never sent a heartbeat within 15 minutes, or stayed offline for 10 minutes is marked offline and replaced. Its dispatched or running tasks are requeued as *interrupted* and resume from their checkpoint on another online node (usually the new one): completed targets are skipped, and late results from the old attempt are discarded, so nothing is scanned twice. While the policy is on, interrupted tasks resume even if `scan.auto_resume` is off.
+
+The controller only terminates nodes that it created itself and that have no running task. Manually dispatched cloud nodes and local nodes are never terminated. **Dry run** shows what the controller would do right now without touching the cloud, and the events table records every scale-up, scale-down, replacement and error. To try the feature without a cloud bill, start the backend with `NEXTASSETS_AUTOSCALE_FAKE=1`: the cloud pages and the controller then use an in-memory simulated cloud.
+
+![Auto-scaling policy](./docs/images/en/autoscale/autoscale-policy.png)
+
 ### AWS asset source (EC2 / Elastic IP)
 
 The platform can import EC2 instances and Elastic IPs from one or more AWS accounts as assets. It uses the official AWS SDK for Go v2 and only calls the read-only APIs `ec2:DescribeInstances`, `ec2:DescribeAddresses` and `ec2:DescribeRegions`.

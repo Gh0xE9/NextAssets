@@ -300,7 +300,7 @@ func runTaskScheduler(db *gorm.DB, pub *Publisher) {
 		}
 	}
 	runMonitors(db, pub)
-	if GetSetting(db, "scan.auto_resume") != "true" {
+	if !autoResumeEnabled(db) {
 		return
 	}
 	var interrupted []ScanTask

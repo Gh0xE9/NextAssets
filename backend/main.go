@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gh0xE9/NextAssets/backend/api/v1"
 	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
+	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/config"
@@ -87,6 +88,9 @@ func main() {
 	}
 	if err := cloudaccount.Ensure(db); err != nil {
 		panic("Cloud account table initialization failed: " + err.Error())
+	}
+	if err := autoscale.Ensure(db); err != nil {
+		panic("Auto-scaling table initialization failed: " + err.Error())
 	}
 
 	
@@ -168,6 +172,10 @@ func main() {
 	cloudGroup := api.Group("/cloud")
 	cloudHandler := v1.NewCloudHandler(db)
 	cloudHandler.RegisterRoutes(cloudGroup)
+
+	autoscaleHandler := v1.NewAutoscaleHandler(db)
+	autoscaleHandler.RegisterRoutes(api.Group("/autoscale"))
+	autoscaleHandler.Start()
 
 	
 	settingsGroup := api.Group("/settings")

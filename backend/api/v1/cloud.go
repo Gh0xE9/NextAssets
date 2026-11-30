@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudnode"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
@@ -20,6 +21,9 @@ type CloudHandler struct {
 }
 
 func NewCloudHandler(db *gorm.DB) *CloudHandler {
+	if autoscale.TestModeEnabled() {
+		return &CloudHandler{db: db, newDriver: autoscale.SharedFakeCloud().Factory()}
+	}
 	return &CloudHandler{db: db, newDriver: cloudnode.DefaultDriverFactory()}
 }
 
