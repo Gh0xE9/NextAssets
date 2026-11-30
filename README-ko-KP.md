@@ -31,6 +31,25 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 
 ![](./docs/assets.jpg)
 
+## 화면 스크린샷
+
+아래 스크린샷은 이 저장소의 현재 버전을 로컬 데모 환경에서 실행해 찍은 것입니다. 스캔 대상은 모두 같은 머신에서 띄운 서비스이고, AWS 데이터는 실제 클라우드 계정이 아니라 로컬 moto 모의 엔드포인트에서 가져왔습니다. UI는 현재 영어와 중국어 간체를 제공하므로 이 문서에는 영어 UI 스크린샷을 사용합니다. 언어는 기본적으로 브라우저 설정을 따르며 오른쪽 위에서 바꿀 수 있습니다.
+
+| | |
+| --- | --- |
+| ![로그인 페이지](./docs/images/en/ui/01-login.png) | ![대시보드](./docs/images/en/ui/02-dashboard.png) |
+| 로그인 페이지 | 대시보드 |
+| ![자산 센터](./docs/images/en/ui/03-assets.png) | ![자산 상세](./docs/images/en/ui/04-asset-detail.png) |
+| 자산 센터 | 자산 상세 |
+| ![작업 상세와 취약점](./docs/images/en/ui/05-task-detail.png) | ![정기 재스캔과 변경 기록](./docs/images/en/ui/06-project-monitor.png) |
+| 작업 상세와 취약점 | 정기 재스캔과 변경 기록 |
+| ![스캔 노드](./docs/images/en/ui/07-nodes.png) | ![알림 설정(알림 언어 포함)](./docs/images/en/ui/08-notify-settings.png) |
+| 스캔 노드 | 알림 설정(알림 언어 포함) |
+| ![AWS 자산 동기화](./docs/images/en/ui/09-aws-settings.png) | ![동기화된 AWS 자산](./docs/images/en/ui/10-aws-assets.png) |
+| AWS 자산 동기화 | 동기화된 AWS 자산 |
+| ![UI 언어 전환](./docs/images/en/ui/11-language-switch.png) |  |
+| UI 언어 전환 |  |
+
 ## 기능
 
 ### 스캔 엔진
@@ -58,6 +77,8 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 - **즉시 사용 가능**: `docker compose up -d`로 PostgreSQL / Redis / NATS / 플랫폼을 부팅하고 자동 DB 마이그레이션 및 구성 파일 없음
 - **시각적 구성**: Tencent Cloud 자격 증명, 공용 NATS 주소, 스캐너 이미지, 기본 스캔 매개변수 — 모두 데이터베이스에 저장되고 웹 UI에서 편집 가능
 - **스크린샷 증거**: 웹 자산이 자동으로 스크린샷되어 아카이브됨
+- **영어 / 중국어 UI**: 프런트엔드 전체를 영어와 중국어 간체로 제공하며, 기본값은 브라우저 언어이고 헤더나 로그인 페이지에서 바꿀 수 있음. 백엔드, 스캐너, 시작 로그는 영어로 통일. 보고서 내보내기는 UI 언어를 따르고, 알림 언어는 시스템 설정 → 알림에서 선택
+- **AWS 자산 소스**: 공식 AWS SDK for Go v2로 EC2 인스턴스와 탄력적 IP를 읽기 전용으로 자산 센터에 동기화, 자격 증명은 암호화 저장(아래 "AWS 자산 소스" 참고)
 
 > 자산 폴링 사용법 —— 내장 버전보다 명령줄 버전을 먼저 사용하는 것이 더 좋습니다
 
@@ -77,7 +98,7 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 - 사용 포트: 웹 `18080`(모든 API 는 로그인 필요), NATS `14222`(기본값은 `127.0.0.1` 에만 바인딩, 원격 노드를 연결할 때만 외부에 개방).
 - 이미지 빌드 시 npm 과 Go 모듈 프록시에 접근해야 합니다. 미러를 쓰려면 `.env` 에서 `NPM_REGISTRY` / `GOPROXY` 를 설정하세요(`.env.example` 끝부분 참고).
 
-![사전 준비](./docs/images/lite-deploy/01-prerequisites.png)
+![사전 준비](./docs/images/en/lite-deploy/01-prerequisites.png)
 
 ### 1. 코드 받기
 
@@ -86,7 +107,7 @@ git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
 ```
 
-![코드 받기](./docs/images/lite-deploy/02-clone.png)
+![코드 받기](./docs/images/en/lite-deploy/02-clone.png)
 
 > 스크린샷은 내부 미러에서 클론했으며, 동기화 후 GitHub 저장소와 내용이 같습니다.
 
@@ -106,7 +127,7 @@ rm -f /tmp/nk.txt
 sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
 ```
 
-![.env 설정](./docs/images/lite-deploy/03-env.png)
+![.env 설정](./docs/images/en/lite-deploy/03-env.png)
 
 | 변수 | 설명 |
 | --- | --- |
@@ -129,7 +150,7 @@ docker compose --profile agent build
 docker images | grep nextassets
 ```
 
-![이미지 빌드](./docs/images/lite-deploy/04-build-images.png)
+![이미지 빌드](./docs/images/en/lite-deploy/04-build-images.png)
 
 ### 4. 시작
 
@@ -140,7 +161,7 @@ docker compose ps
 
 플랫폼은 PostgreSQL 16, Redis 7, NATS 2(JetStream + 노드별 인증), 플랫폼 백엔드의 4개 서비스로 구성됩니다. 최초 시작 시 테이블과 마이그레이션이 자동으로 생성됩니다.
 
-![시작](./docs/images/lite-deploy/05-compose-up.png)
+![시작](./docs/images/en/lite-deploy/05-compose-up.png)
 
 ### 5. 첫 로그인과 비밀번호 변경
 
@@ -150,27 +171,27 @@ docker compose ps
 docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
-![초기 비밀번호 로그](./docs/images/lite-deploy/06-admin-password-log.png)
+![초기 비밀번호 로그](./docs/images/en/lite-deploy/06-admin-password-log.png)
 
 브라우저에서 `http://<서버 IP>:18080` 을 열고 `admin` 과 초기 비밀번호로 로그인합니다.
 
-![로그인](./docs/images/lite-deploy/07-login.png)
+![로그인](./docs/images/en/lite-deploy/07-login.png)
 
-초기 비밀번호로 로그인하면 "관리자 비밀번호 변경" 창이 강제로 표시되며, 변경해야 계속 사용할 수 있습니다.
+초기 비밀번호로 로그인하면 "Change admin password"(관리자 비밀번호 변경) 창이 강제로 표시되며, 변경해야 계속 사용할 수 있습니다.
 
-![비밀번호 강제 변경](./docs/images/lite-deploy/08-force-change-password.png)
+![비밀번호 강제 변경](./docs/images/en/lite-deploy/08-force-change-password.png)
 
-![대시보드](./docs/images/lite-deploy/09-dashboard.png)
+![대시보드](./docs/images/en/lite-deploy/09-dashboard.png)
 
 ### 6. 스캔 노드 추가 및 연결
 
-1. "분산 노드"(分布式节点) 페이지에서 "노드 추가"를 누르고 이름을 입력한 뒤 "생성 및 연결 명령 생성"을 누릅니다.
+1. "Nodes"(노드) 페이지에서 "Add node"를 누르고 이름을 입력한 뒤 "Create and generate connect command"를 누릅니다.
 
-   ![노드 추가](./docs/images/lite-deploy/10-node-create.png)
+   ![노드 추가](./docs/images/en/lite-deploy/10-node-create.png)
 
 2. 창에 노드 ID, 노드 토큰, 시작 명령이 표시됩니다. **토큰은 이번 한 번만 표시**되며 플랫폼은 해시만 저장합니다. 분실하면 노드 작업에서 토큰을 재설정할 수 있습니다. 각 노드는 자체 NATS 자격 증명(사용자 `node-<ID>`, 비밀번호 = 노드 토큰)을 사용하며 자신의 작업, 결과, 하트비트, 취소 주제에만 접근할 수 있습니다. 노드를 삭제하거나 토큰을 재설정하면 즉시 연결이 끊깁니다.
 
-   ![연결 정보](./docs/images/lite-deploy/11-node-connect-info.png)
+   ![연결 정보](./docs/images/en/lite-deploy/11-node-connect-info.png)
 
 3. **로컬 노드**(플랫폼과 같은 머신, compose 내부 네트워크 사용): 노드 ID 와 토큰을 `.env` 에 넣고 `scanner` 서비스를 시작합니다.
 
@@ -185,13 +206,13 @@ docker compose logs backend | grep -A2 "admin account initialized"
 
    로그에 NATS 연결과 `scan.tasks.<ID>` 구독이 나타나면 연결된 것입니다.
 
-   ![로컬 노드 시작](./docs/images/lite-deploy/12-scanner-up.png)
+   ![로컬 노드 시작](./docs/images/en/lite-deploy/12-scanner-up.png)
 
-   "분산 노드" 페이지로 돌아가면 노드가 온라인 상태입니다.
+   "Nodes" 페이지로 돌아가면 노드가 "Online" 상태입니다.
 
-   ![노드 온라인](./docs/images/lite-deploy/13-node-online.png)
+   ![노드 온라인](./docs/images/en/lite-deploy/13-node-online.png)
 
-4. **원격 노드**(다른 머신): "시스템 설정 → 스캔 노드"에서 노드 연결 주소(예: `nats://<플랫폼 공인 IP>:14222`)를 입력하고, `.env` 의 `NATS_BIND` 를 `0.0.0.0` 으로 바꾼 뒤 `docker compose up -d nats` 를 실행하고, 방화벽에서 스캔 노드 IP 만 허용합니다. 그런 다음 스캔 머신에서 창에 표시된 "Docker" 또는 "바이너리" 시작 명령을 실행합니다.
+4. **원격 노드**(다른 머신): "System Settings → Scanner nodes"에서 노드 연결 주소(예: `nats://<플랫폼 공인 IP>:14222`)를 입력하고, `.env` 의 `NATS_BIND` 를 `0.0.0.0` 으로 바꾼 뒤 `docker compose up -d nats` 를 실행하고, 방화벽에서 스캔 노드 IP 만 허용합니다. 그런 다음 스캔 머신에서 창에 표시된 "Docker" 또는 "바이너리" 시작 명령을 실행합니다.
 
 **GeoLite2 안내**: MaxMind EULA 때문에 GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 는 저장소에 포함되지 않습니다. ASN 과 위치 정보가 필요하면 직접 내려받아 `./scanner/mmdb/` 에 두세요(scanner 컨테이너의 `/app/mmdb` 에 읽기 전용으로 마운트). 없어도 스캔은 정상 동작합니다.
 
@@ -204,31 +225,31 @@ docker run -d --name demo-web --network nextassets_default nginx:alpine
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
 ```
 
-![데모 대상](./docs/images/lite-deploy/14-demo-target.png)
+![데모 대상](./docs/images/en/lite-deploy/14-demo-target.png)
 
-1. "프로젝트 관리"(项目管理) → "새 프로젝트":
+1. "Projects"(프로젝트) → "New project":
 
-   ![새 프로젝트](./docs/images/lite-deploy/15-project-create.png)
+   ![새 프로젝트](./docs/images/en/lite-deploy/15-project-create.png)
 
-2. 프로젝트에 들어가 "작업 생성"을 누릅니다. 1단계에서 대상을 붙여 넣습니다(IP, 대역, 도메인, URL 을 섞어도 자동 인식).
+2. 프로젝트에 들어가 "Create task"를 누릅니다. 1단계에서 대상을 붙여 넣습니다(IP, 대역, 도메인, URL 을 섞어도 자동 인식).
 
-   ![대상 입력](./docs/images/lite-deploy/16-task-targets.png)
+   ![대상 입력](./docs/images/en/lite-deploy/16-task-targets.png)
 
 3. 2단계에서 엔진과 매개변수(포트 프리셋, 동시성, 타임아웃)를 고릅니다. NextAssets 엔진은 웹 스크린샷, 디렉터리 탐색(내장 소형 사전, 속도 제한), 동일 출처 크롤러도 켤 수 있습니다.
 
-   ![스캔 매개변수](./docs/images/lite-deploy/17-task-params.png)
+   ![스캔 매개변수](./docs/images/en/lite-deploy/17-task-params.png)
 
-4. 3단계에서 확인 후 배포합니다.
+4. 3단계에서 요약을 확인하고 "Dispatch"를 누릅니다.
 
-   ![배포 확인](./docs/images/lite-deploy/18-task-confirm.png)
+   ![배포 확인](./docs/images/en/lite-deploy/18-task-confirm.png)
 
 5. 작업이 끝나면 프로젝트, 작업 상세, 자산 상세 페이지에서 결과를 볼 수 있습니다. 작업은 일시 정지, 체크포인트 재개, 실패 시 자동 재시도를 지원하며, 프로젝트 페이지에서 Excel / PDF 보고서를 내보낼 수 있고, "모니터링 및 변경" 탭에서 정기 재스캔과 DingTalk / Feishu / WeCom / Webhook 알림을 켤 수 있습니다.
 
-   ![프로젝트 작업](./docs/images/lite-deploy/19-project-tasks.png)
+   ![프로젝트 작업](./docs/images/en/lite-deploy/19-project-tasks.png)
 
-   ![작업 상세](./docs/images/lite-deploy/20-task-detail.png)
+   ![작업 상세](./docs/images/en/lite-deploy/20-task-detail.png)
 
-   ![자산 상세](./docs/images/lite-deploy/21-asset-detail.png)
+   ![자산 상세](./docs/images/en/lite-deploy/21-asset-detail.png)
 
 ### 8. 문제 해결
 
@@ -239,17 +260,48 @@ docker compose logs --tail 50 backend                     # 플랫폼 로그
 docker compose logs --tail 50 scanner                     # 노드 로그
 ```
 
-![문제 해결](./docs/images/lite-deploy/22-troubleshooting.png)
+![문제 해결](./docs/images/en/lite-deploy/22-troubleshooting.png)
 
 - **`docker compose` 가 `.env` 에 변수를 설정하라고 함**: 해당 변수가 비어 있습니다. 2단계로 돌아가 채우세요.
 - **`backend` 가 계속 재시작되고 로그에 `Redis connection failed: … i/o timeout`(또는 NATS 타임아웃)**: 컨테이너끼리 통신이 안 되는 경우로, 보통 호스트 방화벽이 Docker 브리지 포워딩을 막고 있습니다. `iptables -S FORWARD`(및 `iptables-legacy -S FORWARD`)에서 기본 정책이 DROP 인지 확인하고 Docker 브리지(`br-*`) 포워딩을 허용한 뒤 재시작하세요.
 - **빌드가 `pnpm install` 단계에서 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 실패**: 코드가 오래된 것입니다. `git pull` 후 다시 빌드하세요.
-- **노드가 계속 "미연결"**: `docker compose logs scanner` 를 확인하세요. `Authorization Violation` 은 ID 나 토큰이 틀렸다는 뜻입니다(토큰은 한 번만 표시되므로 노드 작업에서 재설정한 뒤 `.env` 를 고치고 `docker compose --profile agent up -d scanner`). 원격 노드는 연결 주소, `NATS_BIND`, 방화벽도 확인하세요.
+- **노드가 계속 "Not connected"(미연결)**: `docker compose logs scanner` 를 확인하세요. `Authorization Violation` 은 ID 나 토큰이 틀렸다는 뜻입니다(토큰은 한 번만 표시되므로 노드 작업에서 재설정한 뒤 `.env` 를 고치고 `docker compose --profile agent up -d scanner`). 원격 노드는 연결 주소, `NATS_BIND`, 방화벽도 확인하세요.
 - **초기 비밀번호를 잃어버림**: 최초 초기화 로그에 한 번만 나옵니다. 아직 데이터가 없다면 `docker compose down -v` 로 볼륨을 지우고 `up -d` 로 다시 초기화할 수 있습니다(모든 데이터 삭제).
 - **PDF 보고서 생성 실패**: 플랫폼 이미지에는 CJK 글꼴이 포함되어 있습니다. 직접 빌드한 바이너리로 실행할 때는 `wqy-zenhei` 같은 TrueType CJK 글꼴을 설치하거나 `NEXTASSETS_PDF_FONT` 를 `.ttf` / `.ttc` 파일로 지정하세요.
 - **업그레이드**: `git pull && docker compose --profile agent build && docker compose --profile agent up -d`.
 
-**업무 설정은 데이터베이스 `system_settings` 테이블에 저장되며 "시스템 설정" 페이지에서 수정합니다**: 기본 스캔 매개변수, 실패 재시도와 중단 작업 재개, 알림 채널, 스캐너 이미지와 노드 연결 주소(`platform.public_nats_url`), Tencent Cloud 자격 증명, AI 어시스턴트 엔드포인트. 비밀 값은 쓰기 전용이며 `SECRET_KEY` 를 설정하면 암호화되어 저장됩니다.
+**업무 설정은 데이터베이스 `system_settings` 테이블에 저장되며 "시스템 설정" 페이지에서 수정합니다**: 기본 스캔 매개변수, 실패 재시도와 중단 작업 재개, 알림 채널, 스캐너 이미지와 노드 연결 주소(`platform.public_nats_url`), Tencent Cloud 자격 증명, AWS 자격 증명, AI 어시스턴트 엔드포인트, 알림 언어. 비밀 값은 쓰기 전용이며 `SECRET_KEY` 를 설정하면 암호화되어 저장됩니다.
+
+### AWS 자산 소스(EC2 / 탄력적 IP)
+
+플랫폼은 AWS 계정의 EC2 인스턴스와 탄력적 IP를 자산으로 가져올 수 있습니다. 공식 AWS SDK for Go v2를 사용하며 읽기 전용 API `ec2:DescribeInstances`, `ec2:DescribeAddresses`, `ec2:DescribeRegions` 만 호출합니다.
+
+1. 전용 IAM 사용자를 만들고 아래 최소 권한 정책만 부여합니다(이 Describe 작업들은 리소스 수준 권한을 지원하지 않으므로 `Resource` 는 `*` 이어야 합니다):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NextAssetsReadOnlyEC2",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+2. 시스템 설정 → AWS 에서 Access Key ID, Secret Access Key, 동기화할 리전(쉼표로 구분, 예: `us-east-1,ap-northeast-1`)을 입력합니다. 두 키는 쓰기 전용이며 `SECRET_KEY` 를 설정하면 AES-GCM 으로 암호화되어 저장됩니다. 여기에 저장한 키만 사용하고 플랫폼 호스트의 환경 변수나 `~/.aws` 는 읽지 않습니다.
+3. Test connection 을 누르고, 필요하면 프로젝트를 고른 뒤 Sync now 를 누릅니다. 실행 중인 인스턴스와 연결된 탄력적 IP는 온라인, 중지된 인스턴스와 연결되지 않은 탄력적 IP는 오프라인으로 기록됩니다. 스캔 결과와 같은 IP는 하나의 자산으로 합쳐지고 `aws`, `ec2`/`eip`, 리전 태그가 붙습니다.
+
+![AWS 자산 동기화](./docs/images/en/ui/09-aws-settings.png)
+
+가져오기 자체는 스캔을 하지 않습니다. 소유하거나 테스트 권한을 받은 주소만 스캔하세요. API, 가져오기 규칙, 테스트 방법: [docs/aws.md](docs/aws.md)(영어).
 
 ## 로컬 개발
 
@@ -293,6 +345,8 @@ update_time	갱신 시간	update_time>="1989-01-01"
 ```
 
 ## 데이터 표시
+
+> 이 섹션의 스크린샷은 SaaS 버전의 중국어 UI입니다. 현재 오픈 소스 버전의 영어 UI는 [화면 스크린샷](#화면-스크린샷)을 참고하세요.
 
 > 상황 대시보드
 

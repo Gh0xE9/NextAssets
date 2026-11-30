@@ -31,6 +31,25 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 
 ![](./docs/assets.jpg)
 
+## Screenshots
+
+These screenshots are from the current version of this repository running in a local demo environment: every scan target is a service started on the same machine, and the AWS data comes from a local moto mock endpoint, not a real cloud account. The UI language follows the browser by default and can be switched between 中文 and English in the top-right corner.
+
+| | |
+| --- | --- |
+| ![Sign-in page](./docs/images/en/ui/01-login.png) | ![Dashboard](./docs/images/en/ui/02-dashboard.png) |
+| Sign-in page | Dashboard |
+| ![Asset Center](./docs/images/en/ui/03-assets.png) | ![Asset detail](./docs/images/en/ui/04-asset-detail.png) |
+| Asset Center | Asset detail |
+| ![Task detail and findings](./docs/images/en/ui/05-task-detail.png) | ![Scheduled rescans and change history](./docs/images/en/ui/06-project-monitor.png) |
+| Task detail and findings | Scheduled rescans and change history |
+| ![Scanner nodes](./docs/images/en/ui/07-nodes.png) | ![Notification settings (with notification language)](./docs/images/en/ui/08-notify-settings.png) |
+| Scanner nodes | Notification settings (with notification language) |
+| ![AWS asset sync](./docs/images/en/ui/09-aws-settings.png) | ![Synced AWS assets](./docs/images/en/ui/10-aws-assets.png) |
+| AWS asset sync | Synced AWS assets |
+| ![Switching the UI language](./docs/images/en/ui/11-language-switch.png) |  |
+| Switching the UI language |  |
+
 ## Features
 
 ### Scanning Engines
@@ -58,6 +77,8 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 - **Out of the box**: `docker compose up -d` boots PostgreSQL / Redis / NATS / platform with automatic DB migration and zero config files
 - **Visual configuration**: Tencent Cloud credentials, public NATS address, scanner image, default scan parameters — all stored in the database and editable in the web UI
 - **Screenshot evidence**: web assets are automatically screenshotted and archived
+- **English and Chinese UI**: the whole frontend is available in English and Simplified Chinese, follows the browser language by default and can be switched from the header or the sign-in page; backend, scanner and startup logs are in English; exported reports follow the UI language and the notification language is set under System Settings → Notifications
+- **AWS asset source**: read-only sync of EC2 instances and Elastic IPs into the Asset Center with the official AWS SDK for Go v2; credentials are encrypted at rest (see "AWS asset source" below)
 
 > Asset polling usage — use the command-line version first, it works better than the built-in one
 
@@ -77,7 +98,7 @@ Step-by-step deployment of the current version (platform + distributed scanner n
 - Ports: web `18080` (every API requires login); NATS `14222` (bound to `127.0.0.1` by default, only exposed when remote nodes connect).
 - Building the images needs access to npm and the Go module proxy; set `NPM_REGISTRY` / `GOPROXY` in `.env` to use mirrors (see the end of `.env.example`).
 
-![Prerequisites](./docs/images/lite-deploy/01-prerequisites.png)
+![Prerequisites](./docs/images/en/lite-deploy/01-prerequisites.png)
 
 ### 1. Clone
 
@@ -86,7 +107,7 @@ git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
 ```
 
-![Clone](./docs/images/lite-deploy/02-clone.png)
+![Clone](./docs/images/en/lite-deploy/02-clone.png)
 
 > The screenshot clones from an internal mirror whose content matches the GitHub repository once synced.
 
@@ -106,7 +127,7 @@ rm -f /tmp/nk.txt
 sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
 ```
 
-![Configure .env](./docs/images/lite-deploy/03-env.png)
+![Configure .env](./docs/images/en/lite-deploy/03-env.png)
 
 | Variable | Purpose |
 | --- | --- |
@@ -129,7 +150,7 @@ docker compose --profile agent build
 docker images | grep nextassets
 ```
 
-![Build images](./docs/images/lite-deploy/04-build-images.png)
+![Build images](./docs/images/en/lite-deploy/04-build-images.png)
 
 ### 4. Start
 
@@ -140,7 +161,7 @@ docker compose ps
 
 The platform consists of 4 services: PostgreSQL 16, Redis 7, NATS 2 (JetStream + per-node auth) and the platform backend. Tables and migrations are created automatically on first start.
 
-![Start](./docs/images/lite-deploy/05-compose-up.png)
+![Start](./docs/images/en/lite-deploy/05-compose-up.png)
 
 ### 5. First login and password change
 
@@ -150,27 +171,27 @@ With `ADMIN_PASSWORD` empty, the initial password is printed only in the backend
 docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
-![Initial password in the log](./docs/images/lite-deploy/06-admin-password-log.png)
+![Initial password in the log](./docs/images/en/lite-deploy/06-admin-password-log.png)
 
 Open `http://<server IP>:18080` and sign in as `admin` with the initial password:
 
-![Login](./docs/images/lite-deploy/07-login.png)
+![Login](./docs/images/en/lite-deploy/07-login.png)
 
-After signing in with the generated password, a "change admin password" dialog is forced before anything else can be used:
+After signing in with the generated password, a "Change admin password" dialog is forced before anything else can be used:
 
-![Forced password change](./docs/images/lite-deploy/08-force-change-password.png)
+![Forced password change](./docs/images/en/lite-deploy/08-force-change-password.png)
 
-![Dashboard](./docs/images/lite-deploy/09-dashboard.png)
+![Dashboard](./docs/images/en/lite-deploy/09-dashboard.png)
 
 ### 6. Add and connect a scanner node
 
-1. On the "Nodes" (分布式节点) page click "Add node", enter a name and click "Create and generate connect command":
+1. On the "Nodes" page click "Add node", enter a name and click "Create and generate connect command":
 
-   ![Add node](./docs/images/lite-deploy/10-node-create.png)
+   ![Add node](./docs/images/en/lite-deploy/10-node-create.png)
 
 2. The dialog shows the node ID, the node token and the start command. **The token is shown only once**; the platform stores only its hash, and a lost token can be reset from the node actions. Each node uses its own NATS credentials (user `node-<ID>`, password = node token) and can only access its own task, result, heartbeat and cancel subjects; deleting a node or resetting its token disconnects it immediately.
 
-   ![Connect info](./docs/images/lite-deploy/11-node-connect-info.png)
+   ![Connect info](./docs/images/en/lite-deploy/11-node-connect-info.png)
 
 3. **Local node** (same machine as the platform, over the compose network): put the node ID and token into `.env` and start the `scanner` service.
 
@@ -185,11 +206,11 @@ After signing in with the generated password, a "change admin password" dialog i
 
    The node is connected once the log shows it connected to NATS and subscribed to `scan.tasks.<ID>`:
 
-   ![Start the local node](./docs/images/lite-deploy/12-scanner-up.png)
+   ![Start the local node](./docs/images/en/lite-deploy/12-scanner-up.png)
 
-   Back on the "Nodes" page the node is online:
+   Back on the "Nodes" page the node is "Online":
 
-   ![Node online](./docs/images/lite-deploy/13-node-online.png)
+   ![Node online](./docs/images/en/lite-deploy/13-node-online.png)
 
 4. **Remote nodes** (other machines): set the node connect address under "System Settings → Scanner nodes" (for example `nats://<platform public IP>:14222`), change `NATS_BIND` to `0.0.0.0` in `.env`, run `docker compose up -d nats`, and allow only the scanner IPs in your firewall. Then run the "Docker" or "Binary" start command from the dialog on the scanning machine.
 
@@ -204,31 +225,31 @@ docker run -d --name demo-web --network nextassets_default nginx:alpine
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
 ```
 
-![Demo target](./docs/images/lite-deploy/14-demo-target.png)
+![Demo target](./docs/images/en/lite-deploy/14-demo-target.png)
 
-1. "Projects" (项目管理) → "New project":
+1. "Projects" → "New project":
 
-   ![New project](./docs/images/lite-deploy/15-project-create.png)
+   ![New project](./docs/images/en/lite-deploy/15-project-create.png)
 
 2. Open the project and click "Create task". Step 1: paste targets (IPs, CIDRs, domains and URLs can be mixed and are detected automatically):
 
-   ![Targets](./docs/images/lite-deploy/16-task-targets.png)
+   ![Targets](./docs/images/en/lite-deploy/16-task-targets.png)
 
 3. Step 2: engine and parameters — port preset, concurrency, timeout; the NextAssets engine can also take screenshots, run directory probing (small built-in wordlist, rate limited) and a same-origin crawler:
 
-   ![Parameters](./docs/images/lite-deploy/17-task-params.png)
+   ![Parameters](./docs/images/en/lite-deploy/17-task-params.png)
 
-4. Step 3: confirm and dispatch:
+4. Step 3: review the summary and click "Dispatch":
 
-   ![Confirm](./docs/images/lite-deploy/18-task-confirm.png)
+   ![Confirm](./docs/images/en/lite-deploy/18-task-confirm.png)
 
 5. When the task finishes, results are available on the project, task detail and asset detail pages. Tasks can be paused, resumed from checkpoint and retried automatically on failure; the project page can export Excel / PDF reports, and its "Monitoring & changes" tab enables scheduled rescans with DingTalk / Feishu / WeCom / Webhook notifications.
 
-   ![Project tasks](./docs/images/lite-deploy/19-project-tasks.png)
+   ![Project tasks](./docs/images/en/lite-deploy/19-project-tasks.png)
 
-   ![Task detail](./docs/images/lite-deploy/20-task-detail.png)
+   ![Task detail](./docs/images/en/lite-deploy/20-task-detail.png)
 
-   ![Asset detail](./docs/images/lite-deploy/21-asset-detail.png)
+   ![Asset detail](./docs/images/en/lite-deploy/21-asset-detail.png)
 
 ### 8. Troubleshooting
 
@@ -239,17 +260,48 @@ docker compose logs --tail 50 backend                     # platform log
 docker compose logs --tail 50 scanner                     # node log
 ```
 
-![Troubleshooting](./docs/images/lite-deploy/22-troubleshooting.png)
+![Troubleshooting](./docs/images/en/lite-deploy/22-troubleshooting.png)
 
 - **`docker compose` says a variable must be set in `.env`**: that variable is empty; go back to step 2.
 - **`backend` keeps restarting with `Redis connection failed: … i/o timeout` (or a NATS timeout)**: containers cannot reach each other, usually because the host firewall blocks forwarding on the Docker bridge. Check `iptables -S FORWARD` (and `iptables-legacy -S FORWARD`) for a default DROP policy, allow forwarding for the Docker bridges (`br-*`) and restart.
 - **The build fails at `pnpm install` with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`**: the checkout is outdated; `git pull` and rebuild.
-- **A node stays "not connected"**: check `docker compose logs scanner`. `Authorization Violation` means the ID or token is wrong (the token is shown once; reset it from the node actions, update `.env` and run `docker compose --profile agent up -d scanner`). For remote nodes also check the connect address, `NATS_BIND` and the firewall.
+- **A node stays "Not connected"**: check `docker compose logs scanner`. `Authorization Violation` means the ID or token is wrong (the token is shown once; reset it from the node actions, update `.env` and run `docker compose --profile agent up -d scanner`). For remote nodes also check the connect address, `NATS_BIND` and the firewall.
 - **Lost the initial password**: it appears only once in the log of the first initialization. If there is no data yet, `docker compose down -v` removes the volumes and `up -d` initializes again (this deletes all data).
 - **PDF reports fail**: the platform image ships a CJK font; when running a self-built binary, install a TrueType CJK font such as `wqy-zenhei` or point `NEXTASSETS_PDF_FONT` to a `.ttf` / `.ttc` file.
 - **Upgrade**: `git pull && docker compose --profile agent build && docker compose --profile agent up -d`.
 
-**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, failure retry and interrupted-task resume, notification channels, scanner image and node connect address (`platform.public_nats_url`), Tencent Cloud credentials and the AI assistant endpoint. Secrets are write-only and are encrypted at rest when `SECRET_KEY` is set.
+**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, failure retry and interrupted-task resume, notification channels, scanner image and node connect address (`platform.public_nats_url`), Tencent Cloud credentials, AWS credentials, the AI assistant endpoint and the notification language. Secrets are write-only and are encrypted at rest when `SECRET_KEY` is set.
+
+### AWS asset source (EC2 / Elastic IP)
+
+The platform can import EC2 instances and Elastic IPs from an AWS account as assets. It uses the official AWS SDK for Go v2 and only calls the read-only APIs `ec2:DescribeInstances`, `ec2:DescribeAddresses` and `ec2:DescribeRegions`.
+
+1. Create a dedicated IAM user with only this minimal policy (these Describe actions do not support resource-level permissions, so `Resource` must be `*`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NextAssetsReadOnlyEC2",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+2. Under System Settings → AWS, enter the Access Key ID, the Secret Access Key and the regions to sync (comma-separated, e.g. `us-east-1,ap-northeast-1`). Both keys are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; only the keys saved here are used, never environment variables or `~/.aws` on the platform host.
+3. Click Test connection, optionally pick a project, then Sync now. Running instances and associated Elastic IPs are online; stopped instances and unassociated Elastic IPs are offline. An IP that is also found by a scan is merged into the same asset, tagged `aws`, `ec2`/`eip` and the region.
+
+![AWS asset sync](./docs/images/en/ui/09-aws-settings.png)
+
+Importing does not scan anything; only scan addresses you own or are authorized to test. API, import rules and tests: [docs/aws.md](docs/aws.md).
 
 ## Local Development
 
@@ -293,6 +345,8 @@ update_time	Update time	update_time>="1989-01-01"
 ```
 
 ## Data Display
+
+> The screenshots in this section are from the SaaS edition and show its Chinese UI. For the current open-source UI in English see [Screenshots](#screenshots).
 
 > Situation dashboard
 

@@ -31,6 +31,25 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 
 ![](./docs/assets.jpg)
 
+## 介面截圖(開源版)
+
+以下截圖來自本倉庫目前版本,執行在本機示範環境中:掃描目標都是本機啟動的服務,AWS 資料來自本機的 moto 模擬端點,不涉及真實雲端帳號。介面語言預設跟隨瀏覽器,也可以在右上角切換中文 / English(目前提供簡體中文與英文介面)。
+
+| | |
+| --- | --- |
+| ![登入頁](./docs/images/zh/ui/01-login.png) | ![首頁](./docs/images/zh/ui/02-dashboard.png) |
+| 登入頁 | 首頁 |
+| ![資產中心](./docs/images/zh/ui/03-assets.png) | ![資產詳情](./docs/images/zh/ui/04-asset-detail.png) |
+| 資產中心 | 資產詳情 |
+| ![任務詳情與漏洞](./docs/images/zh/ui/05-task-detail.png) | ![定時複掃與變更記錄](./docs/images/zh/ui/06-project-monitor.png) |
+| 任務詳情與漏洞 | 定時複掃與變更記錄 |
+| ![分散式節點](./docs/images/zh/ui/07-nodes.png) | ![通知設定(含通知語言)](./docs/images/zh/ui/08-notify-settings.png) |
+| 分散式節點 | 通知設定(含通知語言) |
+| ![AWS 資產同步](./docs/images/zh/ui/09-aws-settings.png) | ![同步後的 AWS 資產](./docs/images/zh/ui/10-aws-assets.png) |
+| AWS 資產同步 | 同步後的 AWS 資產 |
+| ![切換介面語言](./docs/images/zh/ui/11-language-switch.png) |  |
+| 切換介面語言 |  |
+
 ## 功能特性
 
 ### 掃描引擎
@@ -58,6 +77,8 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 - **開箱即用**:`docker compose up -d` 一鍵拉起 PostgreSQL / Redis / NATS / 平台,資料庫自動遷移,零配置檔案
 - **配置視覺化**:騰訊雲憑證、公網 NATS 位址、掃描器映像、預設掃描參數等全部入庫,Web 介面線上修改
 - **截圖取證**:Web 資產自動截圖存檔
+- **中英文介面**:前端完整支援簡體中文 / English,預設跟隨瀏覽器語言,右上角或登入頁可切換;後端、掃描器與啟動日誌統一為英文;報告匯出跟隨介面語言,變化通知語言在「系統設定 → 通知」中選擇
+- **AWS 資產來源**:透過官方 AWS SDK for Go v2 唯讀同步 EC2 執行個體與彈性 IP 到資產中心,憑證加密儲存,見下文「AWS 資產來源」
 
 > 資產輪詢的用法 —— 先用命令行版本，比內置的那個好使
 
@@ -77,7 +98,7 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 - 需要用到的埠:Web `18080`(所有介面都需要登入);NATS `14222`(預設只繫結 `127.0.0.1`,遠端節點接入時才需要對外開放)。
 - 構建映象時需要訪問 npm 與 Go 模組代理;國內網路可在 `.env` 中設定 `NPM_REGISTRY` / `GOPROXY`(見 `.env.example` 末尾)。
 
-![準備環境](./docs/images/lite-deploy/01-prerequisites.png)
+![準備環境](./docs/images/zh/lite-deploy/01-prerequisites.png)
 
 ### 1. 拉取程式碼
 
@@ -86,7 +107,7 @@ git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
 ```
 
-![拉取程式碼](./docs/images/lite-deploy/02-clone.png)
+![拉取程式碼](./docs/images/zh/lite-deploy/02-clone.png)
 
 > 截圖環境是從內網映象倉庫克隆的,內容與 GitHub 倉庫同步後一致。
 
@@ -106,7 +127,7 @@ rm -f /tmp/nk.txt
 sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
 ```
 
-![配置 .env](./docs/images/lite-deploy/03-env.png)
+![配置 .env](./docs/images/zh/lite-deploy/03-env.png)
 
 | 變數 | 說明 |
 | --- | --- |
@@ -129,7 +150,7 @@ docker compose --profile agent build
 docker images | grep nextassets
 ```
 
-![構建映象](./docs/images/lite-deploy/04-build-images.png)
+![構建映象](./docs/images/zh/lite-deploy/04-build-images.png)
 
 ### 4. 啟動
 
@@ -140,7 +161,7 @@ docker compose ps
 
 平臺由 4 個服務組成:PostgreSQL 16、Redis 7、NATS 2(JetStream + 節點級認證)、平臺後端。首次啟動會自動建表與遷移。
 
-![啟動服務](./docs/images/lite-deploy/05-compose-up.png)
+![啟動服務](./docs/images/zh/lite-deploy/05-compose-up.png)
 
 ### 5. 首次登入並修改密碼
 
@@ -150,27 +171,27 @@ docker compose ps
 docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
-![初始密碼日誌](./docs/images/lite-deploy/06-admin-password-log.png)
+![初始密碼日誌](./docs/images/zh/lite-deploy/06-admin-password-log.png)
 
 瀏覽器開啟 `http://<服务器 IP>:18080`,用 `admin` 和初始密碼登入:
 
-![登入頁](./docs/images/lite-deploy/07-login.png)
+![登入頁](./docs/images/zh/lite-deploy/07-login.png)
 
 使用初始密碼登入後會強制彈出「修改管理員密碼」,改完才能繼續使用:
 
-![強制修改密碼](./docs/images/lite-deploy/08-force-change-password.png)
+![強制修改密碼](./docs/images/zh/lite-deploy/08-force-change-password.png)
 
-![首頁](./docs/images/lite-deploy/09-dashboard.png)
+![首頁](./docs/images/zh/lite-deploy/09-dashboard.png)
 
 ### 6. 新增掃描節點並接入
 
 1. 「分散式節點」頁點選「新增節點」,填寫節點名稱後點「建立並生成接入命令」:
 
-   ![新增節點](./docs/images/lite-deploy/10-node-create.png)
+   ![新增節點](./docs/images/zh/lite-deploy/10-node-create.png)
 
 2. 彈窗裡給出節點 ID、節點 Token 和啟動命令。**Token 只顯示這一次**,平臺只儲存雜湊;遺失後可在節點操作裡「重置 Token」。每個節點使用獨立的 NATS 憑據(使用者 `node-<ID>`,密碼即節點 Token),只能訪問自己的任務、結果、心跳和取消通道;刪除節點或重置 Token 後平臺會立即斷開它的連線。
 
-   ![接入資訊](./docs/images/lite-deploy/11-node-connect-info.png)
+   ![接入資訊](./docs/images/zh/lite-deploy/11-node-connect-info.png)
 
 3. **本機節點**(和平臺同一臺機器,走 compose 內網):把節點 ID 和 Token 寫進 `.env` 後啟動 `scanner` 服務。
 
@@ -185,11 +206,11 @@ docker compose logs backend | grep -A2 "admin account initialized"
 
    日誌出現 `connected to NATS` 和 `subscribed to task subject: scan.tasks.<ID>` 即接入成功:
 
-   ![啟動本機節點](./docs/images/lite-deploy/12-scanner-up.png)
+   ![啟動本機節點](./docs/images/zh/lite-deploy/12-scanner-up.png)
 
    回到「分散式節點」頁,節點狀態變為「線上」:
 
-   ![節點線上](./docs/images/lite-deploy/13-node-online.png)
+   ![節點線上](./docs/images/zh/lite-deploy/13-node-online.png)
 
 4. **遠端節點**(其他機器):先在「系統設定 → 掃描節點」填寫節點接入地址(例如 `nats://<平台公网 IP>:14222`),把 `.env` 中 `NATS_BIND` 改為 `0.0.0.0` 後執行 `docker compose up -d nats`,並在防火牆中只放行掃描節點 IP;然後在掃描機器上執行彈窗中的「Docker」或「二進位制」啟動命令。
 
@@ -204,31 +225,31 @@ docker run -d --name demo-web --network nextassets_default nginx:alpine
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
 ```
 
-![演示目標](./docs/images/lite-deploy/14-demo-target.png)
+![演示目標](./docs/images/zh/lite-deploy/14-demo-target.png)
 
 1. 「專案管理」→「新建專案」:
 
-   ![新建專案](./docs/images/lite-deploy/15-project-create.png)
+   ![新建專案](./docs/images/zh/lite-deploy/15-project-create.png)
 
 2. 進入專案,點「建立任務」。第一步貼上目標(IP、網段、域名、URL 混合貼上,自動識別):
 
-   ![填寫目標](./docs/images/lite-deploy/16-task-targets.png)
+   ![填寫目標](./docs/images/zh/lite-deploy/16-task-targets.png)
 
 3. 第二步選擇引擎和引數:埠預設、併發、超時;NextAssets 引擎還可以開啟網站截圖、目錄探測(內建小字典,限速)和同源爬蟲:
 
-   ![掃描引數](./docs/images/lite-deploy/17-task-params.png)
+   ![掃描引數](./docs/images/zh/lite-deploy/17-task-params.png)
 
 4. 第三步確認後「確認下發」:
 
-   ![確認下發](./docs/images/lite-deploy/18-task-confirm.png)
+   ![確認下發](./docs/images/zh/lite-deploy/18-task-confirm.png)
 
 5. 任務完成後可以在專案、任務詳情和資產詳情中檢視結果;任務支援暫停、恢復、斷點續掃和失敗自動重試,專案頁右上角可匯出 Excel / PDF 報告,「監控與變更」頁可開啟定時復掃與釘釘 / 飛書 / 企業微信 / Webhook 通知。
 
-   ![專案任務](./docs/images/lite-deploy/19-project-tasks.png)
+   ![專案任務](./docs/images/zh/lite-deploy/19-project-tasks.png)
 
-   ![任務詳情](./docs/images/lite-deploy/20-task-detail.png)
+   ![任務詳情](./docs/images/zh/lite-deploy/20-task-detail.png)
 
-   ![資產詳情](./docs/images/lite-deploy/21-asset-detail.png)
+   ![資產詳情](./docs/images/zh/lite-deploy/21-asset-detail.png)
 
 ### 8. 常見問題排查
 
@@ -239,7 +260,7 @@ docker compose logs --tail 50 backend                     # 平台日志
 docker compose logs --tail 50 scanner                     # 节点日志
 ```
 
-![排查命令](./docs/images/lite-deploy/22-troubleshooting.png)
+![排查命令](./docs/images/zh/lite-deploy/22-troubleshooting.png)
 
 - **`docker compose` 提示「請在 .env 中設定 …」**:對應變數為空,回到第 2 步補齊。
 - **`backend` 反覆重啟,日誌裡是 `Redis connection failed: … i/o timeout`(或 NATS 連線超時)**:容器之間網路不通,通常是宿主機防火牆攔截了 Docker 網橋的轉發。用 `iptables -S FORWARD`(以及 `iptables-legacy -S FORWARD`)檢查是否預設 DROP,放行 Docker 網橋(`br-*`)的轉發後重啟。
@@ -249,7 +270,38 @@ docker compose logs --tail 50 scanner                     # 节点日志
 - **PDF 報告無法生成**:平臺映象已內建中文字型;自行編譯執行時請安裝 `wqy-zenhei` 等 TrueType 中文字型,或設定 `NEXTASSETS_PDF_FONT` 指向 `.ttf` / `.ttc` 檔案。
 - **升級**:`git pull && docker compose --profile agent build && docker compose --profile agent up -d`。
 
-**業務配置存放在資料庫 `system_settings` 表,在「系統設定」頁面修改**:預設掃描引數、失敗重試與中斷續掃、變化通知渠道、掃描節點映象與接入地址(`platform.public_nats_url`)、騰訊雲憑證、AI 助手介面。金鑰類配置只寫不讀,設定 `SECRET_KEY` 後加密儲存。
+**業務配置存放在資料庫 `system_settings` 表,在「系統設定」頁面修改**:預設掃描引數、失敗重試與中斷續掃、變化通知渠道、掃描節點映象與接入地址(`platform.public_nats_url`)、騰訊雲憑證、AWS 憑證、AI 助手介面、通知語言。金鑰類配置只寫不讀,設定 `SECRET_KEY` 後加密儲存。
+
+### AWS 資產來源(EC2 / 彈性 IP)
+
+平台可以把 AWS 帳號裡的 EC2 執行個體和彈性 IP 同步為資產,使用官方 AWS SDK for Go v2,只呼叫唯讀介面 `ec2:DescribeInstances`、`ec2:DescribeAddresses`、`ec2:DescribeRegions`。
+
+1. 在 IAM 中單獨建立一個使用者,只授予下面的最小權限策略(這幾個 Describe 操作不支援資源層級權限,`Resource` 只能是 `*`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NextAssetsReadOnlyEC2",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+2. 「系統設定 → AWS」填寫 Access Key ID、Secret Access Key 和同步區域(逗號分隔,例如 `us-east-1,ap-northeast-1`)。兩個金鑰只寫不讀,設定 `SECRET_KEY` 後以 AES-GCM 加密入庫;平台只使用這裡儲存的金鑰,不讀取主機的環境變數或 `~/.aws`。
+3. 點「測試連線」,可選一個專案,再點「立即同步」。執行中的執行個體和已綁定的彈性 IP 記為線上,已停止的執行個體和未綁定的彈性 IP 記為離線;同一 IP 與掃描結果合併為同一筆資產,標籤為 `aws`、`ec2`/`eip` 和區域。
+
+![AWS 資產同步](./docs/images/zh/ui/09-aws-settings.png)
+
+匯入本身不發起掃描,只掃描你擁有或已獲授權的位址。介面、匯入規則和測試方法見 [docs/aws.zh-CN.md](docs/aws.zh-CN.md)(簡體中文)。
 
 ## 本地開發
 

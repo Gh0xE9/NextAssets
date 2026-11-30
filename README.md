@@ -31,6 +31,25 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 
 ![](./docs/assets.jpg)
 
+## 界面截图(开源版)
+
+以下截图来自本仓库当前版本,运行在本机演示环境中:扫描目标都是本机起的服务,AWS 数据来自本机的 moto 模拟端点,不涉及真实云账号。界面语言默认跟随浏览器,也可以在右上角切换中文 / English。
+
+| | |
+| --- | --- |
+| ![登录页](./docs/images/zh/ui/01-login.png) | ![首页](./docs/images/zh/ui/02-dashboard.png) |
+| 登录页 | 首页 |
+| ![资产中心](./docs/images/zh/ui/03-assets.png) | ![资产详情](./docs/images/zh/ui/04-asset-detail.png) |
+| 资产中心 | 资产详情 |
+| ![任务详情与漏洞](./docs/images/zh/ui/05-task-detail.png) | ![定时复扫与变更记录](./docs/images/zh/ui/06-project-monitor.png) |
+| 任务详情与漏洞 | 定时复扫与变更记录 |
+| ![分布式节点](./docs/images/zh/ui/07-nodes.png) | ![通知设置(含通知语言)](./docs/images/zh/ui/08-notify-settings.png) |
+| 分布式节点 | 通知设置(含通知语言) |
+| ![AWS 资产同步](./docs/images/zh/ui/09-aws-settings.png) | ![同步后的 AWS 资产](./docs/images/zh/ui/10-aws-assets.png) |
+| AWS 资产同步 | 同步后的 AWS 资产 |
+| ![切换界面语言](./docs/images/zh/ui/11-language-switch.png) |  |
+| 切换界面语言 |  |
+
 ## 功能特性
 
 ### 扫描引擎
@@ -58,6 +77,8 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 - **开箱即用**:`docker compose up -d` 一键拉起 PostgreSQL / Redis / NATS / 平台,数据库自动迁移,零配置文件
 - **配置可视化**:腾讯云凭证、公网 NATS 地址、扫描器镜像、默认扫描参数等全部入库,Web 界面在线修改
 - **截图取证**:Web 资产自动截图存档
+- **中英文界面**:前端完整支持简体中文 / English,默认跟随浏览器语言,右上角或登录页可切换;后端、扫描器与启动日志统一为英文;报告导出跟随界面语言,变化通知语言在「系统设置 → 通知」中选择
+- **AWS 资产源**:通过官方 AWS SDK for Go v2 只读同步 EC2 实例与弹性 IP 到资产中心,凭证加密存储,见下文「AWS 资产源」
 
 ## Lite版本部署
 
@@ -69,7 +90,7 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 - 需要用到的端口:Web `18080`(所有接口都需要登录);NATS `14222`(默认只绑定 `127.0.0.1`,远程节点接入时才需要对外开放)。
 - 构建镜像时需要访问 npm 与 Go 模块代理;国内网络可在 `.env` 中设置 `NPM_REGISTRY` / `GOPROXY`(见 `.env.example` 末尾)。
 
-![准备环境](./docs/images/lite-deploy/01-prerequisites.png)
+![准备环境](./docs/images/zh/lite-deploy/01-prerequisites.png)
 
 ### 1. 拉取代码
 
@@ -78,7 +99,7 @@ git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
 ```
 
-![拉取代码](./docs/images/lite-deploy/02-clone.png)
+![拉取代码](./docs/images/zh/lite-deploy/02-clone.png)
 
 > 截图环境是从内网镜像仓库克隆的,内容与 GitHub 仓库同步后一致。
 
@@ -98,7 +119,7 @@ rm -f /tmp/nk.txt
 sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
 ```
 
-![配置 .env](./docs/images/lite-deploy/03-env.png)
+![配置 .env](./docs/images/zh/lite-deploy/03-env.png)
 
 | 变量 | 说明 |
 | --- | --- |
@@ -121,7 +142,7 @@ docker compose --profile agent build
 docker images | grep nextassets
 ```
 
-![构建镜像](./docs/images/lite-deploy/04-build-images.png)
+![构建镜像](./docs/images/zh/lite-deploy/04-build-images.png)
 
 ### 4. 启动
 
@@ -132,7 +153,7 @@ docker compose ps
 
 平台由 4 个服务组成:PostgreSQL 16、Redis 7、NATS 2(JetStream + 节点级认证)、平台后端。首次启动会自动建表与迁移。
 
-![启动服务](./docs/images/lite-deploy/05-compose-up.png)
+![启动服务](./docs/images/zh/lite-deploy/05-compose-up.png)
 
 ### 5. 首次登录并修改密码
 
@@ -142,27 +163,27 @@ docker compose ps
 docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
-![初始密码日志](./docs/images/lite-deploy/06-admin-password-log.png)
+![初始密码日志](./docs/images/zh/lite-deploy/06-admin-password-log.png)
 
 浏览器打开 `http://<服务器 IP>:18080`,用 `admin` 和初始密码登录:
 
-![登录页](./docs/images/lite-deploy/07-login.png)
+![登录页](./docs/images/zh/lite-deploy/07-login.png)
 
 使用初始密码登录后会强制弹出「修改管理员密码」,改完才能继续使用:
 
-![强制修改密码](./docs/images/lite-deploy/08-force-change-password.png)
+![强制修改密码](./docs/images/zh/lite-deploy/08-force-change-password.png)
 
-![首页](./docs/images/lite-deploy/09-dashboard.png)
+![首页](./docs/images/zh/lite-deploy/09-dashboard.png)
 
 ### 6. 添加扫描节点并接入
 
 1. 「分布式节点」页点击「添加节点」,填写节点名称后点「创建并生成接入命令」:
 
-   ![添加节点](./docs/images/lite-deploy/10-node-create.png)
+   ![添加节点](./docs/images/zh/lite-deploy/10-node-create.png)
 
 2. 弹窗里给出节点 ID、节点 Token 和启动命令。**Token 只显示这一次**,平台只保存哈希;遗失后可在节点操作里「重置 Token」。每个节点使用独立的 NATS 凭据(用户 `node-<ID>`,密码即节点 Token),只能访问自己的任务、结果、心跳和取消通道;删除节点或重置 Token 后平台会立即断开它的连接。
 
-   ![接入信息](./docs/images/lite-deploy/11-node-connect-info.png)
+   ![接入信息](./docs/images/zh/lite-deploy/11-node-connect-info.png)
 
 3. **本机节点**(和平台同一台机器,走 compose 内网):把节点 ID 和 Token 写进 `.env` 后启动 `scanner` 服务。
 
@@ -177,11 +198,11 @@ docker compose logs backend | grep -A2 "admin account initialized"
 
    日志出现 `connected to NATS` 和 `subscribed to task subject: scan.tasks.<ID>` 即接入成功:
 
-   ![启动本机节点](./docs/images/lite-deploy/12-scanner-up.png)
+   ![启动本机节点](./docs/images/zh/lite-deploy/12-scanner-up.png)
 
    回到「分布式节点」页,节点状态变为「在线」:
 
-   ![节点在线](./docs/images/lite-deploy/13-node-online.png)
+   ![节点在线](./docs/images/zh/lite-deploy/13-node-online.png)
 
 4. **远程节点**(其他机器):先在「系统设置 → 扫描节点」填写节点接入地址(例如 `nats://<平台公网 IP>:14222`),把 `.env` 中 `NATS_BIND` 改为 `0.0.0.0` 后执行 `docker compose up -d nats`,并在防火墙中只放行扫描节点 IP;然后在扫描机器上执行弹窗中的「Docker」或「二进制」启动命令。
 
@@ -196,31 +217,31 @@ docker run -d --name demo-web --network nextassets_default nginx:alpine
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
 ```
 
-![演示目标](./docs/images/lite-deploy/14-demo-target.png)
+![演示目标](./docs/images/zh/lite-deploy/14-demo-target.png)
 
 1. 「项目管理」→「新建项目」:
 
-   ![新建项目](./docs/images/lite-deploy/15-project-create.png)
+   ![新建项目](./docs/images/zh/lite-deploy/15-project-create.png)
 
 2. 进入项目,点「创建任务」。第一步粘贴目标(IP、网段、域名、URL 混合粘贴,自动识别):
 
-   ![填写目标](./docs/images/lite-deploy/16-task-targets.png)
+   ![填写目标](./docs/images/zh/lite-deploy/16-task-targets.png)
 
 3. 第二步选择引擎和参数:端口预设、并发、超时;NextAssets 引擎还可以开启网站截图、目录探测(内置小字典,限速)和同源爬虫:
 
-   ![扫描参数](./docs/images/lite-deploy/17-task-params.png)
+   ![扫描参数](./docs/images/zh/lite-deploy/17-task-params.png)
 
 4. 第三步确认后「确认下发」:
 
-   ![确认下发](./docs/images/lite-deploy/18-task-confirm.png)
+   ![确认下发](./docs/images/zh/lite-deploy/18-task-confirm.png)
 
 5. 任务完成后可以在项目、任务详情和资产详情中查看结果;任务支持暂停、恢复、断点续扫和失败自动重试,项目页右上角可导出 Excel / PDF 报告,「监控与变更」页可开启定时复扫与钉钉 / 飞书 / 企业微信 / Webhook 通知。
 
-   ![项目任务](./docs/images/lite-deploy/19-project-tasks.png)
+   ![项目任务](./docs/images/zh/lite-deploy/19-project-tasks.png)
 
-   ![任务详情](./docs/images/lite-deploy/20-task-detail.png)
+   ![任务详情](./docs/images/zh/lite-deploy/20-task-detail.png)
 
-   ![资产详情](./docs/images/lite-deploy/21-asset-detail.png)
+   ![资产详情](./docs/images/zh/lite-deploy/21-asset-detail.png)
 
 ### 8. 常见问题排查
 
@@ -231,7 +252,7 @@ docker compose logs --tail 50 backend                     # 平台日志
 docker compose logs --tail 50 scanner                     # 节点日志
 ```
 
-![排查命令](./docs/images/lite-deploy/22-troubleshooting.png)
+![排查命令](./docs/images/zh/lite-deploy/22-troubleshooting.png)
 
 - **`docker compose` 提示「请在 .env 中设置 …」**:对应变量为空,回到第 2 步补齐。
 - **`backend` 反复重启,日志里是 `Redis connection failed: … i/o timeout`(或 NATS 连接超时)**:容器之间网络不通,通常是宿主机防火墙拦截了 Docker 网桥的转发。用 `iptables -S FORWARD`(以及 `iptables-legacy -S FORWARD`)检查是否默认 DROP,放行 Docker 网桥(`br-*`)的转发后重启。
@@ -241,7 +262,38 @@ docker compose logs --tail 50 scanner                     # 节点日志
 - **PDF 报告无法生成**:平台镜像已内置中文字体;自行编译运行时请安装 `wqy-zenhei` 等 TrueType 中文字体,或设置 `NEXTASSETS_PDF_FONT` 指向 `.ttf` / `.ttc` 文件。
 - **升级**:`git pull && docker compose --profile agent build && docker compose --profile agent up -d`。
 
-**业务配置存放在数据库 `system_settings` 表,在「系统设置」页面修改**:默认扫描参数、失败重试与中断续扫、变化通知渠道、扫描节点镜像与接入地址(`platform.public_nats_url`)、腾讯云凭证、AI 助手接口。密钥类配置只写不读,设置 `SECRET_KEY` 后加密存储。
+**业务配置存放在数据库 `system_settings` 表,在「系统设置」页面修改**:默认扫描参数、失败重试与中断续扫、变化通知渠道、扫描节点镜像与接入地址(`platform.public_nats_url`)、腾讯云凭证、AWS 凭证、AI 助手接口、通知语言。密钥类配置只写不读,设置 `SECRET_KEY` 后加密存储。
+
+### AWS 资产源(EC2 / 弹性 IP)
+
+平台可以把 AWS 账号里的 EC2 实例和弹性 IP 同步为资产,使用官方 AWS SDK for Go v2,只调用只读接口 `ec2:DescribeInstances`、`ec2:DescribeAddresses`、`ec2:DescribeRegions`。
+
+1. 在 IAM 中单独建一个用户,只授予下面的最小权限策略(这几个 Describe 操作不支持资源级权限,`Resource` 只能是 `*`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "NextAssetsReadOnlyEC2",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeInstances",
+        "ec2:DescribeAddresses",
+        "ec2:DescribeRegions"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+2. 「系统设置 → AWS」填写 Access Key ID、Secret Access Key 和同步区域(逗号分隔,例如 `us-east-1,ap-northeast-1`)。两个密钥只写不读,设置 `SECRET_KEY` 后以 AES-GCM 加密入库;平台只使用这里保存的密钥,不读取宿主机的环境变量或 `~/.aws`。
+3. 点「测试连接」,可选一个项目,再点「立即同步」。运行中的实例和已绑定的弹性 IP 记为在线,已停止的实例和未绑定的弹性 IP 记为离线;同一 IP 与扫描结果合并为同一条资产,标签为 `aws`、`ec2`/`eip` 和区域。
+
+![AWS 资产同步](./docs/images/zh/ui/09-aws-settings.png)
+
+导入本身不发起扫描,只扫描你拥有或已获授权的地址。接口、导入规则和测试方法见 [docs/aws.zh-CN.md](docs/aws.zh-CN.md)。
 
 ### 架构说明
 
