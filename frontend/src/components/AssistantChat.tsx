@@ -34,13 +34,13 @@ function AssistantMessageBubble({ message }: { message: AssistantChatMessage }) 
       <div
         style={{
           maxWidth: "88%",
-          borderRadius: isAssistant ? "16px 16px 16px 6px" : "16px 16px 6px 16px",
-          padding: "10px 13px",
-          border: isAssistant ? "1px solid #e5e7eb" : "1px solid #2563eb",
-          background: isAssistant ? "#ffffff" : "linear-gradient(135deg, #2563eb 0%, #1677ff 100%)",
-          color: isAssistant ? "#111827" : "#ffffff",
-          boxShadow: isAssistant ? "0 10px 24px rgba(15, 23, 42, 0.06)" : "0 12px 24px rgba(37, 99, 235, 0.22)",
-          lineHeight: 1.65,
+          borderRadius: 6,
+          padding: "8px 12px",
+          border: isAssistant ? "1px solid #e5e7eb" : "1px solid #1d4ed8",
+          background: isAssistant ? "#ffffff" : "#1d4ed8",
+          color: isAssistant ? "#0f172a" : "#ffffff",
+          boxShadow: "none",
+          lineHeight: 1.55,
         }}
       >
         <Typography.Text
@@ -97,10 +97,10 @@ export function AssistantChat({
           minHeight: 0,
           overflowY: "auto",
           border: "1px solid #e5e7eb",
-          borderRadius: 18,
-          padding: 14,
-          background: "radial-gradient(circle at top right, rgba(37, 99, 235, 0.08), transparent 34%), #f8fafc",
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.75)",
+          borderRadius: 6,
+          padding: 12,
+          background: "#f8fafc",
+          boxShadow: "none",
         }}
       >
         {messages.length === 0 ? (

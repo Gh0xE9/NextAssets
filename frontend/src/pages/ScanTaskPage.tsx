@@ -280,7 +280,7 @@ function ScanTaskPage() {
     <div className="page-fill">
       <div className="page-toolbar">
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <ThunderboltOutlined style={{ fontSize: 22, color: "#1677ff" }} />
+          <ThunderboltOutlined style={{ fontSize: 20, color: "#64748b" }} />
           <span style={{ fontSize: 20, fontWeight: 600 }}>{$t("任务中心")}</span>
           {hasActive && (
             <Tag color="processing">{$t("运行中，每 5 秒自动刷新")}</Tag>

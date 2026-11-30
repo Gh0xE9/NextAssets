@@ -852,10 +852,10 @@ function NodeListPage() {
       <StatChips
         loading={loading && nodes.length === 0}
         items={[
-          { key: "total", title: $t("节点总数"), value: stats.total, icon: <ClusterOutlined />, color: "#1677ff" },
-          { key: "online", title: $t("在线节点"), value: stats.online, icon: <CheckCircleOutlined />, color: "#16a34a" },
-          { key: "active", title: $t("运行中任务"), value: stats.active, icon: <ThunderboltOutlined />, color: "#f59e0b" },
-          { key: "done", title: $t("累计完成任务"), value: stats.done, icon: <UnorderedListOutlined />, color: "#7c3aed" },
+          { key: "total", title: $t("节点总数"), value: stats.total, icon: <ClusterOutlined /> },
+          { key: "online", title: $t("在线节点"), value: stats.online, icon: <CheckCircleOutlined />, color: stats.online ? "#15803d" : undefined },
+          { key: "active", title: $t("运行中任务"), value: stats.active, icon: <ThunderboltOutlined /> },
+          { key: "done", title: $t("累计完成任务"), value: stats.done, icon: <UnorderedListOutlined /> },
         ]}
       />
       <Card

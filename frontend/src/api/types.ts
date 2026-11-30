@@ -369,6 +369,8 @@ export interface DashboardOverview {
   tasks_without_updates?: TaskUpdateSummary[];
   total_projects: number;
   total_tasks: number;
+  running_tasks?: number;
+  queued_tasks?: number;
   total_assets: number;
   total_fingerprints?: number;
   total_redteam_commands?: number;

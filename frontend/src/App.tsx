@@ -204,7 +204,7 @@ function App() {
               <LangSwitch compact={!screens.md} />
               <Dropdown menu={{ items: userMenu }} placement="bottomRight" trigger={["click"]}>
                 <Button type="text" className="header-user-btn">
-                  <Avatar size={26} icon={<UserOutlined />} style={{ background: "#1677ff" }} />
+                  <Avatar size={26} icon={<UserOutlined />} style={{ background: "#1d4ed8" }} />
                   {screens.md && <span>{session.username}</span>}
                 </Button>
               </Dropdown>

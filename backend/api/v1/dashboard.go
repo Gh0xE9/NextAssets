@@ -34,9 +34,9 @@ func (h *DashboardHandler) ClearCache(c *gin.Context) {
 	ctx := context.Background()
 	redisCli := data.RedisClient()
 
-	
 	cacheKeys := []string{
 		"dashboard:overview",
+		"dashboard:overview:v2",
 		"dashboard:trends",
 		"dashboard:geographic",
 		"dashboard:security",
@@ -56,23 +56,22 @@ func (h *DashboardHandler) ClearCache(c *gin.Context) {
 }
 
 type DashboardOverview struct {
-	TotalAssets    int64 `json:"total_assets"`    
-	UniqueIPs      int64 `json:"unique_ips"`      
-	UniqueDomains  int64 `json:"unique_domains"`  
-	Countries      int64 `json:"countries"`       
-	ActiveAssets   int64 `json:"active_assets"`   
-	InactiveAssets int64 `json:"inactive_assets"` 
-	TodayAdded     int64 `json:"today_added"`     
-	WeekAdded      int64 `json:"week_added"`      
-	MonthAdded     int64 `json:"month_added"`     
+	TotalAssets    int64 `json:"total_assets"`
+	UniqueIPs      int64 `json:"unique_ips"`
+	UniqueDomains  int64 `json:"unique_domains"`
+	Countries      int64 `json:"countries"`
+	ActiveAssets   int64 `json:"active_assets"`
+	InactiveAssets int64 `json:"inactive_assets"`
+	TodayAdded     int64 `json:"today_added"`
+	WeekAdded      int64 `json:"week_added"`
+	MonthAdded     int64 `json:"month_added"`
 }
 
 func (h *DashboardHandler) GetOverview(c *gin.Context) {
 	ctx := context.Background()
 	redisCli := data.RedisClient()
-	cacheKey := "dashboard:overview"
+	cacheKey := "dashboard:overview:v2"
 
-	
 	if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
 		var overview service.DashboardOverview
 		if err := json.Unmarshal([]byte(val), &overview); err == nil {
@@ -81,14 +80,12 @@ func (h *DashboardHandler) GetOverview(c *gin.Context) {
 		}
 	}
 
-	
 	overview, err := h.svc.GetDashboardOverview()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load the overview"})
 		return
 	}
 
-	
 	if b, err := json.Marshal(overview); err == nil {
 		_ = redisCli.Set(ctx, cacheKey, b, 5*time.Minute).Err()
 	}
@@ -97,9 +94,9 @@ func (h *DashboardHandler) GetOverview(c *gin.Context) {
 }
 
 type DashboardTrends struct {
-	DailyStats   []DailyStat   `json:"daily_stats"`   
-	MonthlyStats []MonthlyStat `json:"monthly_stats"` 
-	YearlyStats  []YearlyStat  `json:"yearly_stats"`  
+	DailyStats   []DailyStat   `json:"daily_stats"`
+	MonthlyStats []MonthlyStat `json:"monthly_stats"`
+	YearlyStats  []YearlyStat  `json:"yearly_stats"`
 }
 
 type DailyStat struct {
@@ -122,7 +119,6 @@ func (h *DashboardHandler) GetTrends(c *gin.Context) {
 	redisCli := data.RedisClient()
 	cacheKey := "dashboard:trends"
 
-	
 	if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
 		var trends service.DashboardTrends
 		if err := json.Unmarshal([]byte(val), &trends); err == nil {
@@ -131,14 +127,12 @@ func (h *DashboardHandler) GetTrends(c *gin.Context) {
 		}
 	}
 
-	
 	trends, err := h.svc.GetDashboardTrends()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load trend data"})
 		return
 	}
 
-	
 	if b, err := json.Marshal(trends); err == nil {
 		_ = redisCli.Set(ctx, cacheKey, b, 10*time.Minute).Err()
 	}
@@ -147,9 +141,9 @@ func (h *DashboardHandler) GetTrends(c *gin.Context) {
 }
 
 type GeographicData struct {
-	TopCountries []CountryStat  `json:"top_countries"` 
-	TopProvinces []ProvinceStat `json:"top_provinces"` 
-	WorldMap     []WorldMapItem `json:"world_map"`     
+	TopCountries []CountryStat  `json:"top_countries"`
+	TopProvinces []ProvinceStat `json:"top_provinces"`
+	WorldMap     []WorldMapItem `json:"world_map"`
 }
 
 type CountryStat struct {
@@ -176,7 +170,6 @@ func (h *DashboardHandler) GetGeographic(c *gin.Context) {
 	redisCli := data.RedisClient()
 	cacheKey := "dashboard:geographic"
 
-	
 	if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
 		var geoData service.GeographicData
 		if err := json.Unmarshal([]byte(val), &geoData); err == nil {
@@ -185,14 +178,12 @@ func (h *DashboardHandler) GetGeographic(c *gin.Context) {
 		}
 	}
 
-	
 	geoData, err := h.svc.GetDashboardGeographic()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load geographic data"})
 		return
 	}
 
-	
 	if b, err := json.Marshal(geoData); err == nil {
 		_ = redisCli.Set(ctx, cacheKey, b, 15*time.Minute).Err()
 	}
@@ -201,16 +192,16 @@ func (h *DashboardHandler) GetGeographic(c *gin.Context) {
 }
 
 type SecurityData struct {
-	TopPorts        []PortStat      `json:"top_ports"`       
-	TopProtocols    []ProtocolStat  `json:"top_protocols"`   
-	Components      []ComponentStat `json:"components"`      
-	Vulnerabilities []VulnStat      `json:"vulnerabilities"` 
+	TopPorts        []PortStat      `json:"top_ports"`
+	TopProtocols    []ProtocolStat  `json:"top_protocols"`
+	Components      []ComponentStat `json:"components"`
+	Vulnerabilities []VulnStat      `json:"vulnerabilities"`
 }
 
 type PortStat struct {
 	Port  string `json:"port"`
 	Count int64  `json:"count"`
-	Risk  string `json:"risk"` 
+	Risk  string `json:"risk"`
 }
 
 type ProtocolStat struct {
@@ -227,7 +218,7 @@ type ComponentStat struct {
 type VulnStat struct {
 	Type  string `json:"type"`
 	Count int64  `json:"count"`
-	Level string `json:"level"` 
+	Level string `json:"level"`
 }
 
 func (h *DashboardHandler) GetSecurity(c *gin.Context) {
@@ -235,7 +226,6 @@ func (h *DashboardHandler) GetSecurity(c *gin.Context) {
 	redisCli := data.RedisClient()
 	cacheKey := "dashboard:security"
 
-	
 	if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
 		var securityData service.SecurityData
 		if err := json.Unmarshal([]byte(val), &securityData); err == nil {
@@ -244,14 +234,12 @@ func (h *DashboardHandler) GetSecurity(c *gin.Context) {
 		}
 	}
 
-	
 	securityData, err := h.svc.GetDashboardSecurity()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load security data"})
 		return
 	}
 
-	
 	if b, err := json.Marshal(securityData); err == nil {
 		_ = redisCli.Set(ctx, cacheKey, b, 20*time.Minute).Err()
 	}
@@ -274,7 +262,7 @@ type Activity struct {
 }
 
 func (h *DashboardHandler) GetRealtime(c *gin.Context) {
-	
+
 	realtimeData, err := h.svc.GetDashboardRealtime()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load live data"})

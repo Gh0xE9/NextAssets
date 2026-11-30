@@ -462,7 +462,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
       variant="outlined"
       styles={{
         body: { padding: 0, height: "calc(100% - 40px)", minHeight: 0 },
-        header: { borderBottom: "1px solid #ededed", padding: "0 16px", minHeight: 58 },
+        header: { borderBottom: "1px solid #eef0f3", padding: "0 12px", minHeight: 44 },
       }}
       title={$t("NEXTASSETS 智能助手")}
       extra={
@@ -504,8 +504,8 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
         minHeight: 0,
         transition: "width 0.2s ease",
         overflow: "hidden",
-        borderRadius: 18,
-        boxShadow: "0 18px 42px rgba(15, 23, 42, 0.08)",
+        borderRadius: 6,
+        boxShadow: "none",
         display: "flex",
         flexDirection: "column",
       }}

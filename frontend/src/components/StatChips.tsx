@@ -20,21 +20,13 @@ export default function StatChips({
 }) {
   if (!Array.isArray(items) || items.length === 0) return null;
   return (
-    <div
-      className="stat-chips"
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: 16,
-        width: "100%",
-      }}
-    >
+    <div className="stat-chips">
       {items.map((item) => (
         <div
           key={item.key}
           style={{
-            flex: "1 1 160px",
-            minWidth: 150,
+            flex: "1 1 150px",
+            minWidth: 140,
           }}
         >
           <Card size="small" variant="outlined" style={{ height: "100%" }} loading={item.loading || loading}>
@@ -43,7 +35,11 @@ export default function StatChips({
               value={item.value ?? 0}
               prefix={item.icon}
               suffix={item.suffix}
-              valueStyle={{ color: item.color, fontSize: 22, fontWeight: 600 }}
+              valueStyle={{
+                color: item.color || "#0f172a",
+                fontSize: 20,
+                fontWeight: 600,
+              }}
             />
           </Card>
         </div>

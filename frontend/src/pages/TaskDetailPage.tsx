@@ -361,7 +361,7 @@ function TaskDetailPage() {
         <Space align="center" size={8} wrap>
           <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate(-1)}>{$t("返回")}</Button>
           <Text type="secondary">/</Text>
-          <ThunderboltOutlined style={{ fontSize: 22, color: "#1677ff" }} />
+          <ThunderboltOutlined style={{ fontSize: 20, color: "#64748b" }} />
           <span style={{ fontSize: 20, fontWeight: 600 }}>
             {task?.name || $t("任务 #{0}", taskId)}
           </span>
@@ -494,9 +494,9 @@ function TaskDetailPage() {
         {}
         <StatChips
           items={[
-            { key: "assets", title: $t("发现资产"), value: assets.length, color: "#722ed1" },
-            { key: "vulns", title: $t("发现漏洞"), value: vulns.length, color: "#fa541c" },
-            { key: "logs", title: $t("日志条数"), value: logs.length, color: "#1677ff" },
+            { key: "assets", title: $t("发现资产"), value: assets.length },
+            { key: "vulns", title: $t("发现漏洞"), value: vulns.length, color: vulns.length ? "#b91c1c" : undefined },
+            { key: "logs", title: $t("日志条数"), value: logs.length },
           ]}
         />
 

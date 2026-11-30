@@ -433,6 +433,8 @@ type DashboardOverview struct {
 
 	TotalProjects         int64                   `json:"total_projects"`
 	TotalTasks            int64                   `json:"total_tasks"`
+	RunningTasks          int64                   `json:"running_tasks"`
+	QueuedTasks           int64                   `json:"queued_tasks"`
 	TotalFingerprints     int64                   `json:"total_fingerprints"`
 	TotalRedteamCommands  int64                   `json:"total_redteam_commands"`
 	TotalVulns            int64                   `json:"total_vulns"`
@@ -617,6 +619,8 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	var totalProjects, totalTasks, totalFingerprints, totalRedteam int64
 	s.repo.DB().Table("projects").Count(&totalProjects)
 	s.repo.DB().Table("scan_tasks").Count(&totalTasks)
+	s.repo.DB().Table("scan_tasks").Where("status IN ?", []string{"running", "dispatched", "pausing"}).Count(&overview.RunningTasks)
+	s.repo.DB().Table("scan_tasks").Where("status IN ?", []string{"pending", "retry_wait", "interrupted"}).Count(&overview.QueuedTasks)
 
 	s.repo.DB().Table("assets").Where(`context LIKE '%"finger":"_%'`).Count(&totalFingerprints)
 	s.repo.DB().Table("vuln").Count(&totalRedteam)

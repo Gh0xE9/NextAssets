@@ -22,12 +22,13 @@ export default function AboutPage() {
   return (
     <div className="page-fill page-fill-scroll about-page-inner" style={{ maxWidth: 1080, margin: "0 auto" }}>
       <Card
+        className="about-hero"
         style={{
-          borderRadius: 12,
-          marginBottom: 20,
-          background: "linear-gradient(135deg, #f8fbff 0%, #ffffff 60%)",
+          borderRadius: 6,
+          marginBottom: 16,
+          background: "#ffffff",
         }}
-        styles={{ body: { padding: 32 } }}
+        styles={{ body: { padding: 24 } }}
       >
         <Row gutter={[24, 24]} align="middle">
           <Col xs={24} md={12} style={{ textAlign: "center" }}>
@@ -48,19 +49,19 @@ export default function AboutPage() {
         <Divider />
         <div style={{ textAlign: "center" }}>
           <Space size="middle" wrap style={{ justifyContent: "center" }}>
-            <Tag color="blue" icon={<ThunderboltOutlined />}>
+            <Tag icon={<ThunderboltOutlined />}>
               {$t("版本")} {version}
             </Tag>
-            <Tag color="cyan">{$t("Lite 轻量版")}</Tag>
-            <Tag color="geekblue">{$t("分布式资产测绘")}</Tag>
-            <Tag color="purple">{$t("双引擎扫描")}</Tag>
+            <Tag>{$t("Lite 轻量版")}</Tag>
+            <Tag>{$t("分布式资产测绘")}</Tag>
+            <Tag>{$t("双引擎扫描")}</Tag>
           </Space>
         </div>
       </Card>
 
       <Row gutter={[20, 20]}>
         <Col xs={24} md={12}>
-          <Card title={<Space><GlobalOutlined />{$t("关于 Lite 版本")}</Space>} style={{ borderRadius: 12, height: "100%" }}>
+          <Card title={<Space><GlobalOutlined />{$t("关于 Lite 版本")}</Space>} style={{ borderRadius: 6, height: "100%" }}>
             <Paragraph>
               {$t("你正在使用的是")} <Text strong>{$t("NextAssets Lite(轻量)版本")}</Text>
               {$t("——面向个人研究者与小型团队的")}<strong>{$t("开源版本")}</strong>{$t(",开箱即用:")}
@@ -82,13 +83,13 @@ export default function AboutPage() {
           <Card
             title={
               <Space>
-                <SafetyCertificateOutlined style={{ color: "#faad14" }} />
+                <SafetyCertificateOutlined />
                 {$t("法律声明与免责协议")}
               </Space>
             }
-            style={{ borderRadius: 12, height: "100%" }}
+            style={{ borderRadius: 6, height: "100%" }}
           >
-            <AlertOutlined style={{ color: "#faad14", fontSize: 20 }} />
+            <AlertOutlined style={{ fontSize: 18, color: "#b45309" }} />
             <Paragraph strong style={{ marginTop: 8 }}>
               {$t("使用前请务必阅读并理解以下条款:")}
             </Paragraph>

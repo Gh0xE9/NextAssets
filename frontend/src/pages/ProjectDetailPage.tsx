@@ -560,8 +560,7 @@ function ProjectDetailPage() {
     {
       key: "tasks",
       title: $t("任务"),
-      icon: <ThunderboltOutlined style={{ color: "#1677ff" }} />,
-      color: "#1677ff",
+      icon: <ThunderboltOutlined style={{ color: "#64748b" }} />,
       value: t?.total ?? 0,
       suffix: (
         <Text type="secondary" style={{ fontSize: 12 }}>
@@ -569,10 +568,10 @@ function ProjectDetailPage() {
         </Text>
       ),
     },
-    { key: "assets", title: $t("资产"), icon: <FolderOpenOutlined style={{ color: "#722ed1" }} />, color: "#722ed1", value: stats?.assets ?? 0 },
-    { key: "domains", title: $t("域名"), icon: <GlobalOutlined style={{ color: "#13c2c2" }} />, color: "#13c2c2", value: stats?.domains ?? 0 },
-    { key: "ips", title: "IP", icon: <GlobalOutlined style={{ color: "#52c41a" }} />, color: "#52c41a", value: stats?.ips ?? 0 },
-    { key: "vulns", title: $t("漏洞"), icon: <ThunderboltOutlined style={{ color: "#fa541c" }} />, color: "#fa541c", value: stats?.vulns ?? 0 },
+    { key: "assets", title: $t("资产"), icon: <FolderOpenOutlined style={{ color: "#64748b" }} />, value: stats?.assets ?? 0 },
+    { key: "domains", title: $t("域名"), icon: <GlobalOutlined style={{ color: "#64748b" }} />, value: stats?.domains ?? 0 },
+    { key: "ips", title: "IP", icon: <GlobalOutlined style={{ color: "#64748b" }} />, value: stats?.ips ?? 0 },
+    { key: "vulns", title: $t("漏洞"), icon: <ThunderboltOutlined style={{ color: "#b91c1c" }} />, color: "#b91c1c", value: stats?.vulns ?? 0 },
   ];
 
   return (
@@ -584,7 +583,7 @@ function ProjectDetailPage() {
               {$t("项目列表")}
             </Button>
             <Text type="secondary">/</Text>
-            <FolderOpenOutlined style={{ fontSize: 22, color: "#1677ff" }} />
+            <FolderOpenOutlined style={{ fontSize: 20, color: "#64748b" }} />
             <span style={{ fontSize: 20, fontWeight: 600 }}>{project?.name ?? $t("项目 #{0}", projectId)}</span>
           </Space>
           <div style={{ marginTop: 4 }}>

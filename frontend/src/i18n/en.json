@@ -1090,5 +1090,13 @@
  "已销毁": "Terminated",
  "已销毁 {0}": "Terminated {0}",
  "显示已销毁": "Show terminated",
- "本地时间": "Local time"
+ "本地时间": "Local time",
+ "态势总览": "Situation overview",
+ "运营态势": "Operations",
+ "状态提示": "Status notes",
+ "离线节点": "Offline nodes",
+ "排队中": "Queued",
+ "最近任务": "Recent tasks",
+ "暂无任务": "No tasks yet",
+ "查看全部": "View all"
 }

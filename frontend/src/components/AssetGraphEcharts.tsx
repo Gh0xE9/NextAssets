@@ -6,7 +6,7 @@ import { useProjectTaskGraphQuery } from "../hooks/useAppQueries";
 
 import { $t } from "../i18n";
 const TASK_COLOR = "#1677ff";
-const HOST_COLOR = "#52c41a";
+const HOST_COLOR = "#15803d";
 const EDGE_COLOR = "#bfbfbf";
 
 function truncate(text: string, max: number) {

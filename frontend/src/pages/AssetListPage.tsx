@@ -377,14 +377,14 @@ function AssetListPage() {
   // Prefer server totals for the whole scope; fall back to the loaded project rows.
   const resultTotals = overview.results ?? sumResultCounts(projectAssets);
   const statItemsAll: StatChipItem[] = [
-    { key: "total", title: $t("总资产"), value: totalCount, icon: <DatabaseOutlined style={{ color: "#1677ff" }} /> },
-    { key: "domains", title: $t("域名"), value: currentProjectId ? domainCount : "-", icon: <GlobalOutlined style={{ color: "#52c41a" }} /> },
-    { key: "ips", title: "IP", value: currentProjectId ? ipCount : "-", icon: <ApartmentOutlined style={{ color: "#faad14" }} /> },
-    { key: "vulns", title: $t("漏洞"), value: overview.vulnerability.total, icon: <BugOutlined style={{ color: "#ff4d4f" }} /> },
-    { key: "sensitive", title: $t("敏感信息"), value: resultTotals.sensitive, icon: <ExclamationCircleOutlined style={{ color: "#cf1322" }} /> },
-    { key: "api", title: $t("API 接口"), value: resultTotals.api, icon: <ApiOutlined style={{ color: "#1677ff" }} /> },
-    { key: "urls", title: "URL", value: resultTotals.urls, icon: <LinkOutlined style={{ color: "#08979c" }} /> },
-    ...(resultTotals.js ? [{ key: "js", title: $t("JS 文件"), value: resultTotals.js, icon: <FileTextOutlined style={{ color: "#722ed1" }} /> }] : []),
+    { key: "total", title: $t("总资产"), value: totalCount, icon: <DatabaseOutlined style={{ color: "#64748b" }} /> },
+    { key: "domains", title: $t("域名"), value: currentProjectId ? domainCount : "-", icon: <GlobalOutlined style={{ color: "#64748b" }} /> },
+    { key: "ips", title: "IP", value: currentProjectId ? ipCount : "-", icon: <ApartmentOutlined style={{ color: "#64748b" }} /> },
+    { key: "vulns", title: $t("漏洞"), value: overview.vulnerability.total, icon: <BugOutlined style={{ color: "#b91c1c" }} /> },
+    { key: "sensitive", title: $t("敏感信息"), value: resultTotals.sensitive, icon: <ExclamationCircleOutlined style={{ color: "#b91c1c" }} /> },
+    { key: "api", title: $t("API 接口"), value: resultTotals.api, icon: <ApiOutlined style={{ color: "#64748b" }} /> },
+    { key: "urls", title: "URL", value: resultTotals.urls, icon: <LinkOutlined style={{ color: "#64748b" }} /> },
+    ...(resultTotals.js ? [{ key: "js", title: $t("JS 文件"), value: resultTotals.js, icon: <FileTextOutlined style={{ color: "#64748b" }} /> }] : []),
   ];
   // Domain / IP counts are only meaningful inside a project; hide them instead of showing "-".
   const statItems = statItemsAll.filter((s) => s.value !== "-");

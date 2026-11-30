@@ -64,7 +64,7 @@ export default function LoginPage({ onSuccess }: Props) {
           </Title>
           <Text type="secondary">{$t("使用管理员账号登录平台")}</Text>
           {error && <Alert type="error" showIcon message={error} style={{ marginTop: 20 }} />}
-          <Form layout="vertical" size="large" onFinish={handleFinish} style={{ marginTop: 24 }} requiredMark={false}>
+          <Form layout="vertical" onFinish={handleFinish} style={{ marginTop: 24 }} requiredMark={false}>
             <Form.Item name="username" label={$t("用户名")} rules={[{ required: true, message: $t("请输入用户名") }]}>
               <Input prefix={<UserOutlined />} autoComplete="username" autoFocus placeholder="admin" />
             </Form.Item>

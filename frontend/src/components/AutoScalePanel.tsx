@@ -497,10 +497,10 @@ export default function AutoScalePanel() {
             {plan ? (
               <Flex vertical gap={16}>
                 <div className="autoscale-metrics">
-                  <Metric label={$t("在线节点")} value={plan.online} color="#16a34a" hint={$t("在线的云节点(含手动下发)")} />
-                  <Metric label={$t("启动中")} value={plan.booting} color="#1677ff" />
-                  <Metric label={$t("策略托管")} value={`${plan.managed_live}/${policy?.max_instances ?? "-"}`} color="#7c3aed" />
-                  <Metric label={$t("排队任务")} value={plan.queued_tasks} color="#f59e0b" hint={$t("已中断或等待重试的任务,新节点上线后自动接续")} />
+                  <Metric label={$t("在线节点")} value={plan.online} color="#15803d" hint={$t("在线的云节点(含手动下发)")} />
+                  <Metric label={$t("启动中")} value={plan.booting} />
+                  <Metric label={$t("策略托管")} value={`${plan.managed_live}/${policy?.max_instances ?? "-"}`} color="#0f172a" />
+                  <Metric label={$t("排队任务")} value={plan.queued_tasks} hint={$t("已中断或等待重试的任务,新节点上线后自动接续")} />
                 </div>
                 <Descriptions size="small" column={1} colon={false} className="autoscale-desc">
                   <Descriptions.Item label={$t("目标节点数")}>

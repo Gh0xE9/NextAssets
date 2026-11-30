@@ -189,14 +189,14 @@ function ProjectPage() {
             <Statistic
               title={$t("项目总数")}
               value={projects.length}
-              prefix={<FolderOutlined style={{ color: "#1677ff" }} />}
+              prefix={<FolderOutlined style={{ color: "#64748b" }} />}
             />
           </Col>
           <Col xs={24} sm={12} md={8} xl={6}>
             <Statistic
               title={$t("扫描任务总数")}
               value={totalTasks}
-              prefix={<ThunderboltOutlined style={{ color: "#faad14" }} />}
+              prefix={<ThunderboltOutlined style={{ color: "#64748b" }} />}
             />
           </Col>
         </Row>
@@ -267,7 +267,7 @@ function ProjectPage() {
                 <Card.Meta
                   avatar={
                     <FolderOutlined
-                      style={{ fontSize: 32, color: "#1677ff", marginTop: 4 }}
+                      style={{ fontSize: 28, color: "#64748b", marginTop: 4 }}
                     />
                   }
                   title={
