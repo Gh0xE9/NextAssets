@@ -33,6 +33,7 @@ import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateMod
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 import { $t } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Text } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
@@ -211,14 +212,14 @@ function ScanTaskPage() {
       dataIndex: "created_at",
       key: "created_at",
       width: 160,
-      render: (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-"),
+      render: (v?: string | null) => formatDateTime(v),
     },
     {
       title: $t("完成时间"),
       dataIndex: "finished_at",
       key: "finished_at",
       width: 160,
-      render: (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN") : "-"),
+      render: (v?: string | null) => formatDateTime(v),
     },
     {
       title: $t("操作"),

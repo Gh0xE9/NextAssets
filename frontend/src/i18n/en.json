@@ -967,5 +967,13 @@
  "将按所选账号分别创建 {0} 规格实例(每个账号 {1} 台),系统会自动配置扫描器,可能产生费用。": "Pay-as-you-go {0} instances will be created in each selected account ({1} per account). The scanner is installed automatically and charges may apply.",
  "高级选项(可选)": "Advanced options (optional)",
  "留空则按所选主机规则自动匹配可售规格": "Leave empty to pick a sellable type that matches the selected host rule",
- "留空则自动选择可用的 Ubuntu 镜像": "Leave empty to pick an available Ubuntu image automatically"
+ "留空则自动选择可用的 Ubuntu 镜像": "Leave empty to pick an available Ubuntu image automatically",
+ "资产概览": "Asset overview",
+ "独立 IP": "Unique IPs",
+ "独立域名": "Unique domains",
+ "国家/地区": "Countries / regions",
+ "离线资产": "Inactive assets",
+ "无法加载首页数据": "Failed to load the dashboard",
+ "腾讯云与 AWS 弹性扫描节点一键拉起与销毁": "One-click creation and removal of Tencent Cloud and AWS elastic scanner nodes"
+
 }

@@ -194,7 +194,7 @@ function PlatformSettingsPage() {
       applyToForm(data);
     } catch (err) {
       const e = err as { response?: { data?: { error?: string } } };
-      setLoadError(e.response?.data?.error ?? $t("加载系统设置失败"));
+      setLoadError($td(e.response?.data?.error ?? $t("加载系统设置失败")));
     } finally {
       setLoading(false);
     }

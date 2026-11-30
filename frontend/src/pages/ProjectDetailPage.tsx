@@ -48,6 +48,7 @@ import {
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 import { $t, $td } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Text, Paragraph } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
@@ -69,7 +70,7 @@ const VULN_LEVEL_MAP: Record<string, { color: string; label: string }> = {
 };
 
 function fmtTime(v?: string | null) {
-  return v ? new Date(v).toLocaleString("zh-CN") : "-";
+  return formatDateTime(v);
 }
 
 function statusTag(status?: string) {

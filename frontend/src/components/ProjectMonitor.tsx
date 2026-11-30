@@ -6,6 +6,7 @@ import { type AssetChangeRow, type ProjectMonitor, getProjectMonitor, listAssetC
 import { reportError } from "../api/client";
 
 import { $t, $td } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Text } = Typography;
 
 export const CHANGE_TYPE_MAP: Record<string, { color: string; label: string }> = {
@@ -15,7 +16,7 @@ export const CHANGE_TYPE_MAP: Record<string, { color: string; label: string }> =
   title_change: { color: "orange", label: $t("标题变化") },
 };
 
-const fmt = (v?: string | null) => (v ? new Date(v).toLocaleString("zh-CN", { hour12: false }) : "-");
+const fmt = (v?: string | null) => formatDateTime(v);
 
 function intervalText(min: number) {
   if (min % 1440 === 0) return $t("每 {0} 天", min / 1440);

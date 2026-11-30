@@ -3,7 +3,7 @@ import { Alert, Button, Form, Input, Typography } from "antd";
 import { LockOutlined, UserOutlined } from "@ant-design/icons";
 import { login } from "../auth/session";
 
-import { $t } from "../i18n";
+import { $t, $td } from "../i18n";
 import LangSwitch from "../components/LangSwitch";
 const { Title, Text } = Typography;
 
@@ -29,7 +29,7 @@ export default function LoginPage({ onSuccess }: Props) {
       await onSuccess();
     } catch (err) {
       const e = err as { response?: { status?: number; data?: { error?: string } } };
-      setError(e.response?.data?.error ?? (e.response ? $t("登录失败") : $t("无法连接到平台服务")));
+      setError($td(e.response?.data?.error) || (e.response ? $t("登录失败") : $t("无法连接到平台服务")));
     } finally {
       setSubmitting(false);
     }

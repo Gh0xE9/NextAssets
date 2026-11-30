@@ -39,6 +39,7 @@ import { useCurrentProject } from "../utils/currentProject";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
 import { $t, $td, lang } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Text, Title } = Typography;
 
 interface V1Asset {
@@ -120,10 +121,7 @@ function parseAssetTags(raw?: string): string[] {
 }
 
 function formatTime(value?: string): string {
-  if (!value) return "-";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleString("zh-CN");
+  return formatDateTime(value);
 }
 
 function truncateText(text: string, max: number) {

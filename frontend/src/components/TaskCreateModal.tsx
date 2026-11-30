@@ -182,9 +182,9 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
 
   const defaultName = useMemo(() => {
     const first = validTargetValues(parsedTargets)[0] ?? "";
-    const ts = new Date()
-      .toLocaleString("zh-CN", { hour12: false })
-      .replace(/[/:\s]/g, "-");
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
     return first ? `${first}-${ts}` : "";
   }, [parsedTargets]);
 

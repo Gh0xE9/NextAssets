@@ -41,6 +41,7 @@ import {
 import { APIEndpoint, AssetSnapshot, ChangeLog, CORSResult, DirectoryScan, Fingerprint, JSEndpoint, JSIntelSummary, JSSourceMap, SensitiveInfo, SnapshotData, SpiderResult } from "../api/types";
 
 import { $t, $td } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Title, Text, Paragraph } = Typography;
 
 type AssetDetailResponse = {
@@ -397,12 +398,12 @@ function AssetDetailPage() {
               )}
               {(asset.first_seen_at || apiEndpoints[0]?.created_at) && (
                 <Descriptions.Item label={$t("首次发现")}>
-                  {new Date(asset.first_seen_at || apiEndpoints[0].created_at).toLocaleString()}
+                  {formatDateTime(asset.first_seen_at || apiEndpoints[0].created_at)}
                 </Descriptions.Item>
               )}
               {(apiEndpoints[0]?.updated_at) && (
                 <Descriptions.Item label={$t("最后发现")}>
-                  {new Date(apiEndpoints[0].updated_at).toLocaleString()}
+                  {formatDateTime(apiEndpoints[0].updated_at)}
                 </Descriptions.Item>
               )}
             </Descriptions>
@@ -683,7 +684,7 @@ function AssetDetailPage() {
                             <Descriptions.Item label={$t("发现详情")}>
                               <Space split={<Divider type="vertical" />}>
                                 <span>{$t("行号:")} <Text strong>{info.line_number || "0"}</Text></span>
-                                <span>{$t("时间:")} {new Date(info.created_at).toLocaleString()}</span>
+                                <span>{$t("时间:")} {formatDateTime(info.created_at)}</span>
                               </Space>
                             </Descriptions.Item>
                           </Descriptions>
@@ -888,7 +889,7 @@ function AssetDetailPage() {
                           return (
                             <Timeline.Item key={c.id} color={color}>
                               <Space size={6} wrap>
-                                <Text type="secondary">{new Date(c.created_at).toLocaleString("zh-CN", { hour12: false })}</Text>
+                                <Text type="secondary">{formatDateTime(c.created_at)}</Text>
                                 <Tag color={color}>{c.label ?? c.change_type}</Tag>
                                 {c.port ? <Text code>{c.ip}:{c.port}</Text> : null}
                                 {d && (d.old != null && d.old !== "" ? <span><Text delete type="secondary">{String(d.old)}</Text> → {$td(String(d.new ?? ""))}</span> : <span>{$td(String(d.new ?? ""))}</span>)}

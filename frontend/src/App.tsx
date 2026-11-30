@@ -21,13 +21,8 @@ import {
   HomeOutlined,
   ProjectOutlined,
   DatabaseOutlined,
-  FundOutlined,
   FileTextOutlined,
   HistoryOutlined,
-  ClockCircleOutlined,
-  ClusterOutlined,
-  SafetyOutlined,
-  CodeOutlined,
   SettingOutlined,
   InfoCircleOutlined,
   DeploymentUnitOutlined,
@@ -153,6 +148,22 @@ function App() {
   useEffect(() => {
     setMobileNavOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      "/": $t("首页"),
+      "/scan-tasks": $t("任务中心"),
+      "/nodes": $t("分布式节点"),
+      "/projects": $t("项目管理"),
+      "/settings": $t("系统设置"),
+      "/about": $t("关于"),
+      "/assets": $t("资产管理"),
+      "/notes": $t("资产备注"),
+      "/changes": $t("资产变更"),
+    };
+    const base = titles[selectedKey] ?? "NextAssets";
+    document.title = selectedKey === "/" ? "NextAssets" : `${base} — NextAssets`;
+  }, [selectedKey, location.pathname]);
 
   return (
     <>

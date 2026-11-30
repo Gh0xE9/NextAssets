@@ -16,21 +16,18 @@ import {
   Empty,
   Badge,
   Alert,
-  Modal,
   message,
   Input,
   AutoComplete,
 } from "antd";
 import {
   ReloadOutlined,
-  DollarOutlined,
   LinkOutlined,
   DashboardOutlined,
   ProjectOutlined,
   DatabaseOutlined,
   ThunderboltOutlined,
   ClusterOutlined,
-  DeleteOutlined,
   FundOutlined,
   ClockCircleOutlined,
   BugOutlined,
@@ -45,12 +42,11 @@ import AICopilot from "../components/AICopilot";
 import {
   type AssetSummary,
   useNodesQuery,
-  useApiBalancesQuery,
   useDashboardOverviewQuery,
-  useDeleteAgentMutation,
 } from "../hooks/useAppQueries";
 
 import { $t } from "../i18n";
+import { formatDateTime } from "../utils/format";
 dayjs.extend(utc);
 dayjs.extend(timezone);
 dayjs.tz.setDefault("Asia/Shanghai");
@@ -64,13 +60,9 @@ function HomePage() {
   const navigate = useNavigate();
   const overviewLoadedRef = useRef(false);
   const {
-    data: balances = [],
-    isLoading: loading,
-    refetch: refetchBalances,
-  } = useApiBalancesQuery();
-  const {
     data: overview,
     isLoading: overviewLoading,
+    isError: overviewError,
     refetch: refetchOverview,
   } = useDashboardOverviewQuery(5000);
   const {
@@ -150,13 +142,6 @@ function HomePage() {
     }));
   }, [overview]);
 
-  const formatTokens = (value?: number) => {
-    const n = Number(value || 0);
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-    return `${n}`;
-  };
-
   const formatAssetDisplay = (asset: AssetSummary) => {
     const parts: string[] = [];
     if (asset.domain) {
@@ -186,6 +171,9 @@ function HomePage() {
   }), [taskChartData]);
 
   const dailyNewTrend = useMemo(() => {
+    if (overview?.daily_new?.length) {
+      return overview.daily_new.map((d) => ({ date: d.date.slice(5), value: d.count }));
+    }
     const days = Array.from({ length: 7 }, (_, i) =>
       dayjs().tz("Asia/Shanghai").subtract(6 - i, "day").format("YYYY-MM-DD")
     );
@@ -200,7 +188,7 @@ function HomePage() {
       if (bucket[d] != null) bucket[d] += 1;
     });
     return days.map((d) => ({ date: d.slice(5), value: bucket[d] || 0 }));
-  }, [overview?.this_week_new_assets]);
+  }, [overview?.daily_new, overview?.this_week_new_assets]);
 
   const dailyTrendConfig = useMemo(
     () => ({
@@ -245,8 +233,8 @@ function HomePage() {
 
   const weekMixData = useMemo(
     () => [
-      { type: $t("近7天新增"), value: overview?.this_week_new_assets?.length ?? 0 },
-      { type: $t("近7天变更"), value: overview?.this_week_updated_assets?.length ?? 0 },
+      { type: $t("近7天新增"), value: overview?.last7_added ?? overview?.this_week_new_assets?.length ?? 0 },
+      { type: $t("近7天变更"), value: overview?.week_updated ?? overview?.this_week_updated_assets?.length ?? 0 },
     ],
     [overview]
   );
@@ -334,16 +322,23 @@ function HomePage() {
                   size="small"
                   icon={<ReloadOutlined />}
                   onClick={() => {
-                    refetchOverview();
-                    refetchAgents();
-                    refetchBalances();
+                    void refetchOverview();
+                    void refetchAgents();
                   }}
-                  loading={overviewLoading || agentsLoading || loading}
+                  loading={overviewLoading || agentsLoading}
                 >
                   {$t("刷新")}
                 </Button>
               </Col>
             </Row>
+            {overviewError ? (
+              <Alert
+                type="error"
+                showIcon
+                message={$t("无法加载首页数据")}
+                action={<Button size="small" onClick={() => void refetchOverview()}>{$t("重试")}</Button>}
+              />
+            ) : null}
             <Spin spinning={overviewLoading || agentsLoading}>
               <Row gutter={[16, 16]} style={{ marginTop: 8 }}>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
@@ -509,26 +504,25 @@ function HomePage() {
           <Col xs={24} lg={8} xl={10} xxl={8} style={{ minWidth: 0 }}>
             <Card
               size="small"
-              title={<Space><DollarOutlined /><span>{$t("API余额")}</span></Space>}
+              title={<Space><DatabaseOutlined /><span>{$t("资产概览")}</span></Space>}
               style={{ height: "100%", borderTop: "2px solid #faad14" }}
               styles={{ body: { padding: 12 } }}
             >
-              <Spin spinning={loading}>
-                <Space direction="vertical" size={8} style={{ width: "100%" }}>
-                  {balances.slice(0, 4).map((b) => (
-                    <div key={b.platform} style={{ border: "1px solid #f0f0f0", borderRadius: 8, padding: "8px 10px" }}>
-                      <Statistic
-                        title={b.platform}
-                        value={b.total_tokens != null ? formatTokens(b.total_tokens) : (b.balance ?? (b.error ? "-" : 0))}
-                        suffix={b.total_tokens != null ? "tokens" : (b.error ? "" : b.unit)}
-                        valueStyle={{ fontSize: 16, color: b.error ? "#ff4d4f" : b.total_tokens != null ? "#722ed1" : "#1677ff" }}
-                      />
-                      {b.total_tokens != null ? <Text type="secondary" style={{ fontSize: 11 }}>{$t("输入")} {formatTokens(b.prompt_tokens)} {$t("/ 输出")} {formatTokens(b.completion_tokens)}</Text> : null}
-                      {b.error ? <Text type="danger" style={{ fontSize: 11 }}>{b.error}</Text> : null}
-                    </div>
-                  ))}
-                  {balances.length === 0 && !loading ? <Empty description={$t("暂无余额")} image={Empty.PRESENTED_IMAGE_SIMPLE} /> : null}
-                </Space>
+              <Spin spinning={overviewLoading}>
+                <Row gutter={[12, 12]}>
+                  <Col span={12}>
+                    <Statistic title={$t("独立 IP")} value={overview?.unique_ips ?? 0} valueStyle={{ fontSize: 20 }} />
+                  </Col>
+                  <Col span={12}>
+                    <Statistic title={$t("独立域名")} value={overview?.unique_domains ?? 0} valueStyle={{ fontSize: 20 }} />
+                  </Col>
+                  <Col span={12}>
+                    <Statistic title={$t("国家/地区")} value={overview?.countries ?? 0} valueStyle={{ fontSize: 20 }} />
+                  </Col>
+                  <Col span={12}>
+                    <Statistic title={$t("离线资产")} value={overview?.inactive_assets ?? 0} valueStyle={{ fontSize: 20 }} />
+                  </Col>
+                </Row>
               </Spin>
             </Card>
           </Col>
@@ -563,7 +557,7 @@ function HomePage() {
                           >
                             <Space direction="vertical" size={4} style={{ width: "100%" }}>
                               <Text type="secondary" style={{ fontSize: 12 }}>
-                                {$t("心跳:")} {a.last_heartbeat ? new Date(a.last_heartbeat).toLocaleString() : "-"}
+                                {$t("心跳:")} {formatDateTime(a.last_heartbeat)}
                               </Text>
                               <Text type="secondary" style={{ fontSize: 12 }}>
                                 IP: {a.ip || $t("未知")}

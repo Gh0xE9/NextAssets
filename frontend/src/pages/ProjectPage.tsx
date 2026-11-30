@@ -37,13 +37,13 @@ import {
 } from "../api/dist";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
-import { $t } from "../i18n";
+import { $t, $td } from "../i18n";
 const { Text, Paragraph } = Typography;
 const { TextArea } = Input;
 
 function getErrMsg(err: unknown): string {
   const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
-  return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败");
+  return $td(e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败"));
 }
 
 function ProjectPage() {

@@ -27,6 +27,7 @@ import {
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 import ReportExportButton from "../components/ReportExport";
 import { $t, $td } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Text } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
@@ -48,7 +49,7 @@ const VULN_LEVEL_MAP: Record<string, { color: string; label: string }> = {
 };
 
 function fmtTime(v?: string | null) {
-  return v ? new Date(v).toLocaleString("zh-CN") : "-";
+  return formatDateTime(v);
 }
 
 function statusTag(status?: string) {
@@ -511,7 +512,7 @@ title: $t("国家"),
                   >
                     {log.time && (
                       <Text type="secondary" style={{ marginRight: 8 }}>
-                        [{new Date(log.time).toLocaleString("zh-CN")}]
+                        [{formatDateTime(log.time)}]
                       </Text>
                     )}
                     {log.level && <Tag style={{ marginRight: 4 }}>{log.level}</Tag>}

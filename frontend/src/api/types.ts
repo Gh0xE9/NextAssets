@@ -347,14 +347,14 @@ export interface TaskUpdateSummary {
 }
 
 export interface DashboardOverview {
-  generated_at: string;
-  today_new_assets: AssetSummary[];
-  yesterday_new_assets: AssetSummary[];
-  updated_today_assets: AssetSummary[];
-  stale_assets: AssetSummary[];
-  asset_task_assets: AssetSummary[];
-  tasks_with_updates: TaskUpdateSummary[];
-  tasks_without_updates: TaskUpdateSummary[];
+  generated_at?: string;
+  today_new_assets?: AssetSummary[];
+  yesterday_new_assets?: AssetSummary[];
+  updated_today_assets?: AssetSummary[];
+  stale_assets?: AssetSummary[];
+  asset_task_assets?: AssetSummary[];
+  tasks_with_updates?: TaskUpdateSummary[];
+  tasks_without_updates?: TaskUpdateSummary[];
   total_projects: number;
   total_tasks: number;
   total_assets: number;
@@ -364,6 +364,12 @@ export interface DashboardOverview {
   today_added?: number;
   week_added?: number;
   month_added?: number;
+  week_updated?: number;
+  last7_added?: number;
+  unique_ips?: number;
+  unique_domains?: number;
+  countries?: number;
+  inactive_assets?: number;
   active_assets?: number;
   project_stats: {
     project_id: number;
@@ -375,12 +381,13 @@ export interface DashboardOverview {
   top_tasks: {
     task_id: number;
     task_name: string;
-    project_name: string;
+    project_name?: string;
     asset_count: number;
     token_usage?: number;
   }[];
-  this_week_new_assets: AssetSummary[];
-  this_week_updated_assets: AssetSummary[];
+  this_week_new_assets?: AssetSummary[];
+  this_week_updated_assets?: AssetSummary[];
+  daily_new?: { date: string; count: number }[];
 }
 
 export interface FingerprintListResponse {

@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   AlertOutlined,
   BookOutlined,
@@ -70,7 +69,7 @@ export default function AboutPage() {
               <li>{$t("分布式扫描架构(NATS JetStream 任务分发,节点全球可部署)")}</li>
               <li>{$t("双扫描引擎:自研 NextAssets Scanner + 嵌入式 fscan")}</li>
               <li>{$t("项目 / 任务 / 资产全链路管理,资产跨任务自动去重")}</li>
-              <li>{$t("腾讯云弹性扫描节点一键拉起与销毁")}</li>
+              <li>{$t("腾讯云与 AWS 弹性扫描节点一键拉起与销毁")}</li>
               <li>{$t("全部配置入库,Web 界面可视化管理")}</li>
             </ul>
             <Paragraph type="secondary">
@@ -117,9 +116,9 @@ export default function AboutPage() {
               <Col xs={24} md={8}>
                 <Text type="secondary">{$t("开源地址")}</Text>
                 <div>
-                  <Link to="https://github.com/Gh0xE9/NextAssets" target="_blank">
+                  <a href="https://github.com/Gh0xE9/NextAssets" target="_blank" rel="noreferrer">
                     <GithubOutlined /> github.com/Gh0xE9/NextAssets
-                  </Link>
+                  </a>
                 </div>
               </Col>
               <Col xs={24} md={8}>

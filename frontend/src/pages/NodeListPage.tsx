@@ -68,6 +68,7 @@ import StatChips from "../components/StatChips";
 
 import { TASK_STATUS_MAP } from "../components/TaskControls";
 import { $t } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Text, Paragraph } = Typography;
 
 const REGION_OPTIONS = [
@@ -95,7 +96,7 @@ function relTime(value?: string | null) {
   else if (secs >= 60) label = $t("{0} 分钟前", Math.floor(secs / 60));
   else if (secs >= 10) label = $t("{0} 秒前", secs);
   return (
-    <Tooltip title={t.toLocaleString("zh-CN")}>
+    <Tooltip title={formatDateTime(t)}>
       <span>{label}</span>
     </Tooltip>
   );

@@ -5,7 +5,8 @@ import type { ColumnsType } from "antd/es/table";
 import { EditOutlined, FileTextOutlined, ReloadOutlined } from "@ant-design/icons";
 import { api, reportError } from "../api";
 
-import { $t } from "../i18n";
+import { $t, $td } from "../i18n";
+import { formatDateTime } from "../utils/format";
 const { Text, Paragraph } = Typography;
 
 interface NoteItem {
@@ -45,7 +46,7 @@ function AssetNotesPage() {
       setError(null);
     } catch (err) {
       const e = err as { response?: { data?: { error?: string } }; message?: string };
-      setError(e.response?.data?.error ?? e.message ?? $t("加载备注失败"));
+      setError($td(e.response?.data?.error ?? e.message ?? $t("加载备注失败")));
     } finally {
       setLoading(false);
     }
@@ -102,7 +103,7 @@ function AssetNotesPage() {
       title: $t("更新时间"),
       dataIndex: "update_time",
       width: 170,
-      render: (v) => (v ? new Date(v).toLocaleString("zh-CN", { hour12: false }) : "-"),
+      render: (v) => formatDateTime(v),
     },
     {
       title: $t("操作"),
