@@ -32,15 +32,15 @@ Create a dedicated IAM user (or an access key for a role you assume elsewhere) w
 
 ## Configure
 
-System Settings → **AWS**: add one or more named accounts. Each account has its own credentials, default region, optional sync region list, instance type, AMI, subnet, security group and custom endpoint. A global switch, **Include private IPs**, still lives on the AWS settings tab.
+System Settings → **AWS**: add one or more named accounts. Each account has its own credentials, default region, optional sync region list and custom endpoint. Instance type, AMI, subnet and security group are optional overrides; leave them empty to let the platform resolve a matching type, a public Ubuntu AMI and a default VPC/subnet/security group when you dispatch nodes. A global switch, **Include private IPs**, still lives on the AWS settings tab.
 
 | Field | Notes |
 | --- | --- |
 | Name | shown when you pick the account for asset sync or node dispatch |
 | Access Key ID / Secret Access Key | write-only; the API returns a masked Access Key ID and never returns the secret |
-| Default region | used when dispatching scanner nodes if you do not override the region |
+| Default region | region used to list host rules and to dispatch scanner nodes |
 | Regions to sync | comma-separated, default `us-east-1` (or the default region) |
-| Instance type / AMI / subnet / security group | used when dispatching scanner nodes on this account; an AMI ID is required before AWS dispatch |
+| Instance type / AMI / subnet / security group | optional overrides for node dispatch; when omitted, NextAssets picks a sellable type for the selected host rule, a public Ubuntu 22.04 AMI, and the default VPC/subnet/security group |
 | Custom endpoint | testing only (LocalStack / moto); `http` is accepted only for localhost |
 
 Credentials that were previously stored as the single `aws.access_key_id` / `aws.secret_access_key` settings are migrated once into a named account called `Default`. New accounts are stored in the `cloud_accounts` table. Both keys are stored AES-GCM encrypted when `NEXTASSETS_SECRET_KEY` is set (it is in the Lite deployment). Without it they are stored in plaintext and the platform logs a warning at startup. Only the keys saved on the selected account are used; environment variables and `~/.aws` files on the platform host are ignored. Updating or failing one account does not rewrite the others.
@@ -67,9 +67,9 @@ Importing does not scan anything. Only scan addresses you own or are authorized 
 
 ## Scanner node dispatch
 
-The same named AWS accounts can provision scanner nodes. On the Nodes → Cloud nodes tab, select one or more configured Tencent Cloud or AWS accounts, optionally override the region or instance type, and set the instance count per account. The platform starts an EC2 instance tagged `Name=nextassets-scanner`, installs the scanner with cloud-init, and the agent registers itself over NATS.
+The same named AWS accounts can provision scanner nodes. On the Nodes → Cloud nodes tab, select one or more configured Tencent Cloud or AWS accounts. NextAssets lists the live sellable host rules for those accounts (for example `2C2G` for 2 vCPUs and 2 GB of memory). Choose a rule and how many instances to create in each selected account. The platform then picks a matching instance type, a public Ubuntu AMI and a default network, starts an EC2 instance tagged `Name=nextassets-scanner`, installs the scanner with cloud-init, and the agent registers itself over NATS. If the AMI or network cannot be resolved, the UI returns a clear error instead of requiring those IDs on every dispatch.
 
-An account used for dispatch needs an AMI ID for the target region and at least this IAM policy (in addition to, or instead of, the read-only sync policy above). Tightening `Resource` on `RunInstances` / `TerminateInstances` / `CreateTags` to your AMI, subnet and instance ARNs is recommended in production:
+An account used for dispatch needs at least this IAM policy (in addition to, or instead of, the read-only sync policy above). Tightening `Resource` on `RunInstances` / `TerminateInstances` / `CreateTags` to your AMI, subnet and instance ARNs is recommended in production:
 
 ```json
 {
@@ -82,6 +82,11 @@ An account used for dispatch needs an AMI ID for the target region and at least 
         "ec2:RunInstances",
         "ec2:TerminateInstances",
         "ec2:DescribeInstances",
+        "ec2:DescribeInstanceTypes",
+        "ec2:DescribeImages",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeSecurityGroups",
         "ec2:CreateTags"
       ],
       "Resource": "*"

@@ -14,6 +14,11 @@ type EC2ProvisionAPI interface {
 	RunInstances(ctx context.Context, in *ec2.RunInstancesInput, optFns ...func(*ec2.Options)) (*ec2.RunInstancesOutput, error)
 	TerminateInstances(ctx context.Context, in *ec2.TerminateInstancesInput, optFns ...func(*ec2.Options)) (*ec2.TerminateInstancesOutput, error)
 	DescribeInstances(ctx context.Context, in *ec2.DescribeInstancesInput, optFns ...func(*ec2.Options)) (*ec2.DescribeInstancesOutput, error)
+	DescribeInstanceTypes(ctx context.Context, in *ec2.DescribeInstanceTypesInput, optFns ...func(*ec2.Options)) (*ec2.DescribeInstanceTypesOutput, error)
+	DescribeImages(ctx context.Context, in *ec2.DescribeImagesInput, optFns ...func(*ec2.Options)) (*ec2.DescribeImagesOutput, error)
+	DescribeVpcs(ctx context.Context, in *ec2.DescribeVpcsInput, optFns ...func(*ec2.Options)) (*ec2.DescribeVpcsOutput, error)
+	DescribeSubnets(ctx context.Context, in *ec2.DescribeSubnetsInput, optFns ...func(*ec2.Options)) (*ec2.DescribeSubnetsOutput, error)
+	DescribeSecurityGroups(ctx context.Context, in *ec2.DescribeSecurityGroupsInput, optFns ...func(*ec2.Options)) (*ec2.DescribeSecurityGroupsOutput, error)
 }
 
 type awsDriver struct {
@@ -51,10 +56,19 @@ func (d *awsDriver) Provision(ctx context.Context, spec Spec) (string, error) {
 		in.UserData = aws.String(base64.StdEncoding.EncodeToString([]byte(spec.UserData)))
 	}
 	if spec.SubnetID != "" {
-		in.SubnetId = aws.String(spec.SubnetID)
-	}
-	if spec.SecurityGroupID != "" {
-		in.SecurityGroupIds = []string{spec.SecurityGroupID}
+		ni := types.InstanceNetworkInterfaceSpecification{
+			DeviceIndex:              aws.Int32(0),
+			SubnetId:                 aws.String(spec.SubnetID),
+			AssociatePublicIpAddress: aws.Bool(true),
+		}
+		if spec.SecurityGroupID != "" {
+			ni.Groups = []string{spec.SecurityGroupID}
+		}
+		in.NetworkInterfaces = []types.InstanceNetworkInterfaceSpecification{ni}
+	} else {
+		if spec.SecurityGroupID != "" {
+			in.SecurityGroupIds = []string{spec.SecurityGroupID}
+		}
 	}
 	out, err := d.api.RunInstances(ctx, in)
 	if err != nil {

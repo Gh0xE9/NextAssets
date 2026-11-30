@@ -8,10 +8,26 @@ import (
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common"
 	"github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common/profile"
 	cvm "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm/v20170312"
+	vpc "github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc/v20170312"
 )
 
+type tencentCVM interface {
+	RunInstances(request *cvm.RunInstancesRequest) (*cvm.RunInstancesResponse, error)
+	TerminateInstances(request *cvm.TerminateInstancesRequest) (*cvm.TerminateInstancesResponse, error)
+	DescribeInstances(request *cvm.DescribeInstancesRequest) (*cvm.DescribeInstancesResponse, error)
+	DescribeZoneInstanceConfigInfos(request *cvm.DescribeZoneInstanceConfigInfosRequest) (*cvm.DescribeZoneInstanceConfigInfosResponse, error)
+	DescribeImages(request *cvm.DescribeImagesRequest) (*cvm.DescribeImagesResponse, error)
+}
+
+type tencentVPC interface {
+	DescribeVpcs(request *vpc.DescribeVpcsRequest) (*vpc.DescribeVpcsResponse, error)
+	DescribeSubnets(request *vpc.DescribeSubnetsRequest) (*vpc.DescribeSubnetsResponse, error)
+	DescribeSecurityGroups(request *vpc.DescribeSecurityGroupsRequest) (*vpc.DescribeSecurityGroupsResponse, error)
+}
+
 type tencentDriver struct {
-	client *cvm.Client
+	client tencentCVM
+	vpc    tencentVPC
 	region string
 }
 
@@ -22,12 +38,21 @@ func NewTencentDriver(secretID, secretKey, region string) (Driver, error) {
 	if region == "" {
 		region = "ap-guangzhou"
 	}
+	cred := common.NewCredential(secretID, secretKey)
 	cpf := profile.NewClientProfile()
-	client, err := cvm.NewClient(common.NewCredential(secretID, secretKey), region, cpf)
+	client, err := cvm.NewClient(cred, region, cpf)
 	if err != nil {
 		return nil, err
 	}
-	return &tencentDriver{client: client, region: region}, nil
+	net, err := vpc.NewClient(cred, region, profile.NewClientProfile())
+	if err != nil {
+		return nil, err
+	}
+	return &tencentDriver{client: client, vpc: net, region: region}, nil
+}
+
+func NewTencentDriverWithAPI(cvmAPI tencentCVM, vpcAPI tencentVPC, region string) Driver {
+	return &tencentDriver{client: cvmAPI, vpc: vpcAPI, region: region}
 }
 
 func (d *tencentDriver) Provision(_ context.Context, spec Spec) (string, error) {
@@ -40,6 +65,15 @@ func (d *tencentDriver) Provision(_ context.Context, spec Spec) (string, error) 
 		name = "nextassets-scanner"
 	}
 	runReq.InstanceName = common.StringPtr(name)
+	runReq.InstanceChargeType = common.StringPtr("POSTPAID_BY_HOUR")
+	runReq.InternetAccessible = &cvm.InternetAccessible{
+		InternetChargeType:      common.StringPtr("TRAFFIC_POSTPAID_BY_HOUR"),
+		InternetMaxBandwidthOut: common.Int64Ptr(100),
+		PublicIpAssigned:        common.BoolPtr(true),
+	}
+	if spec.Zone != "" {
+		runReq.Placement = &cvm.Placement{Zone: common.StringPtr(spec.Zone)}
+	}
 	if spec.UserData != "" {
 		runReq.UserData = common.StringPtr(base64.StdEncoding.EncodeToString([]byte(spec.UserData)))
 	}
@@ -47,11 +81,11 @@ func (d *tencentDriver) Provision(_ context.Context, spec Spec) (string, error) 
 		runReq.SecurityGroupIds = []*string{common.StringPtr(spec.SecurityGroupID)}
 	}
 	if spec.VPCID != "" {
-		vpc := &cvm.VirtualPrivateCloud{VpcId: common.StringPtr(spec.VPCID)}
+		net := &cvm.VirtualPrivateCloud{VpcId: common.StringPtr(spec.VPCID)}
 		if spec.SubnetID != "" {
-			vpc.SubnetId = common.StringPtr(spec.SubnetID)
+			net.SubnetId = common.StringPtr(spec.SubnetID)
 		}
-		runReq.VirtualPrivateCloud = vpc
+		runReq.VirtualPrivateCloud = net
 	}
 	resp, err := d.client.RunInstances(runReq)
 	if err != nil {

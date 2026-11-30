@@ -359,11 +359,11 @@ docker compose logs --tail 50 scanner                     # node log
 
 ### Cloud-native scanner nodes (Tencent Cloud / AWS)
 
-You can save one or more named Tencent Cloud accounts and one or more named AWS accounts under System Settings → Cloud nodes (Tencent Cloud) and System Settings → AWS. Each account has its own credentials and default region, instance type, image/AMI and network IDs. Secrets are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; a change to one account does not rewrite the others.
+You can save one or more named Tencent Cloud accounts and one or more named AWS accounts under System Settings → Cloud nodes (Tencent Cloud) and System Settings → AWS. Each account needs credentials and a default region. Image, VPC, subnet and security group IDs are optional overrides; when they are left empty, the platform looks up a usable Ubuntu image and a default network automatically. Secrets are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; a change to one account does not rewrite the others.
 
-To dispatch scanner nodes, open Nodes → Cloud nodes, select the account(s) to use, optionally override the region or instance type, and set how many instances to create in each selected account. The platform records a scanner node, starts a pay-as-you-go CVM or EC2 instance with cloud-init, and the agent registers itself over NATS after boot. Failures are reported per account; a problem in one account does not cancel work already submitted on the others.
+To dispatch scanner nodes, open Nodes → Cloud nodes, select the account(s) to use, then pick a host rule (for example `2C2G` or `2g2c`) from the live sellable types on those accounts, and set how many instances to create in each selected account. The platform chooses a matching instance type, image and network, records a scanner node, starts a pay-as-you-go CVM or EC2 instance, and cloud-init installs and registers the scanner over NATS after boot. The resulting nodes appear on the Nodes page. Failures are reported per account; a problem in one account does not cancel work already submitted on the others. If an image or network cannot be resolved automatically, the UI shows a clear error instead of asking you to fill raw cloud IDs for every dispatch.
 
-AWS accounts used for node dispatch need an AMI ID for the target region and IAM permission to run, describe, tag and terminate instances (see [docs/aws.md](docs/aws.md)). Do not point these accounts at third-party scan targets; only provision nodes in accounts you own.
+AWS accounts used for node dispatch need IAM permission to list instance types, images and networks, and to run, describe, tag and terminate instances (see [docs/aws.md](docs/aws.md)). Do not point these accounts at third-party scan targets; only provision nodes in accounts you own.
 
 ### AWS asset source (EC2 / Elastic IP)
 

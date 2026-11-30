@@ -52,14 +52,18 @@ type Spec struct {
 	VPCID           string
 	SubnetID        string
 	SecurityGroupID string
+	Zone            string
 	UserData        string
 	Name            string
+	HostRule        string
 }
 
 type Driver interface {
 	Provision(ctx context.Context, spec Spec) (instanceID string, err error)
 	Terminate(ctx context.Context, instanceIDs []string) error
 	List(ctx context.Context) ([]Instance, error)
+	ListHostRules(ctx context.Context) ([]HostRule, error)
+	ResolveLaunch(ctx context.Context, rule string, hints Spec) (Spec, error)
 }
 
 type DriverFactory func(account cloudaccount.Account, region string) (Driver, error)
@@ -69,6 +73,7 @@ type UserDataFunc func(nodeID, token string) (string, error)
 type Options struct {
 	Region       string
 	InstanceType string
+	HostRule     string
 	Count        int
 	NewDriver    DriverFactory
 	UserData     UserDataFunc
@@ -116,35 +121,25 @@ func dispatchAccount(ctx context.Context, db *gorm.DB, a cloudaccount.Account, o
 		log.Printf("cloud dispatch: account %q (%s) has no credentials", a.Name, a.Provider)
 		return []Result{withErr(base, "credentials are missing on this account")}
 	}
-	fallbackRegion := "ap-guangzhou"
-	fallbackType := "S5.MEDIUM4"
-	fallbackImage := ""
-	if a.Provider == cloudaccount.ProviderAWS {
-		fallbackRegion = "us-east-1"
-		fallbackType = "t3.medium"
-	}
-	if db != nil {
-		if a.Provider == cloudaccount.ProviderTencent {
-			if v := node.GetSetting(db, "cloud.region"); v != "" {
-				fallbackRegion = v
-			}
-			if v := node.GetSetting(db, "cloud.instance_type"); v != "" {
-				fallbackType = v
-			}
-			fallbackImage = node.GetSetting(db, "cloud.image_id")
-		} else if a.Provider == cloudaccount.ProviderAWS {
-			if v := node.GetSetting(db, "aws.endpoint"); v != "" && a.Endpoint == "" {
-				a.Endpoint = v
-			}
+	if db != nil && a.Provider == cloudaccount.ProviderAWS && a.Endpoint == "" {
+		if v := node.GetSetting(db, "aws.endpoint"); v != "" {
+			a.Endpoint = v
 		}
 	}
-	region := ResolveRegion(a, opt.Region, fallbackRegion)
-	itype := ResolveInstanceType(a, opt.InstanceType, fallbackType)
-	image := ResolveImage(a, fallbackImage)
+	region := accountRegion(a, opt)
 	base.Region = region
-	if a.Provider == cloudaccount.ProviderAWS && image == "" {
-		log.Printf("cloud dispatch: account %q (AWS) has no AMI / image_id", a.Name)
-		return []Result{withErr(base, "set an AMI ID (image_id) on this AWS account before dispatching nodes")}
+	rule := strings.TrimSpace(opt.HostRule)
+	if rule == "" {
+		if c, g, ok := ParseHostRule(opt.InstanceType); ok {
+			rule = FormatHostRule(c, g)
+		}
+	}
+	if c, g, ok := ParseHostRule(rule); ok {
+		rule = FormatHostRule(c, g)
+	} else if rule != "" {
+		return []Result{withErr(base, "invalid host rule; use a form such as 2C2G or 2g2c")}
+	} else {
+		return []Result{withErr(base, "select a host rule such as 2C2G")}
 	}
 	if opt.NewDriver == nil {
 		return []Result{withErr(base, "cloud driver is not configured")}
@@ -154,36 +149,35 @@ func dispatchAccount(ctx context.Context, db *gorm.DB, a cloudaccount.Account, o
 		log.Printf("cloud dispatch: account %q (%s) driver failed: %v", a.Name, a.Provider, err)
 		return []Result{withErr(base, err.Error())}
 	}
-	vpc, subnet, sg := a.VPCID, a.SubnetID, a.SecurityGroupID
-	if db != nil && a.Provider == cloudaccount.ProviderTencent {
-		if vpc == "" {
-			vpc = node.GetSetting(db, "cloud.vpc_id")
-		}
-		if sg == "" {
-			sg = node.GetSetting(db, "cloud.security_group_id")
-		}
+	spec, err := drv.ResolveLaunch(ctx, rule, ResolveHints(db, a))
+	if err != nil {
+		log.Printf("cloud dispatch: account %q (%s) could not resolve launch settings: %v", a.Name, a.Provider, err)
+		return []Result{withErr(base, PublicError(err))}
 	}
+	spec.Region = region
+	spec.HostRule = rule
+	spec.Name = "nextassets-scanner"
 	count := opt.Count
 	if count < 1 {
 		count = 1
 	}
 	var out []Result
 	for i := 0; i < count; i++ {
-		r := dispatchOne(ctx, db, a, region, itype, image, vpc, subnet, sg, i, opt, drv)
+		r := dispatchOne(ctx, db, a, spec, i, opt, drv)
 		out = append(out, r)
 	}
 	return out
 }
 
-func dispatchOne(ctx context.Context, db *gorm.DB, a cloudaccount.Account, region, itype, image, vpc, subnet, sg string, i int, opt Options, drv Driver) Result {
-	r := Result{AccountID: a.ID, AccountName: a.Name, Provider: a.Provider, Region: region}
+func dispatchOne(ctx context.Context, db *gorm.DB, a cloudaccount.Account, spec Spec, i int, opt Options, drv Driver) Result {
+	r := Result{AccountID: a.ID, AccountName: a.Name, Provider: a.Provider, Region: spec.Region}
 	token, tokenHash, err := node.NewNodeToken()
 	if err != nil {
 		return withErr(r, "failed to generate the node token")
 	}
 	n := node.ScannerNode{
-		Name:           fmt.Sprintf("cloud-%s-%s-%d-%d", a.Provider, region, time.Now().Unix(), i+1),
-		Region:         region,
+		Name:           fmt.Sprintf("cloud-%s-%s-%d-%d", a.Provider, spec.Region, time.Now().Unix(), i+1),
+		Region:         spec.Region,
 		Token:          tokenHash,
 		Status:         "unknown",
 		CloudAccountID: a.ID,
@@ -198,16 +192,8 @@ func dispatchOne(ctx context.Context, db *gorm.DB, a cloudaccount.Account, regio
 		db.Delete(&node.ScannerNode{}, n.ID)
 		return withErr(r, err.Error())
 	}
-	id, err := drv.Provision(ctx, Spec{
-		Region:          region,
-		InstanceType:    itype,
-		ImageID:         image,
-		VPCID:           vpc,
-		SubnetID:        subnet,
-		SecurityGroupID: sg,
-		UserData:        userData,
-		Name:            "nextassets-scanner",
-	})
+	spec.UserData = userData
+	id, err := drv.Provision(ctx, spec)
 	if err != nil {
 		db.Delete(&node.ScannerNode{}, n.ID)
 		log.Printf("cloud dispatch: account %q (%s) provision failed: %v", a.Name, a.Provider, err)
@@ -306,6 +292,10 @@ func PublicError(err error) string {
 		return "Cloud API call failed"
 	}
 	msg := err.Error()
+	low := strings.ToLower(msg)
+	if strings.HasPrefix(low, "could not automatically") || strings.HasPrefix(low, "no sellable") || strings.HasPrefix(low, "no available") || strings.HasPrefix(low, "invalid host rule") || strings.HasPrefix(low, "select a host rule") {
+		return msg
+	}
 	if i := strings.Index(msg, "Code="); i >= 0 {
 		code := msg[i+5:]
 		if j := strings.IndexAny(code, ", "); j >= 0 {

@@ -27,6 +27,7 @@ func (h *CloudHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("/provision", h.Provision)
 	r.POST("/terminate", h.Terminate)
 	r.GET("/instances", h.Instances)
+	r.GET("/host-rules", h.HostRules)
 	r.GET("/accounts", h.ListAccounts)
 	r.POST("/accounts", h.CreateAccount)
 	r.PUT("/accounts/:id", h.UpdateAccount)
@@ -36,6 +37,7 @@ func (h *CloudHandler) RegisterRoutes(r gin.IRoutes) {
 
 type provisionReq struct {
 	AccountIDs   []uint `json:"account_ids"`
+	HostRule     string `json:"host_rule"`
 	Region       string `json:"region"`
 	InstanceType string `json:"instance_type"`
 	Count        int64  `json:"count" binding:"required,min=1,max=20"`
@@ -79,9 +81,14 @@ func (h *CloudHandler) Provision(c *gin.Context) {
 		return
 	}
 
+	if strings.TrimSpace(req.HostRule) == "" && strings.TrimSpace(req.InstanceType) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Select a host rule such as 2C2G"})
+		return
+	}
 	results := cloudnode.Dispatch(c.Request.Context(), h.db, accounts, cloudnode.Options{
 		Region:       req.Region,
 		InstanceType: req.InstanceType,
+		HostRule:     req.HostRule,
 		Count:        int(req.Count),
 		NewDriver:    h.newDriver,
 		UserData: func(nodeID, token string) (string, error) {
@@ -200,6 +207,38 @@ func (h *CloudHandler) Instances(c *gin.Context) {
 	}
 	items, errs := cloudnode.ListInstances(c.Request.Context(), accounts, cloudnode.Options{NewDriver: h.newDriver})
 	c.JSON(http.StatusOK, gin.H{"total": len(items), "items": items, "errors": errs, "configured": true})
+}
+
+func (h *CloudHandler) HostRules(c *gin.Context) {
+	ids, err := parseIDList(c.Query("account_ids"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid account_ids"})
+		return
+	}
+	if v := c.Query("account_id"); v != "" {
+		id, err := strconv.ParseUint(v, 10, 64)
+		if err != nil || id == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid account_id"})
+			return
+		}
+		ids = append(ids, uint(id))
+	}
+	var accounts []cloudaccount.Account
+	if len(ids) == 0 {
+		accounts, err = cloudaccount.List(h.db, "")
+	} else {
+		accounts, err = cloudaccount.GetMany(h.db, ids)
+	}
+	if err != nil {
+		if err == gorm.ErrRecordNotFound || strings.Contains(err.Error(), "was not found") {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load cloud accounts"})
+		return
+	}
+	items, errs := cloudnode.ListHostRules(c.Request.Context(), accounts, cloudnode.Options{NewDriver: h.newDriver})
+	c.JSON(http.StatusOK, gin.H{"total": len(items), "items": items, "errors": errs})
 }
 
 func (h *CloudHandler) resolveAccounts(ids []uint) ([]cloudaccount.Account, error) {

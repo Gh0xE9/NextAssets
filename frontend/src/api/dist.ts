@@ -171,8 +171,28 @@ export interface CreateScanTaskParams {
   fscan_opts?: Record<string, string>;
 }
 
+export interface CloudHostRule {
+  account_id?: number;
+  account_name?: string;
+  provider?: "tencent" | "aws" | string;
+  region?: string;
+  rule: string;
+  cpu?: number;
+  memory_gib?: number;
+  instance_type?: string;
+  family?: string;
+  zone?: string;
+}
+
+export interface CloudHostRuleList {
+  total: number;
+  items: CloudHostRule[];
+  errors?: CloudAccountError[];
+}
+
 export interface ProvisionParams {
   account_ids?: number[];
+  host_rule?: string;
   region?: string;
   instance_type?: string;
   count?: number;
@@ -296,6 +316,11 @@ export const terminateCloud = (items: TerminateCloudItem[]) =>
 
 export const listCloudInstances = (accountIds?: number[]) =>
   api.get<CloudInstanceList>("/api/v1/cloud/instances", {
+    params: accountIds?.length ? { account_ids: accountIds.join(",") } : undefined,
+  });
+
+export const listCloudHostRules = (accountIds?: number[]) =>
+  api.get<CloudHostRuleList>("/api/v1/cloud/host-rules", {
     params: accountIds?.length ? { account_ids: accountIds.join(",") } : undefined,
   });
 

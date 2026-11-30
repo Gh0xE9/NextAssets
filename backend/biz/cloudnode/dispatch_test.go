@@ -32,6 +32,10 @@ type fakeDriver struct {
 	err         error
 	list        []Instance
 	listErr     error
+	rules       []HostRule
+	rulesErr    error
+	launch      Spec
+	launchErr   error
 	provisioned []Spec
 	terminated  []string
 }
@@ -48,6 +52,34 @@ func (f *fakeDriver) Terminate(_ context.Context, ids []string) error {
 
 func (f *fakeDriver) List(context.Context) ([]Instance, error) {
 	return f.list, f.listErr
+}
+
+func (f *fakeDriver) ListHostRules(context.Context) ([]HostRule, error) {
+	return f.rules, f.rulesErr
+}
+
+func (f *fakeDriver) ResolveLaunch(_ context.Context, rule string, hints Spec) (Spec, error) {
+	if f.launchErr != nil {
+		return Spec{}, f.launchErr
+	}
+	s := f.launch
+	if s.InstanceType == "" {
+		s.InstanceType = "t3.small"
+	}
+	if s.ImageID == "" {
+		s.ImageID = "ami-auto"
+	}
+	if s.SubnetID == "" {
+		s.SubnetID = "subnet-auto"
+	}
+	if s.SecurityGroupID == "" {
+		s.SecurityGroupID = "sg-auto"
+	}
+	s.HostRule = rule
+	if hints.ImageID != "" {
+		s.ImageID = hints.ImageID
+	}
+	return s, nil
 }
 
 func mustAcct(t *testing.T, db *gorm.DB, provider, name string) cloudaccount.Account {
@@ -78,10 +110,11 @@ func TestDispatchSkipsFailedAccount(t *testing.T) {
 	db := testDB(t)
 	tencent := mustAcct(t, db, cloudaccount.ProviderTencent, "Tencent Prod")
 	aws := mustAcct(t, db, cloudaccount.ProviderAWS, "AWS Lab")
-	ok := &fakeDriver{id: "ins-ok"}
-	fail := &fakeDriver{id: "", err: errors.New("Code=FailedOperation, message=quota")}
+	ok := &fakeDriver{id: "ins-ok", launch: Spec{InstanceType: "S5.MEDIUM2", ImageID: "img-auto", SubnetID: "subnet-1", SecurityGroupID: "sg-1"}}
+	fail := &fakeDriver{id: "", err: errors.New("Code=FailedOperation, message=quota"), launch: Spec{InstanceType: "t3.small", ImageID: "ami-auto"}}
 	opt := Options{
-		Count: 1,
+		Count:    1,
+		HostRule: "2C2G",
 		NewDriver: func(a cloudaccount.Account, region string) (Driver, error) {
 			if a.ID == aws.ID {
 				return fail, nil
@@ -175,5 +208,79 @@ func TestTerminateGroupsByAccount(t *testing.T) {
 	}
 	if strings.Join(dbdrv.terminated, ",") != "i-b" {
 		t.Fatalf("aws terminated: %v", dbdrv.terminated)
+	}
+}
+
+func TestDispatchRequiresHostRule(t *testing.T) {
+	db := testDB(t)
+	a := mustAcct(t, db, cloudaccount.ProviderTencent, "Tencent Prod")
+	got := Dispatch(context.Background(), db, []cloudaccount.Account{a}, Options{Count: 1, NewDriver: func(cloudaccount.Account, string) (Driver, error) {
+		return &fakeDriver{id: "ins"}, nil
+	}, UserData: func(string, string) (string, error) { return "ud", nil }})
+	if len(got) != 1 || !strings.Contains(got[0].Error, "host rule") {
+		t.Fatalf("expected host rule error, got %+v", got)
+	}
+}
+
+func TestDispatchResolvesLaunchAndIsolatesResolveError(t *testing.T) {
+	db := testDB(t)
+	tencent := mustAcct(t, db, cloudaccount.ProviderTencent, "Tencent Prod")
+	aws := mustAcct(t, db, cloudaccount.ProviderAWS, "AWS Lab")
+	ok := &fakeDriver{id: "ins-ok", launch: Spec{InstanceType: "S5.MEDIUM2", ImageID: "img-auto", VPCID: "vpc-1", SubnetID: "subnet-1", SecurityGroupID: "sg-1"}}
+	bad := &fakeDriver{launchErr: errors.New("could not automatically resolve a public Ubuntu AMI in this account and region; check that the account can list images and a default network")}
+	got := Dispatch(context.Background(), db, []cloudaccount.Account{tencent, aws}, Options{
+		Count: 1, HostRule: "2g2c",
+		NewDriver: func(a cloudaccount.Account, region string) (Driver, error) {
+			if a.ID == aws.ID {
+				return bad, nil
+			}
+			return ok, nil
+		},
+		UserData: func(nodeID, token string) (string, error) { return "userdata-" + nodeID, nil },
+	})
+	if len(got) != 2 {
+		t.Fatalf("results: %+v", got)
+	}
+	var okN, failN int
+	for _, r := range got {
+		if r.Error == "" {
+			okN++
+			if r.InstanceID != "ins-ok" {
+				t.Fatalf("ok result: %+v", r)
+			}
+		} else {
+			failN++
+			if r.AccountID != aws.ID || !strings.Contains(r.Error, "public Ubuntu AMI") {
+				t.Fatalf("fail result: %+v", r)
+			}
+		}
+	}
+	if okN != 1 || failN != 1 {
+		t.Fatalf("ok=%d fail=%d %+v", okN, failN, got)
+	}
+	if len(ok.provisioned) != 1 || ok.provisioned[0].ImageID != "img-l8ogq96v" || ok.provisioned[0].HostRule != "2C2G" {
+		t.Fatalf("provisioned: %+v", ok.provisioned)
+	}
+}
+
+func TestListHostRulesIsolatesErrors(t *testing.T) {
+	db := testDB(t)
+	a := mustAcct(t, db, cloudaccount.ProviderTencent, "OK")
+	b := mustAcct(t, db, cloudaccount.ProviderAWS, "Bad")
+	ok := &fakeDriver{rules: []HostRule{{Rule: "2C2G", CPU: 2, MemoryGiB: 2, InstanceType: "S5.MEDIUM2"}}}
+	bad := &fakeDriver{rulesErr: errors.New("Code=AuthFailure.SecretIdNotFound")}
+	items, errs := ListHostRules(context.Background(), []cloudaccount.Account{a, b}, Options{
+		NewDriver: func(acct cloudaccount.Account, region string) (Driver, error) {
+			if acct.ID == b.ID {
+				return bad, nil
+			}
+			return ok, nil
+		},
+	})
+	if len(items) != 1 || items[0].AccountID != a.ID || items[0].Rule != "2C2G" {
+		t.Fatalf("items: %+v", items)
+	}
+	if len(errs) != 1 || errs[0].AccountID != b.ID {
+		t.Fatalf("errors: %+v", errs)
 	}
 }

@@ -46,6 +46,7 @@ import { reportError } from "../api/client";
 import {
   type CloudAccount,
   type CloudAccountError,
+  type CloudHostRule,
   type CloudInstance,
   type DistScanTask,
   type NodeConnectInfo,
@@ -54,6 +55,7 @@ import {
   deleteNode,
   getNodeTasks,
   listCloudAccounts,
+  listCloudHostRules,
   listCloudInstances,
   listNodes,
   provisionCloud,
@@ -61,7 +63,6 @@ import {
   terminateCloud,
   updateNode,
 } from "../api/dist";
-import { AWS_REGION_OPTIONS } from "../components/CloudAccountsPanel";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import StatChips from "../components/StatChips";
 
@@ -241,6 +242,25 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
 }
 
 
+
+type HostRuleOption = {
+  rule: string;
+  cpu: number;
+  memory_gib: number;
+  accounts: CloudHostRule[];
+};
+
+function groupHostRules(items: CloudHostRule[]): HostRuleOption[] {
+  const by = new Map<string, HostRuleOption>();
+  for (const it of items) {
+    if (!it.rule) continue;
+    const cur = by.get(it.rule) ?? { rule: it.rule, cpu: it.cpu ?? 0, memory_gib: it.memory_gib ?? 0, accounts: [] };
+    cur.accounts.push(it);
+    by.set(it.rule, cur);
+  }
+  return Array.from(by.values()).sort((a, b) => a.cpu - b.cpu || a.memory_gib - b.memory_gib);
+}
+
 function CloudProvisionForm({
   form,
   accounts,
@@ -252,19 +272,53 @@ function CloudProvisionForm({
   accounts: CloudAccount[];
   disabled: boolean;
   provisioning: boolean;
-  onFinish: (values: { account_ids?: number[]; region?: string; instance_type?: string; count: number }) => void;
+  onFinish: (values: { account_ids?: number[]; host_rule?: string; count: number }) => void;
 }) {
   const selectedIds = (Form.useWatch("account_ids", form) as number[] | undefined) ?? [];
-  const selected = accounts.filter((a) => selectedIds.includes(a.id));
-  const providers = new Set(selected.map((a) => a.provider));
-  const mixed = providers.has("tencent") && providers.has("aws");
-  const regionOptions =
-    providers.has("aws") && !providers.has("tencent")
-      ? AWS_REGION_OPTIONS
-      : mixed
-        ? [...REGION_OPTIONS, ...AWS_REGION_OPTIONS]
-        : REGION_OPTIONS;
+  const selectedRule = Form.useWatch("host_rule", form) as string | undefined;
+  const count = (Form.useWatch("count", form) as number | undefined) ?? 1;
+  const [rules, setRules] = useState<HostRuleOption[]>([]);
+  const [ruleLoading, setRuleLoading] = useState(false);
+  const [ruleErrors, setRuleErrors] = useState<CloudAccountError[]>([]);
   const ready = accounts.filter((a) => a.configured);
+
+  useEffect(() => {
+    const ids = selectedIds.filter((id) => accounts.some((a) => a.id === id && a.configured));
+    if (!ids.length) {
+      setRules([]);
+      setRuleErrors([]);
+      form.setFieldValue("host_rule", undefined);
+      return;
+    }
+    let cancelled = false;
+    setRuleLoading(true);
+    listCloudHostRules(ids)
+      .then((res) => {
+        if (cancelled) return;
+        const grouped = groupHostRules(res.data.items ?? []);
+        setRules(grouped);
+        setRuleErrors(res.data.errors ?? []);
+        const cur = form.getFieldValue("host_rule");
+        if (cur && !grouped.some((r) => r.rule === cur)) {
+          form.setFieldValue("host_rule", undefined);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setRules([]);
+          reportError(err, $t("加载主机规则失败"));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRuleLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accounts, form, selectedIds.join(",")]);
+
+  const selected = rules.find((r) => r.rule === selectedRule);
+
   return (
     <Form form={form} layout="vertical" initialValues={{ count: 1 }} onFinish={onFinish} disabled={disabled}>
       <Row gutter={[16, 0]} align="bottom">
@@ -273,7 +327,7 @@ function CloudProvisionForm({
             name="account_ids"
             label={$t("下发账号")}
             rules={[{ required: true, type: "array", min: 1, message: $t("请选择用于下发节点的云账号") }]}
-            extra={$t("可同时选择腾讯云和 AWS 账号,各账号按自身默认区域开通")}
+            extra={$t("选择账号后,系统会列出这些账号在云上当前可售的主机规则")}
           >
             <Select
               mode="multiple"
@@ -287,26 +341,62 @@ function CloudProvisionForm({
             />
           </Form.Item>
         </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Form.Item name="region" label={$t("区域")} extra={mixed ? $t("混选腾讯云与 AWS 时请留空,使用各账号默认区域") : $t("留空使用该账号的默认区域")}>
-            <Select allowClear options={regionOptions} placeholder={$t("留空使用该账号的默认区域")} />
+        <Col xs={24} md={8}>
+          <Form.Item
+            name="host_rule"
+            label={$t("主机规则")}
+            rules={[{ required: true, message: $t("请选择主机规则") }]}
+            extra={$t("例如 2C2G 表示 2 核 2G 内存,来自云上真实可售规格")}
+          >
+            <Select
+              showSearch
+              loading={ruleLoading}
+              placeholder={selectedIds.length ? $t("选择主机规则,例如 2C2G") : $t("请先选择云账号")}
+              options={rules.map((r) => ({
+                value: r.rule,
+                label: `${r.rule} · ${$t("{0} 核 / {1} GB", r.cpu, r.memory_gib)}`,
+                title: r.accounts.map((a) => `${a.account_name} (${a.instance_type})`).join(", "),
+              }))}
+              notFoundContent={ruleLoading ? $t("正在获取云上主机规格") : $t("所选账号暂无可用主机规则")}
+            />
           </Form.Item>
         </Col>
-        <Col xs={24} sm={12} md={4}>
-          <Form.Item name="instance_type" label={$t("实例规格")} extra={$t("留空使用账号或系统默认规格")}>
-            <Input placeholder={providers.has("aws") && !providers.has("tencent") ? "t3.medium" : "S5.MEDIUM4"} />
-          </Form.Item>
-        </Col>
-        <Col xs={12} md={4}>
+        <Col xs={12} md={6}>
           <Form.Item name="count" label={$t("每账号数量")} rules={[{ required: true, message: $t("请输入数量") }]} extra={$t("每个账号创建的实例数量")}>
             <InputNumber min={1} max={10} style={{ width: "100%" }} />
           </Form.Item>
         </Col>
-        <Col xs={12} md={24}>
+        {ruleErrors.length > 0 && (
+          <Col span={24}>
+            <Alert
+              type="warning"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message={$t("部分账号无法列出主机规则")}
+              description={
+                <Space direction="vertical" size={2}>
+                  {ruleErrors.map((e) => (
+                    <Text key={`${e.account_id}-${e.error}`} type="danger">
+                      {$t("账号 {0}: {1}", e.account_name || e.account_id, e.error)}
+                    </Text>
+                  ))}
+                </Space>
+              }
+            />
+          </Col>
+        )}
+        {selected && (
+          <Col span={24}>
+            <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
+              {$t("系统将自动选择镜像与网络,并在以下账号下发 {0}: {1}", selected.rule, selected.accounts.map((a) => `${a.account_name} (${a.provider === "aws" ? "AWS" : $t("腾讯云")} · ${a.instance_type})`).join(" / "))}
+            </Text>
+          </Col>
+        )}
+        <Col xs={24}>
           <Form.Item label=" ">
             <Popconfirm
               title={$t("确认开通云节点?")}
-              description={$t("将按所选账号分别创建实例(每个账号 {0} 台),可能产生费用。", form.getFieldValue("count") || 1)}
+              description={$t("将按所选账号分别创建 {0} 规格实例(每个账号 {1} 台),系统会自动配置扫描器,可能产生费用。", selectedRule || "-", count)}
               okText={$t("开通")}
               cancelText={$t("取消")}
               onConfirm={() => form.submit()}
@@ -610,7 +700,7 @@ function NodeListPage() {
     { title: $t("创建时间"), dataIndex: "created_time", render: (v) => relTime(v) },
   ];
 
-  const handleProvision = async (values: { account_ids?: number[]; region?: string; instance_type?: string; count: number }) => {
+  const handleProvision = async (values: { account_ids?: number[]; host_rule?: string; count: number }) => {
     try {
       setProvisioning(true);
       const res = await provisionCloud({ ...values, account_ids: values.account_ids ?? [] });

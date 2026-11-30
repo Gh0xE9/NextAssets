@@ -20,6 +20,11 @@ type mockProvisionEC2 struct {
 	runErr error
 	term   []string
 	list   *ec2.DescribeInstancesOutput
+	types  *ec2.DescribeInstanceTypesOutput
+	images *ec2.DescribeImagesOutput
+	vpcs   *ec2.DescribeVpcsOutput
+	subs   *ec2.DescribeSubnetsOutput
+	sgs    *ec2.DescribeSecurityGroupsOutput
 }
 
 func (m *mockProvisionEC2) RunInstances(_ context.Context, in *ec2.RunInstancesInput, _ ...func(*ec2.Options)) (*ec2.RunInstancesOutput, error) {
@@ -39,6 +44,41 @@ func (m *mockProvisionEC2) DescribeInstances(_ context.Context, in *ec2.Describe
 		return &ec2.DescribeInstancesOutput{}, nil
 	}
 	return m.list, nil
+}
+
+func (m *mockProvisionEC2) DescribeInstanceTypes(context.Context, *ec2.DescribeInstanceTypesInput, ...func(*ec2.Options)) (*ec2.DescribeInstanceTypesOutput, error) {
+	if m.types == nil {
+		return &ec2.DescribeInstanceTypesOutput{}, nil
+	}
+	return m.types, nil
+}
+
+func (m *mockProvisionEC2) DescribeImages(context.Context, *ec2.DescribeImagesInput, ...func(*ec2.Options)) (*ec2.DescribeImagesOutput, error) {
+	if m.images == nil {
+		return &ec2.DescribeImagesOutput{}, nil
+	}
+	return m.images, nil
+}
+
+func (m *mockProvisionEC2) DescribeVpcs(context.Context, *ec2.DescribeVpcsInput, ...func(*ec2.Options)) (*ec2.DescribeVpcsOutput, error) {
+	if m.vpcs == nil {
+		return &ec2.DescribeVpcsOutput{}, nil
+	}
+	return m.vpcs, nil
+}
+
+func (m *mockProvisionEC2) DescribeSubnets(context.Context, *ec2.DescribeSubnetsInput, ...func(*ec2.Options)) (*ec2.DescribeSubnetsOutput, error) {
+	if m.subs == nil {
+		return &ec2.DescribeSubnetsOutput{}, nil
+	}
+	return m.subs, nil
+}
+
+func (m *mockProvisionEC2) DescribeSecurityGroups(context.Context, *ec2.DescribeSecurityGroupsInput, ...func(*ec2.Options)) (*ec2.DescribeSecurityGroupsOutput, error) {
+	if m.sgs == nil {
+		return &ec2.DescribeSecurityGroupsOutput{}, nil
+	}
+	return m.sgs, nil
 }
 
 func TestAWSDriverMock(t *testing.T) {
@@ -109,5 +149,73 @@ func TestAWSDriverAgainstFakeEndpoint(t *testing.T) {
 	}
 	if strings.Join(actions, ",") != "RunInstances,DescribeInstances,TerminateInstances" {
 		t.Errorf("unexpected call sequence: %v", actions)
+	}
+}
+
+func TestAWSCatalogResolveLaunch(t *testing.T) {
+	api := &mockProvisionEC2{
+		types: &ec2.DescribeInstanceTypesOutput{InstanceTypes: []types.InstanceTypeInfo{
+			{
+				InstanceType: types.InstanceTypeT3Small,
+				VCpuInfo:     &types.VCpuInfo{DefaultVCpus: aws.Int32(2)},
+				MemoryInfo:   &types.MemoryInfo{SizeInMiB: aws.Int64(2048)},
+			},
+			{
+				InstanceType: types.InstanceTypeT3Medium,
+				VCpuInfo:     &types.VCpuInfo{DefaultVCpus: aws.Int32(2)},
+				MemoryInfo:   &types.MemoryInfo{SizeInMiB: aws.Int64(4096)},
+			},
+		}},
+		images: &ec2.DescribeImagesOutput{Images: []types.Image{
+			{ImageId: aws.String("ami-old"), Name: aws.String("ubuntu/images/hvm-ssd/ubuntu-focal-20.04-amd64-server-1"), CreationDate: aws.String("2020-01-01T00:00:00.000Z")},
+			{ImageId: aws.String("ami-jammy"), Name: aws.String("ubuntu/images/hvm-ssd-gp3/ubuntu-jammy-22.04-amd64-server-2"), CreationDate: aws.String("2024-06-01T00:00:00.000Z")},
+		}},
+		vpcs: &ec2.DescribeVpcsOutput{Vpcs: []types.Vpc{
+			{VpcId: aws.String("vpc-other")},
+			{VpcId: aws.String("vpc-default"), IsDefault: aws.Bool(true)},
+		}},
+		subs: &ec2.DescribeSubnetsOutput{Subnets: []types.Subnet{
+			{SubnetId: aws.String("subnet-priv"), VpcId: aws.String("vpc-default")},
+			{SubnetId: aws.String("subnet-pub"), VpcId: aws.String("vpc-default"), MapPublicIpOnLaunch: aws.Bool(true)},
+		}},
+		sgs: &ec2.DescribeSecurityGroupsOutput{SecurityGroups: []types.SecurityGroup{
+			{GroupId: aws.String("sg-custom"), GroupName: aws.String("custom"), VpcId: aws.String("vpc-default")},
+			{GroupId: aws.String("sg-default"), GroupName: aws.String("default"), VpcId: aws.String("vpc-default")},
+		}},
+	}
+	d := NewAWSDriverWithAPI(api, "us-east-1")
+	rules, err := d.ListHostRules(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, r := range rules {
+		got[r.Rule] = r.InstanceType
+	}
+	if got["2C2G"] != "t3.small" || got["2C4G"] != "t3.medium" {
+		t.Fatalf("rules: %+v", rules)
+	}
+	spec, err := d.ResolveLaunch(context.Background(), "2g2c", Spec{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if spec.InstanceType != "t3.small" || spec.ImageID != "ami-jammy" || spec.VPCID != "vpc-default" || spec.SubnetID != "subnet-pub" || spec.SecurityGroupID != "sg-default" {
+		t.Fatalf("resolved: %+v", spec)
+	}
+}
+
+func TestAWSCatalogMissingNetwork(t *testing.T) {
+	api := &mockProvisionEC2{
+		types: &ec2.DescribeInstanceTypesOutput{InstanceTypes: []types.InstanceTypeInfo{{
+			InstanceType: types.InstanceTypeT3Small,
+			VCpuInfo:     &types.VCpuInfo{DefaultVCpus: aws.Int32(2)},
+			MemoryInfo:   &types.MemoryInfo{SizeInMiB: aws.Int64(2048)},
+		}}},
+		images: &ec2.DescribeImagesOutput{Images: []types.Image{{ImageId: aws.String("ami-jammy"), Name: aws.String("ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server")}}},
+	}
+	d := NewAWSDriverWithAPI(api, "us-east-1")
+	_, err := d.ResolveLaunch(context.Background(), "2C2G", Spec{})
+	if err == nil || !strings.Contains(err.Error(), "could not automatically resolve a VPC") {
+		t.Fatalf("expected VPC error, got %v", err)
 	}
 }

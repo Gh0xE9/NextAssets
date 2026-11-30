@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Button,
+  Collapse,
   Form,
   Input,
   Modal,
@@ -241,25 +242,36 @@ function CloudAccountsPanel({ provider, onChange }: Props) {
               <Input placeholder="us-east-1,ap-northeast-1" />
             </Form.Item>
           )}
-          <Form.Item name="instance_type" label={$t("实例规格")} extra={$t("开通扫描节点时使用")}>
-            <Input placeholder={isAWS ? "t3.medium" : "S5.MEDIUM4"} />
-          </Form.Item>
-          <Form.Item name="image_id" label={isAWS ? $t("AMI ID") : $t("镜像 ID")} extra={isAWS ? $t("开通 AWS 节点前必须填写对应区域的 AMI") : undefined}>
-            <Input placeholder={isAWS ? "ami-xxxxxxxx" : "img-l8ogq96v"} />
-          </Form.Item>
-          {!isAWS && (
-            <Form.Item name="vpc_id" label="VPC ID">
-              <Input placeholder={$t("vpc-xxxxxx(可选)")} />
-            </Form.Item>
-          )}
-          {isAWS && (
-            <Form.Item name="subnet_id" label={$t("子网 ID")}>
-              <Input placeholder={$t("subnet-xxxxxx(可选)")} />
-            </Form.Item>
-          )}
-          <Form.Item name="security_group_id" label={$t("安全组 ID")}>
-            <Input placeholder={isAWS ? $t("sg-xxxxxx(可选)") : $t("sg-xxxxxx(可选)")} />
-          </Form.Item>
+          <Collapse
+            ghost
+            items={[{
+              key: "advanced",
+              label: $t("高级选项(可选)"),
+              children: (
+                <>
+                  <Form.Item name="instance_type" label={$t("实例规格")} extra={$t("留空则按所选主机规则自动匹配可售规格")}>
+                    <Input placeholder={isAWS ? "t3.medium" : "S5.MEDIUM4"} />
+                  </Form.Item>
+                  <Form.Item name="image_id" label={isAWS ? $t("AMI ID") : $t("镜像 ID")} extra={$t("留空则自动选择可用的 Ubuntu 镜像")}>
+                    <Input placeholder={isAWS ? "ami-xxxxxxxx" : "img-l8ogq96v"} />
+                  </Form.Item>
+                  {!isAWS && (
+                    <Form.Item name="vpc_id" label="VPC ID">
+                      <Input placeholder={$t("vpc-xxxxxx(可选)")} />
+                    </Form.Item>
+                  )}
+                  {isAWS && (
+                    <Form.Item name="subnet_id" label={$t("子网 ID")}>
+                      <Input placeholder={$t("subnet-xxxxxx(可选)")} />
+                    </Form.Item>
+                  )}
+                  <Form.Item name="security_group_id" label={$t("安全组 ID")}>
+                    <Input placeholder={$t("sg-xxxxxx(可选)")} />
+                  </Form.Item>
+                </>
+              ),
+            }]}
+          />
           {isAWS && (
             <Form.Item name="endpoint" label={$t("自定义 Endpoint")} extra={$t("仅用于测试环境(如 LocalStack / moto),http 只允许 localhost")}>
               <Input placeholder={$t("留空使用 AWS 官方端点")} />

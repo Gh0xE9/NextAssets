@@ -144,6 +144,8 @@ github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.222 h1:H/qZ
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/common v1.3.222/go.mod h1:r5r4xbfxSaeR04b166HGsBa/R4U3SueirEUpXGuw+Q0=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.213 h1:eet+kYpHEHmg9bcgbu6pEz0TThLwfKYJTy940shAe1I=
 github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/cvm v1.3.213/go.mod h1:l/yPTxrd+vlmWosLVxJoB3dUjUV0/9n+5mxrmz0Au1c=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.213 h1:A69aoAML2bU2Xh4XYnl/YXbLiu+LWToU+ItJ0duNklY=
+github.com/tencentcloud/tencentcloud-sdk-go/tencentcloud/vpc v1.3.213/go.mod h1:OwVNlV8fIpE3hJQGmfk+Y/DFn2JHVZ7YJN+h1AG8BAY=
 github.com/tiendc/go-deepcopy v1.7.2 h1:Ut2yYR7W9tWjTQitganoIue4UGxZwCcJy3orjrrIj44=
 github.com/tiendc/go-deepcopy v1.7.2/go.mod h1:4bKjNC2r7boYOkD2IOuZpYjmlDdzjbpTRyCx+goBCJQ=
 github.com/twitchyliquid64/golang-asm v0.15.1 h1:SU5vSMR7hnwNxj24w34ZyCi/FmDZTkS4MhqMhdFk5YI=
