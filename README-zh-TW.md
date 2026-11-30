@@ -7,9 +7,9 @@
 
 ---
 
-- [简体中文](README.md)
+- [简体中文](README-zh-CN.md)
 - [繁體中文](README-zh-TW.md)
-- [English](README-en-US.md)
+- [English](README.md)
 - [조선어](README-ko-KP.md)
 
 ## 項目簡介

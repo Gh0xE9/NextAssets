@@ -1,29 +1,29 @@
-![](./docs/logo.png)
+# NextAssets
 
 ![Version](https://img.shields.io/badge/version-v0.0.1-2f6f9f?style=flat-square) ![Deployment](https://img.shields.io/badge/deployment-SaaS%20%7C%20On--Premise-2f6f9f?style=flat-square) ![Usage](https://img.shields.io/badge/usage-Authorized%20Testing%20Only-critical?style=flat-square) [![Stars](https://img.shields.io/github/stars/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/stargazers) [![Issues](https://img.shields.io/github/issues/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/issues)
 
-> **下一代全网攻击面分析平台，腾讯云/阿里云/AWS弹性全球分布式地区测绘、API接口分析、敏感信息分析、自动化漏洞攻击等平台**
+> A next-generation full-network attack surface analysis platform, providing globally distributed regional mapping, API interface analysis, sensitive information analysis, and automated vulnerability exploitation.
+
 
 ---
 
-- [简体中文](README.md)
+- [简体中文](README-zh-CN.md)
 - [繁體中文](README-zh-TW.md)
-- [English](README-en-US.md)
+- [English](README.md)
 - [조선어](README-ko-KP.md)
 
-# 项目简介
+## Introduction
 
-NextAssets 是一个面向企业网络安全人员与互联网情报分析人员的自动化资产发现与管理平台，支持多维度的网络空间测绘与资产管理，覆盖域名、IP、端口等核心信息。
+NextAssets is an automated asset discovery and management platform for cybersecurity practitioners and internet intelligence analysts. It supports multi-dimensional cyberspace mapping and asset management, covering core information such as domains, IPs, and ports.
+The platform provides HTTP/HTTPS scanning, security scanning, vulnerability scanning, component and fingerprint identification, automated Fuzzing, JavaScript security analysis, and SSL certificate analysis, enabling efficient cyberspace mapping and threat correlation analysis.
 
-平台提供 **HTTP/HTTPS 扫描、安全扫描、漏洞扫描、组件与指纹识别、自动化 Fuzzing、JavaScript 安全分析、SSL 证书分析等能力**，通过全球分布式弹性计算机进行扫描节点部署，并用于高效完成网络空间测绘与威胁关联分析。
+Collected scan results are automatically cleaned and deduplicated, and the system supports automated monitoring of SRC (Security Response Center) programs.
 
-系统会对采集到的扫描结果自动进行数据清洗与去重，并支持对 SRC（安全应急响应中心）项目的自动化监控。
+> PS: If this project looks familiar, you are right — any resemblance is purely coincidental.
 
-> PS：如果你觉得这个项目眼熟，那就对了！如有雷同，纯属巧合。
+An earlier version was written in Python, and it was pretty rough: https://github.com/Gh0xE9/NextAssets
 
-之前我用 Python 写过一个非常拉胯的版本：https://github.com/Gh0xE9/NextAssets
-
-版本已进化为 SaaS 版，我们提供授权用的资产测绘，详情请发送邮件 `contact@nextassets.example` 备注 **[测绘申请] XXX单位外部攻击面测绘**，下面为部分截图
+The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@nextassets.example` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
 
 ![](./docs/screen.jpg)
 
@@ -31,244 +31,341 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 
 ![](./docs/assets.jpg)
 
-## 界面截图(开源版)
+## Screenshots
 
-以下截图来自本仓库当前版本,运行在本机演示环境中:扫描目标都是本机起的服务,AWS 数据来自本机的 moto 模拟端点,不涉及真实云账号。界面语言默认跟随浏览器,也可以在右上角切换中文 / English。
+These screenshots are from the current version of this repository running in a local demo environment: every scan target is a service started on the same machine, and the AWS data comes from a local moto mock endpoint, not a real cloud account. The UI language defaults to English and can be switched between English and 中文 in the top-right corner.
 
 | | |
 | --- | --- |
-| ![登录页](./docs/images/zh/ui/01-login.png) | ![首页](./docs/images/zh/ui/02-dashboard.png) |
-| 登录页 | 首页 |
-| ![资产中心](./docs/images/zh/ui/03-assets.png) | ![资产详情](./docs/images/zh/ui/04-asset-detail.png) |
-| 资产中心 | 资产详情 |
-| ![任务详情与漏洞](./docs/images/zh/ui/05-task-detail.png) | ![定时复扫与变更记录](./docs/images/zh/ui/06-project-monitor.png) |
-| 任务详情与漏洞 | 定时复扫与变更记录 |
-| ![分布式节点](./docs/images/zh/ui/07-nodes.png) | ![通知设置(含通知语言)](./docs/images/zh/ui/08-notify-settings.png) |
-| 分布式节点 | 通知设置(含通知语言) |
-| ![AWS 资产同步](./docs/images/zh/ui/09-aws-settings.png) | ![同步后的 AWS 资产](./docs/images/zh/ui/10-aws-assets.png) |
-| AWS 资产同步 | 同步后的 AWS 资产 |
-| ![切换界面语言](./docs/images/zh/ui/11-language-switch.png) |  |
-| 切换界面语言 |  |
+| ![Sign-in page](./docs/images/en/ui/01-login.png) | ![Dashboard](./docs/images/en/ui/02-dashboard.png) |
+| Sign-in page | Dashboard |
+| ![Asset Center](./docs/images/en/ui/03-assets.png) | ![Asset detail](./docs/images/en/ui/04-asset-detail.png) |
+| Asset Center | Asset detail |
+| ![Task detail and findings](./docs/images/en/ui/05-task-detail.png) | ![Scheduled rescans and change history](./docs/images/en/ui/06-project-monitor.png) |
+| Task detail and findings | Scheduled rescans and change history |
+| ![Scanner nodes](./docs/images/en/ui/07-nodes.png) | ![Notification settings (with notification language)](./docs/images/en/ui/08-notify-settings.png) |
+| Scanner nodes | Notification settings (with notification language) |
+| ![AWS asset sync](./docs/images/en/ui/09-aws-settings.png) | ![Synced AWS assets](./docs/images/en/ui/10-aws-assets.png) |
+| AWS asset sync | Synced AWS assets |
+| ![Switching the UI language](./docs/images/en/ui/11-language-switch.png) |  |
+| Switching the UI language |  |
 
-## 功能特性
+## Product lifecycle
 
-### 扫描引擎
+The diagram below is the current product loop: create a project, attach scanner nodes, dispatch a scan, control it (pause, resume from a checkpoint, retry), file the results, watch for changes, notify, and export. AWS sync is an optional way to add EC2 instances and Elastic IPs to the same inventory.
 
-- **双引擎分布式扫描**:自研 NextAssets 测绘引擎(端口扫描 / 服务识别 / Web 探测 / 网站截图 / GeoIP-ASN 归属)+ 嵌入式 fscan 引擎(POC 扫描 / 弱口令爆破 / 指纹识别 / API 路由提取 / 站点敏感信息提取与爬虫),按任务自由选择
-- **目标切片分发**:大网段(/24+)与多目标列表自动展开并轮询切分,平均下发给所有在线节点,多引擎多任务并行扫描
-- **不限时任务**:任务默认无时间上限,直至完成或手动取消;实时进度百分比与逐条过程日志(开放端口 / 服务识别 / 弱口令 / POC 命中)全程回传
+![NextAssets lifecycle flowchart](./docs/images/en/lifecycle/flow.svg)
 
-### 分布式架构
+Every screenshot in this section is from the English UI of a local demo. Scan targets were services started on the same machine. AWS screenshots used a local moto mock endpoint, not a real cloud account.
 
-- **多云弹性节点**:基于腾讯云 / 阿里云 / AWS 等多个云进行全球分布式弹性计算节点下发,cloud-init 自动安装扫描器,节点开机即自动注册上线
-- **消息驱动**:NATS JetStream 持久化任务队列,节点注册 / 心跳 / Token 认证,断线自动重连,任务中断自动重投递
-- **节点并发可调**:单节点并发任务数可配置,多任务多引擎同时执行互不阻塞
+### 1. Sign in
 
-### 数据与可视化
+The interface defaults to English. You can still switch to 中文 from the control in the corner. In the English UI the product name is **NextAssets**.
 
-- **资产管理**:项目 → 任务 → 资产全链路;跨任务资产自动去重(hash 聚合),来源任务聚合标签,完整增删改查
-- **漏洞库**:弱口令、未授权访问、POC 命中自动入库,风险分级,来源任务可追溯
-- **DSL 检索**:`ip` / `domain` / `port` / `hash` / `country` 等语法精确与组合查询
-- **可视化**:站点关联图谱(任务-资产关系力导向图)、每日新增趋势、资产分布统计
-- **全量日志**:扫描过程日志逐行持久化到数据库,任务详情随时完整回看
+![Sign-in page](./docs/images/en/ui/01-login.png)
 
-### 部署与运维
+### 2. Create a project
 
-- **开箱即用**:`docker compose up -d` 一键拉起 PostgreSQL / Redis / NATS / 平台,数据库自动迁移,零配置文件
-- **配置可视化**:腾讯云凭证、公网 NATS 地址、扫描器镜像、默认扫描参数等全部入库,Web 界面在线修改
-- **截图取证**:Web 资产自动截图存档
-- **中英文界面**:前端完整支持简体中文 / English,默认跟随浏览器语言,右上角或登录页可切换;后端、扫描器与启动日志统一为英文;报告导出跟随界面语言,变化通知语言在「系统设置 → 通知」中选择
-- **AWS 资产源**:通过官方 AWS SDK for Go v2 只读同步 EC2 实例与弹性 IP 到资产中心,凭证加密存储,见下文「AWS 资产源」
+A project is the container for tasks, assets, monitoring, and exports.
 
-## Lite版本部署
+![Create a project](./docs/images/en/lite-deploy/15-project-create.png)
 
-下面是当前版本(平台 + 分布式扫描节点,全部本地构建镜像)从零部署的完整步骤。每一步的截图都来自一次真实部署:Debian 13 + Docker 26.1 + Compose 2.26,终端和浏览器都在同一台桌面上操作。截图中的口令、Token 和账户种子已打码。
+![Dashboard](./docs/images/en/ui/02-dashboard.png)
 
-### 0. 准备环境
+### 3. Configure scanner nodes
 
-- 一台 Linux 主机,已安装 Docker 和 Compose v2 插件(`docker compose version` 能输出版本)、`git`、`openssl`。
-- 需要用到的端口:Web `18080`(所有接口都需要登录);NATS `14222`(默认只绑定 `127.0.0.1`,远程节点接入时才需要对外开放)。
-- 构建镜像时需要访问 npm 与 Go 模块代理;国内网络可在 `.env` 中设置 `NPM_REGISTRY` / `GOPROXY`(见 `.env.example` 末尾)。
+Register a node, copy the connect info, and wait until the scanner is online.
 
-![准备环境](./docs/images/zh/lite-deploy/01-prerequisites.png)
+![Create a scanner node](./docs/images/en/lite-deploy/10-node-create.png)
 
-### 1. 拉取代码
+![Node connect information](./docs/images/en/lite-deploy/11-node-connect-info.png)
+
+![Node online](./docs/images/en/ui/07-nodes.png)
+
+### 4–5. Set targets, parameters, and dispatch the scan
+
+Enter authorized targets, choose engines and parameters, then confirm dispatch. Work is queued to online nodes.
+
+![Task targets](./docs/images/en/lite-deploy/16-task-targets.png)
+
+![Scan parameters](./docs/images/en/lite-deploy/17-task-params.png)
+
+![Confirm dispatch](./docs/images/en/lite-deploy/18-task-confirm.png)
+
+![Project tasks](./docs/images/en/lite-deploy/19-project-tasks.png)
+
+### 6. Run, pause, resume, checkpoint, and retry
+
+A running task can be paused and later resumed from a checkpoint. The task detail view shows progress and how many targets have already been checkpointed. Failed work can be retried, and System Settings → Default scan parameters controls automatic retries, backoff, and auto-resume after an interruption.
+
+![Task detail while running](./docs/images/en/ui/05-task-detail.png)
+
+![A running scan with Pause and a checkpoint count](./docs/images/en/lifecycle/06-pause-resume.png)
+
+![Task paused, ready to resume from the checkpoint](./docs/images/en/lifecycle/06-paused.png)
+
+![Automatic retry and auto-resume settings](./docs/images/en/lifecycle/06-retry.png)
+
+### 7. Assets and findings
+
+Ports, services, fingerprints, certificates, and findings are deduplicated into the project inventory.
+
+![Asset Center](./docs/images/en/ui/03-assets.png)
+
+![Asset detail](./docs/images/en/ui/04-asset-detail.png)
+
+### 8–9. Change monitoring and notifications
+
+Schedule rescans on a project, review change history, and send notifications when the surface moves. The notification language is set under System Settings → Notifications.
+
+![Scheduled rescans and change history](./docs/images/en/ui/06-project-monitor.png)
+
+![Notification settings](./docs/images/en/ui/08-notify-settings.png)
+
+### 10. Export reports
+
+Export the current project or task as Excel or PDF. The report language follows the UI language.
+
+![Export menu](./docs/images/en/lifecycle/10-export-menu.png)
+
+![After exporting a report](./docs/images/en/lifecycle/10-export-done.png)
+
+### AWS asset sync (optional)
+
+You can also sync AWS EC2 instances and Elastic IPs into the same project. The screenshots below used a local mock endpoint, not a real account.
+
+![AWS asset sync settings](./docs/images/en/ui/09-aws-settings.png)
+
+![Synced AWS assets](./docs/images/en/ui/10-aws-assets.png)
+
+
+## Features
+
+### Scanning Engines
+
+- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution) + an embedded fscan engine (POC scanning / brute forcing / fingerprinting / API route extraction / sensitive-info extraction & crawling), freely selectable per task
+- **Target slicing**: large CIDRs (/24+) and multi-target lists are expanded and round-robin sliced across all online nodes — multi-engine, multi-task parallel scanning
+- **Unlimited task duration**: tasks run with no time limit by default until completion or manual cancellation; live progress and per-event logs (open ports / services / weak credentials / POC hits) stream back in real time
+
+### Distributed Architecture
+
+- **Multi-cloud elastic nodes**: provision global elastic compute nodes on Tencent Cloud / Alibaba Cloud / AWS and more; cloud-init installs the scanner automatically and nodes register themselves on boot
+- **Message-driven**: NATS JetStream persistent task queues, node registration / heartbeats / token auth, automatic reconnection and task redelivery on interruption
+- **Adjustable concurrency**: per-node concurrent task count is configurable — multiple tasks and engines run without blocking each other
+
+### Data & Visualization
+
+- **Asset management**: project → task → asset pipeline; assets auto-deduplicated across tasks (hash aggregation) with source-task tags and full CRUD
+- **Vulnerability store**: weak credentials, unauthorized access and POC hits are stored automatically, risk-rated and traceable to their tasks
+- **DSL search**: exact and combined queries over `ip` / `domain` / `port` / `hash` / `country` and more
+- **Visualization**: site relation graph (task-asset force-directed graph), daily discovery trends, asset distribution stats
+- **Full logs**: scan process logs are persisted line-by-line to the database and fully reviewable in task details
+
+### Deployment & Operations
+
+- **Out of the box**: `docker compose up -d` boots PostgreSQL / Redis / NATS / platform with automatic DB migration and zero config files
+- **Visual configuration**: Tencent Cloud credentials, public NATS address, scanner image, default scan parameters — all stored in the database and editable in the web UI
+- **Screenshot evidence**: web assets are automatically screenshotted and archived
+- **English and Chinese UI**: the whole frontend is available in English and Simplified Chinese, defaults to English, and can be switched from the header or the sign-in page; backend, scanner and startup logs are in English; exported reports follow the UI language and the notification language is set under System Settings → Notifications
+- **AWS asset source**: read-only sync of EC2 instances and Elastic IPs into the Asset Center with the official AWS SDK for Go v2; credentials are encrypted at rest (see "AWS asset source" below)
+
+> Asset polling usage — use the command-line version first, it works better than the built-in one
+
+```bash
+# /etc/crontab
+0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
+```
+
+
+## Lite Deployment
+
+Step-by-step deployment of the current version (platform + distributed scanner nodes, all images built locally). Every screenshot comes from a real deployment on Debian 13 with Docker 26.1 and Compose 2.26, with the terminal and browser on the same desktop. Passwords, tokens and the account seed are redacted in the screenshots.
+
+### 0. Prerequisites
+
+- A Linux host with Docker and the Compose v2 plugin (`docker compose version` prints a version), `git` and `openssl`.
+- Ports: web `18080` (every API requires login); NATS `14222` (bound to `127.0.0.1` by default, only exposed when remote nodes connect).
+- Building the images needs access to npm and the Go module proxy; set `NPM_REGISTRY` / `GOPROXY` in `.env` to use mirrors (see the end of `.env.example`).
+
+![Prerequisites](./docs/images/en/lite-deploy/01-prerequisites.png)
+
+### 1. Clone
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
 ```
 
-![拉取代码](./docs/images/zh/lite-deploy/02-clone.png)
+![Clone](./docs/images/en/lite-deploy/02-clone.png)
 
-> 截图环境是从内网镜像仓库克隆的,内容与 GitHub 仓库同步后一致。
+> The screenshot clones from an internal mirror whose content matches the GitHub repository once synced.
 
-### 2. 配置 `.env`
+### 2. Configure `.env`
 
 ```bash
 cp .env.example .env
-# 四个基础设施口令换成随机长字符串
+# replace the four infrastructure passwords with long random strings
 for k in POSTGRES_PASSWORD REDIS_PASSWORD NATS_TOKEN NATS_SYS_PASSWORD; do
   sed -i "s/^$k=.*/$k=$(openssl rand -hex 24)/" .env
 done
-# NATS 节点级认证(auth callout)的账户密钥:第一行是种子(SA 开头),第二行是公钥(A 开头)
+# account key for per-node NATS auth (auth callout): line 1 is the seed (SA...), line 2 the public key (A...)
 docker run --rm natsio/nats-box nk -gen account -pubout > /tmp/nk.txt
 sed -i "s/^NATS_CALLOUT_SEED=.*/NATS_CALLOUT_SEED=$(sed -n 1p /tmp/nk.txt)/; s/^NATS_CALLOUT_ISSUER=.*/NATS_CALLOUT_ISSUER=$(sed -n 2p /tmp/nk.txt)/" .env
 rm -f /tmp/nk.txt
-# 加密保存云凭证、AI Key、通知 Webhook 的主密钥(请备份,丢失后已保存的密钥无法解密)
+# master key that encrypts cloud credentials, the AI key and notification webhooks (back it up; without it saved secrets cannot be decrypted)
 sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
 ```
 
-![配置 .env](./docs/images/zh/lite-deploy/03-env.png)
+![Configure .env](./docs/images/en/lite-deploy/03-env.png)
 
-| 变量 | 说明 |
+| Variable | Purpose |
 | --- | --- |
-| `POSTGRES_PASSWORD` / `REDIS_PASSWORD` | 数据库与 Redis 口令,必填 |
-| `NATS_TOKEN` | 平台自身连接 NATS 的口令(NATS 用户 `platform`),必填 |
-| `NATS_SYS_PASSWORD` | NATS 系统账户口令,平台用它在删除节点或重置 Token 时断开该节点的连接,必填 |
-| `NATS_CALLOUT_SEED` / `NATS_CALLOUT_ISSUER` | 节点级凭据的签发密钥,必填。有 Go 环境也可用 `cd backend && go run . gen-nats-key` 生成 |
-| `ADMIN_USER` / `ADMIN_PASSWORD` | 管理员账号。`ADMIN_PASSWORD` 留空时首次启动随机生成,并强制首次登录后修改 |
-| `SECRET_KEY` | 敏感配置的加密主密钥,建议设置 |
-| `WEB_BIND` / `WEB_PORT` | Web 监听,默认 `0.0.0.0:18080`;只给本机用可改为 `127.0.0.1` |
-| `NATS_BIND` / `NATS_PORT` | NATS 监听,默认 `127.0.0.1:14222` |
-| `SCANNER_NODE_ID` / `SCANNER_NODE_TOKEN` | 本机扫描节点的凭据,第 6 步再填 |
+| `POSTGRES_PASSWORD` / `REDIS_PASSWORD` | Database and Redis passwords, required |
+| `NATS_TOKEN` | Password the platform itself uses for NATS (NATS user `platform`), required |
+| `NATS_SYS_PASSWORD` | NATS system account password, used to disconnect a node when it is deleted or its token is reset, required |
+| `NATS_CALLOUT_SEED` / `NATS_CALLOUT_ISSUER` | Signing key for per-node credentials, required. With Go installed you can also run `cd backend && go run . gen-nats-key` |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | Admin account. If `ADMIN_PASSWORD` is empty a random password is generated on first start and must be changed at first login |
+| `SECRET_KEY` | Master key for encrypting sensitive settings, recommended |
+| `WEB_BIND` / `WEB_PORT` | Web listener, default `0.0.0.0:18080`; use `127.0.0.1` for local-only access |
+| `NATS_BIND` / `NATS_PORT` | NATS listener, default `127.0.0.1:14222` |
+| `SCANNER_NODE_ID` / `SCANNER_NODE_TOKEN` | Credentials of the local scanner node, filled in at step 6 |
 
-### 3. 构建本地镜像
+### 3. Build the images
 
-镜像全部从源码本地构建(`nextassets-platform` 含前端与后端,`nextassets-scanner` 是扫描节点),不依赖 Docker Hub 上的预构建镜像。
+All images are built locally from source (`nextassets-platform` contains the frontend and backend, `nextassets-scanner` is the scanner node); no prebuilt Docker Hub images are needed.
 
 ```bash
 docker compose --profile agent build
 docker images | grep nextassets
 ```
 
-![构建镜像](./docs/images/zh/lite-deploy/04-build-images.png)
+![Build images](./docs/images/en/lite-deploy/04-build-images.png)
 
-### 4. 启动
+### 4. Start
 
 ```bash
 docker compose up -d
 docker compose ps
 ```
 
-平台由 4 个服务组成:PostgreSQL 16、Redis 7、NATS 2(JetStream + 节点级认证)、平台后端。首次启动会自动建表与迁移。
+The platform consists of 4 services: PostgreSQL 16, Redis 7, NATS 2 (JetStream + per-node auth) and the platform backend. Tables and migrations are created automatically on first start.
 
-![启动服务](./docs/images/zh/lite-deploy/05-compose-up.png)
+![Start](./docs/images/en/lite-deploy/05-compose-up.png)
 
-### 5. 首次登录并修改密码
+### 5. First login and password change
 
-`ADMIN_PASSWORD` 留空时,初始密码只打印在后端首次启动的日志里:
+With `ADMIN_PASSWORD` empty, the initial password is printed only in the backend log of the first start:
 
 ```bash
 docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
-![初始密码日志](./docs/images/zh/lite-deploy/06-admin-password-log.png)
+![Initial password in the log](./docs/images/en/lite-deploy/06-admin-password-log.png)
 
-浏览器打开 `http://<服务器 IP>:18080`,用 `admin` 和初始密码登录:
+Open `http://<server IP>:18080` and sign in as `admin` with the initial password:
 
-![登录页](./docs/images/zh/lite-deploy/07-login.png)
+![Login](./docs/images/en/lite-deploy/07-login.png)
 
-使用初始密码登录后会强制弹出「修改管理员密码」,改完才能继续使用:
+After signing in with the generated password, a "Change admin password" dialog is forced before anything else can be used:
 
-![强制修改密码](./docs/images/zh/lite-deploy/08-force-change-password.png)
+![Forced password change](./docs/images/en/lite-deploy/08-force-change-password.png)
 
-![首页](./docs/images/zh/lite-deploy/09-dashboard.png)
+![Dashboard](./docs/images/en/lite-deploy/09-dashboard.png)
 
-### 6. 添加扫描节点并接入
+### 6. Add and connect a scanner node
 
-1. 「分布式节点」页点击「添加节点」,填写节点名称后点「创建并生成接入命令」:
+1. On the "Nodes" page click "Add node", enter a name and click "Create and generate connect command":
 
-   ![添加节点](./docs/images/zh/lite-deploy/10-node-create.png)
+   ![Add node](./docs/images/en/lite-deploy/10-node-create.png)
 
-2. 弹窗里给出节点 ID、节点 Token 和启动命令。**Token 只显示这一次**,平台只保存哈希;遗失后可在节点操作里「重置 Token」。每个节点使用独立的 NATS 凭据(用户 `node-<ID>`,密码即节点 Token),只能访问自己的任务、结果、心跳和取消通道;删除节点或重置 Token 后平台会立即断开它的连接。
+2. The dialog shows the node ID, the node token and the start command. **The token is shown only once**; the platform stores only its hash, and a lost token can be reset from the node actions. Each node uses its own NATS credentials (user `node-<ID>`, password = node token) and can only access its own task, result, heartbeat and cancel subjects; deleting a node or resetting its token disconnects it immediately.
 
-   ![接入信息](./docs/images/zh/lite-deploy/11-node-connect-info.png)
+   ![Connect info](./docs/images/en/lite-deploy/11-node-connect-info.png)
 
-3. **本机节点**(和平台同一台机器,走 compose 内网):把节点 ID 和 Token 写进 `.env` 后启动 `scanner` 服务。
+3. **Local node** (same machine as the platform, over the compose network): put the node ID and token into `.env` and start the `scanner` service.
 
    ```bash
    # .env
-   SCANNER_NODE_ID=<弹窗中的节点 ID>
-   SCANNER_NODE_TOKEN=<弹窗中的 Token>
+   SCANNER_NODE_ID=<node ID from the dialog>
+   SCANNER_NODE_TOKEN=<token from the dialog>
 
    docker compose --profile agent up -d scanner
    docker compose logs scanner | tail
    ```
 
-   日志出现 `connected to NATS` 和 `subscribed to task subject: scan.tasks.<ID>` 即接入成功:
+   The node is connected once the log shows it connected to NATS and subscribed to `scan.tasks.<ID>`:
 
-   ![启动本机节点](./docs/images/zh/lite-deploy/12-scanner-up.png)
+   ![Start the local node](./docs/images/en/lite-deploy/12-scanner-up.png)
 
-   回到「分布式节点」页,节点状态变为「在线」:
+   Back on the "Nodes" page the node is "Online":
 
-   ![节点在线](./docs/images/zh/lite-deploy/13-node-online.png)
+   ![Node online](./docs/images/en/lite-deploy/13-node-online.png)
 
-4. **远程节点**(其他机器):先在「系统设置 → 扫描节点」填写节点接入地址(例如 `nats://<平台公网 IP>:14222`),把 `.env` 中 `NATS_BIND` 改为 `0.0.0.0` 后执行 `docker compose up -d nats`,并在防火墙中只放行扫描节点 IP;然后在扫描机器上执行弹窗中的「Docker」或「二进制」启动命令。
+4. **Remote nodes** (other machines): set the node connect address under "System Settings → Scanner nodes" (for example `nats://<platform public IP>:14222`), change `NATS_BIND` to `0.0.0.0` in `.env`, run `docker compose up -d nats`, and allow only the scanner IPs in your firewall. Then run the "Docker" or "Binary" start command from the dialog on the scanning machine.
 
-**GeoLite2 说明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不随仓库分发。需要 ASN 与地理位置识别时请自行下载,放到 `./scanner/mmdb/`(scanner 容器以只读方式挂载到 `/app/mmdb`);不放也能正常扫描。
+**GeoLite2 note**: due to the MaxMind EULA, GeoLite2-City.mmdb / GeoLite2-ASN.mmdb are not distributed with this repository. For ASN and geolocation data, download them yourself and place them in `./scanner/mmdb/` (mounted read-only at `/app/mmdb` in the scanner container); scanning works without them.
 
-### 7. 创建第一个项目并扫描
+### 7. First project and scan
 
-> 只扫描你拥有或已获授权的目标。下面的演示目标是在 compose 内网里临时起的一个 nginx 容器。
+> Only scan targets you own or are authorized to test. The demo target below is a temporary nginx container on the compose network.
 
 ```bash
 docker run -d --name demo-web --network nextassets_default nginx:alpine
 docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
 ```
 
-![演示目标](./docs/images/zh/lite-deploy/14-demo-target.png)
+![Demo target](./docs/images/en/lite-deploy/14-demo-target.png)
 
-1. 「项目管理」→「新建项目」:
+1. "Projects" → "New project":
 
-   ![新建项目](./docs/images/zh/lite-deploy/15-project-create.png)
+   ![New project](./docs/images/en/lite-deploy/15-project-create.png)
 
-2. 进入项目,点「创建任务」。第一步粘贴目标(IP、网段、域名、URL 混合粘贴,自动识别):
+2. Open the project and click "Create task". Step 1: paste targets (IPs, CIDRs, domains and URLs can be mixed and are detected automatically):
 
-   ![填写目标](./docs/images/zh/lite-deploy/16-task-targets.png)
+   ![Targets](./docs/images/en/lite-deploy/16-task-targets.png)
 
-3. 第二步选择引擎和参数:端口预设、并发、超时;NextAssets 引擎还可以开启网站截图、目录探测(内置小字典,限速)和同源爬虫:
+3. Step 2: engine and parameters — port preset, concurrency, timeout; the NextAssets engine can also take screenshots, run directory probing (small built-in wordlist, rate limited) and a same-origin crawler:
 
-   ![扫描参数](./docs/images/zh/lite-deploy/17-task-params.png)
+   ![Parameters](./docs/images/en/lite-deploy/17-task-params.png)
 
-4. 第三步确认后「确认下发」:
+4. Step 3: review the summary and click "Dispatch":
 
-   ![确认下发](./docs/images/zh/lite-deploy/18-task-confirm.png)
+   ![Confirm](./docs/images/en/lite-deploy/18-task-confirm.png)
 
-5. 任务完成后可以在项目、任务详情和资产详情中查看结果;任务支持暂停、恢复、断点续扫和失败自动重试,项目页右上角可导出 Excel / PDF 报告,「监控与变更」页可开启定时复扫与钉钉 / 飞书 / 企业微信 / Webhook 通知。
+5. When the task finishes, results are available on the project, task detail and asset detail pages. Tasks can be paused, resumed from checkpoint and retried automatically on failure; the project page can export Excel / PDF reports, and its "Monitoring & changes" tab enables scheduled rescans with DingTalk / Feishu / WeCom / Webhook notifications.
 
-   ![项目任务](./docs/images/zh/lite-deploy/19-project-tasks.png)
+   ![Project tasks](./docs/images/en/lite-deploy/19-project-tasks.png)
 
-   ![任务详情](./docs/images/zh/lite-deploy/20-task-detail.png)
+   ![Task detail](./docs/images/en/lite-deploy/20-task-detail.png)
 
-   ![资产详情](./docs/images/zh/lite-deploy/21-asset-detail.png)
+   ![Asset detail](./docs/images/en/lite-deploy/21-asset-detail.png)
 
-### 8. 常见问题排查
+### 8. Troubleshooting
 
 ```bash
-docker compose --profile agent ps -a                      # 各服务状态
+docker compose --profile agent ps -a                      # service status
 docker compose exec -T backend wget -qO- http://nats:8222/healthz
-docker compose logs --tail 50 backend                     # 平台日志
-docker compose logs --tail 50 scanner                     # 节点日志
+docker compose logs --tail 50 backend                     # platform log
+docker compose logs --tail 50 scanner                     # node log
 ```
 
-![排查命令](./docs/images/zh/lite-deploy/22-troubleshooting.png)
+![Troubleshooting](./docs/images/en/lite-deploy/22-troubleshooting.png)
 
-- **`docker compose` 提示「请在 .env 中设置 …」**:对应变量为空,回到第 2 步补齐。
-- **`backend` 反复重启,日志里是 `Redis connection failed: … i/o timeout`(或 NATS 连接超时)**:容器之间网络不通,通常是宿主机防火墙拦截了 Docker 网桥的转发。用 `iptables -S FORWARD`(以及 `iptables-legacy -S FORWARD`)检查是否默认 DROP,放行 Docker 网桥(`br-*`)的转发后重启。
-- **构建在 `pnpm install` 阶段报 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`**:代码过旧,`git pull` 到最新版本后重新构建。
-- **节点一直「未接入」**:看 `docker compose logs scanner`。出现 `Authorization Violation` 说明 ID 或 Token 不对(Token 只显示一次,可在节点操作中重置后更新 `.env` 再 `docker compose --profile agent up -d scanner`);远程节点还要检查节点接入地址、`NATS_BIND` 和防火墙。
-- **找不到初始密码**:初始密码只在首次初始化的日志里出现一次。还没有数据时,可以 `docker compose down -v` 清空数据卷后重新 `up -d`(会删除全部数据)。
-- **PDF 报告无法生成**:平台镜像已内置中文字体;自行编译运行时请安装 `wqy-zenhei` 等 TrueType 中文字体,或设置 `NEXTASSETS_PDF_FONT` 指向 `.ttf` / `.ttc` 文件。
-- **升级**:`git pull && docker compose --profile agent build && docker compose --profile agent up -d`。
+- **`docker compose` says a variable must be set in `.env`**: that variable is empty; go back to step 2.
+- **`backend` keeps restarting with `Redis connection failed: … i/o timeout` (or a NATS timeout)**: containers cannot reach each other, usually because the host firewall blocks forwarding on the Docker bridge. Check `iptables -S FORWARD` (and `iptables-legacy -S FORWARD`) for a default DROP policy, allow forwarding for the Docker bridges (`br-*`) and restart.
+- **The build fails at `pnpm install` with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`**: the checkout is outdated; `git pull` and rebuild.
+- **A node stays "Not connected"**: check `docker compose logs scanner`. `Authorization Violation` means the ID or token is wrong (the token is shown once; reset it from the node actions, update `.env` and run `docker compose --profile agent up -d scanner`). For remote nodes also check the connect address, `NATS_BIND` and the firewall.
+- **Lost the initial password**: it appears only once in the log of the first initialization. If there is no data yet, `docker compose down -v` removes the volumes and `up -d` initializes again (this deletes all data).
+- **PDF reports fail**: the platform image ships a CJK font; when running a self-built binary, install a TrueType CJK font such as `wqy-zenhei` or point `NEXTASSETS_PDF_FONT` to a `.ttf` / `.ttc` file.
+- **Upgrade**: `git pull && docker compose --profile agent build && docker compose --profile agent up -d`.
 
-**业务配置存放在数据库 `system_settings` 表,在「系统设置」页面修改**:默认扫描参数、失败重试与中断续扫、变化通知渠道、扫描节点镜像与接入地址(`platform.public_nats_url`)、腾讯云凭证、AWS 凭证、AI 助手接口、通知语言。密钥类配置只写不读,设置 `SECRET_KEY` 后加密存储。
+**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, failure retry and interrupted-task resume, notification channels, scanner image and node connect address (`platform.public_nats_url`), Tencent Cloud credentials, AWS credentials, the AI assistant endpoint and the notification language. Secrets are write-only and are encrypted at rest when `SECRET_KEY` is set.
 
-### AWS 资产源(EC2 / 弹性 IP)
+### AWS asset source (EC2 / Elastic IP)
 
-平台可以把 AWS 账号里的 EC2 实例和弹性 IP 同步为资产,使用官方 AWS SDK for Go v2,只调用只读接口 `ec2:DescribeInstances`、`ec2:DescribeAddresses`、`ec2:DescribeRegions`。
+The platform can import EC2 instances and Elastic IPs from an AWS account as assets. It uses the official AWS SDK for Go v2 and only calls the read-only APIs `ec2:DescribeInstances`, `ec2:DescribeAddresses` and `ec2:DescribeRegions`.
 
-1. 在 IAM 中单独建一个用户,只授予下面的最小权限策略(这几个 Describe 操作不支持资源级权限,`Resource` 只能是 `*`):
+1. Create a dedicated IAM user with only this minimal policy (these Describe actions do not support resource-level permissions, so `Resource` must be `*`):
 
 ```json
 {
@@ -288,56 +385,63 @@ docker compose logs --tail 50 scanner                     # 节点日志
 }
 ```
 
-2. 「系统设置 → AWS」填写 Access Key ID、Secret Access Key 和同步区域(逗号分隔,例如 `us-east-1,ap-northeast-1`)。两个密钥只写不读,设置 `SECRET_KEY` 后以 AES-GCM 加密入库;平台只使用这里保存的密钥,不读取宿主机的环境变量或 `~/.aws`。
-3. 点「测试连接」,可选一个项目,再点「立即同步」。运行中的实例和已绑定的弹性 IP 记为在线,已停止的实例和未绑定的弹性 IP 记为离线;同一 IP 与扫描结果合并为同一条资产,标签为 `aws`、`ec2`/`eip` 和区域。
+2. Under System Settings → AWS, enter the Access Key ID, the Secret Access Key and the regions to sync (comma-separated, e.g. `us-east-1,ap-northeast-1`). Both keys are write-only and are stored AES-GCM encrypted when `SECRET_KEY` is set; only the keys saved here are used, never environment variables or `~/.aws` on the platform host.
+3. Click Test connection, optionally pick a project, then Sync now. Running instances and associated Elastic IPs are online; stopped instances and unassociated Elastic IPs are offline. An IP that is also found by a scan is merged into the same asset, tagged `aws`, `ec2`/`eip` and the region.
 
-![AWS 资产同步](./docs/images/zh/ui/09-aws-settings.png)
+![AWS asset sync](./docs/images/en/ui/09-aws-settings.png)
 
-导入本身不发起扫描,只扫描你拥有或已获授权的地址。接口、导入规则和测试方法见 [docs/aws.zh-CN.md](docs/aws.zh-CN.md)。
+Importing does not scan anything; only scan addresses you own or are authorized to test. API, import rules and tests: [docs/aws.md](docs/aws.md).
 
-### 架构说明
+## Local Development
 
-系统分为两大部分：**平台**（Go 后端 + 内嵌前端的单体服务，态势聚合与任务调度）和**扫描器**（分布式探针 Agent）。
+- Backend: Go 1.27.4+, `go run .` (requires a reachable PostgreSQL / Redis / NATS).
+- Frontend: pnpm 12 + Node 22, `pnpm install && pnpm dev`; the `pnpm build` output is embedded into the Go binary (`dict/`) when packaging.
+
+## Architecture
+
+The system consists of two major parts: the **platform** (a single Go backend with an embedded frontend, handling situation aggregation and task dispatch) and the **scanner** (a distributed probe agent).
 
 ![image-20250709001409876](./docs/image-20250709001409876.png)
 
-- 平台：Web UI、资产管理、语法搜索、系统设置，全部业务配置存于数据库；通过 NATS（JetStream）向扫描节点分发任务并回收结果。
-- 扫描器：`nextassets_scanner agent` 模式启动，连接 NATS 接收任务，双引擎设计 —— `nextassets` 自研引擎（端口扫描 / HTTP 探测 / 截图 / GeoIP）+ `fscan` 嵌入式 SDK 引擎（弱口令 / POC / 服务识别）。
-- 节点管理：在 Web 界面统一管理扫描节点，并支持腾讯云 CVM 弹性节点一键拉起 / 销毁。
-- 任务模型：项目 → 任务的层级结构，资产跨任务自动去重，并保留来源任务标记。
+- Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
+- Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP) plus the embedded `fscan` SDK engine (weak passwords / POC / service identification).
+- Node management: scanner nodes are managed centrally in the web UI, with one-click Tencent Cloud CVM elastic node provisioning / destruction.
+- Task model: a project → task hierarchy, with assets automatically deduplicated across tasks while keeping their source-task tags.
 
-扫描器独立运行，可以分布式部署到不同机器上，只要能回连平台的 NATS 地址即可。
+The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as it can reach the platform's NATS address.
 
-我自己的扫描配置：从 Amazon、Vultr 之类的厂商各弄了三台 VPS，节点分布在日本、美国、新加坡，以及中国香港、中国台湾等地区。扫描任务从这些节点发起，数据最终汇总回一台服务器。
+My own scanning setup: three VPS each from providers such as Amazon and Vultr, with nodes in Japan, the United States, Singapore, as well as Hong Kong, China and Taiwan, China. Scan tasks are launched from these nodes and the data is aggregated back to a single server.
 
-### 语法指南
+## Syntax Guide
 
-首页有一个搜索框，输入对应语法即可检索资产。
+There is a search box on the homepage; enter the corresponding syntax to search for assets.
 
-> 搜索
+> Search
 
 ![image-20250713162049187](./docs/image-20250713162049187.png)
 
-- 语法明细
+- Syntax details
 
 ```bash
-ip	查询资产IP	ip="116.62.191.10"
-ip.port	端口 (context.ports)	支持 IN、=、!=
-domain	域名	domain="example.com"
-hash	资产hash	hash="c4ca4238a0b923820dcc509a6f75849b"
-country	国家	country="cn"
-province	省份	province="福建"
-create_time	创建时间	create_time>="1989-01-01"
-update_time	更新时间	update_time>="1989-01-01"
+ip	Query asset IP	ip="116.62.191.10"
+ip.port	Port (context.ports)	Supports IN, =, !=
+domain	Domain name	domain="example.com"
+hash	Asset hash	hash="c4ca4238a0b923820dcc509a6f75849b"
+country	Country	country="cn"
+province	Province	province="福建"
+create_time	Creation time	create_time>="1989-01-01"
+update_time	Update time	update_time>="1989-01-01"
 ```
 
-### 数据展示
+## Data Display
 
-> 态势大屏
+> The screenshots in this section are from the SaaS edition and show its Chinese UI. For the current open-source UI in English see [Screenshots](#screenshots).
+
+> Situation dashboard
 
 ![image-20250713164642611](./docs/image-20250713164642611.png)
 
-> 数据展示
+> Data display
 
 ![image-20250714132631395](./docs/image-20250714132631395.png)
 
@@ -349,27 +453,27 @@ update_time	更新时间	update_time>="1989-01-01"
 
 ![image-20250713160959980](./docs/image-20250713160959980.png)
 
-> 敏感信息识别
+> Sensitive information identification
 
 ![image-20250713164757443](./docs/image-20250713164757443.png)
 
-> 站点截图
+> Site screenshots
 
 ![image-20250713164829394](./docs/image-20250713164829394.png)
 
-> 资产归纳整理
+> Asset summary and organization
 
 ![image-20250713164940913](./docs/image-20250713164940913.png)
 
-> 风险路径识别
+> Risk path identification
 
 ![image-20250713164838437](./docs/image-20250713164838437.png)
 
-图不传了，打码好累的说
+Not uploading any more images — masking them is exhausting.
 
-### 论文参考
+## Paper References
 
-> 感谢各位专家提供的论文，本人在阅读完后发现什么都不懂，但还是硬着头皮写了出来，所以才会有很多bug
+> Thanks to all the experts for the papers. After reading them I realized I understood nothing, but I still forced myself to write this anyway — hence all the bugs.
 
 - CHEN Qing, LI Han, DU Yuejin, ZHANG Yirong, . Practice and thinking of cyberspace surveying and mapping technology[J]. Information and Communications Technology and Policy, 2021, 47(8): 30-38.
 - 周杨,徐青,罗向阳,刘粉林,张龙,胡校飞.网络空间测绘的概念及其技术体系的研究[J].计算机科学,2018,45(5):1-7.
@@ -377,7 +481,7 @@ update_time	更新时间	update_time>="1989-01-01"
 - 绿盟科技《网络空间地图测绘理论体系白皮书》https://www.shujiaowang.cn/uploads/20230702/db8df40f3c9a663ddd9ff1e203489940.pdf
 - [ 全球网络空间测绘地图研究综述](https://jcs.iie.ac.cn/ch/reader/view_reference.aspx?pcid=5B3AB970F71A803DEACDC0559115BFCF0A068CD97DD29835&cid=8240383F08CE46C8B05036380D75B607&jid=09F0A586465924BAA255CE91FDD7C7DF&aid=E21E6737789C2A772C2343BD4521F616&yid=B6351343F4791CA3&vid=2B25C5E62F83A049&iid=94C357A881DFC066&sid=CA4FD0336C81A37A&eid=B31275AF3241DB2D)[J].微型机与应用
 
-# 法律 && 免责声明
+## Legal && Disclaimer
 
-如果您下载、安装、使用、修改本工具及相关代码，即表明您信任本工具，在使用本工具时造成对您自己或他人任何形式的损失和伤害，我们不承担任何责任，如您在使用本工具的过程中存在任何非法行为，您需自行承担相应后果，我们将不承担任何法律及连带责任，请您务必审慎阅读、充分理解各条款内容，特别是免除或者限制责任的条款，并选择接受或不接受，除非您已阅读并接受本协议所有条款，否则您无权下载、安装或使用本工具，您的下载、安装、使用等行为即视为您已阅读并同意上述协议的约束，非引战，非水军，非反串，仅为个人感想，合法合宪，无任何衍生含义内容，不代表任何其他团体、个人，无任何隐喻，暗示，反串，碰瓷，蹭热度等想法。本人家庭和睦安康、无任何心理或精神疾病，智力正常完整接受了九年义务教育。本人观点及言论仅代表我个人一点浅薄的看法，非专业学术内容仅为个人理解，部分内容仅为猜测，不代表实际情况，与本人所在群体、父母亲朋、所在国家、省、市、地区无关，如有不同观点欢迎礼貌讨论、指正。本言论不含有对任何群体的歧视，不含有任何挑起对立的含义。本人认知范围浅薄，无专业团队，内容偏个人想法，如有误会歧义欢迎指正。如有疑惑欢迎私信质疑，本人会尽量——回复，未回复也可能是手滑没看到。本人使用字体为免费开源字体，无任何恶意侵权行为，评论中如果引用、化用了他人观点我会尽量表明出处，如有侵权请证明关联性，本人会尽快处理。本人的表达能力一般，如果文字过于欠揍绝非恶意鄙视某个人、团体、组织、群体。评论区其他网友的意见不代表本人想法，不代表本人意思，如有点赞到您不认可的内容纯属手滑，绝非故意针对你个人或你所在群体、团体、组织。本人神经天马行空，常常脱离常识，如有歧义欢迎指正。本人为地球人，热爱地球文化文明，严格遵守所在地区的法律法规，绝无任何反人类倾向，本人承诺未向三体发送过地球坐标，未向任何外星人、异次元文明、平行宇宙、其它宇宙、平行宇宙透露过地球信息。本人个人性别为男性，尊重男性、女性和其他性少数群体，坚定支持男女平等，男女两字的排序不分前后。尊重人权，不种族歧视，不地域黑。本人用词较为偏向网络口语，绝无任何恶意，绝无任何将严肃话题娱乐话的意图。本人承诺热爱动物、植物、对人体和自然环境有益的、无害的微生物，如若把人比喻成某种动物、植物或微生物仅为通俗调侃，绝无任何践踏人类人格、尊严、人权等意图，也绝无歧视该动物、植物、微生物的意图。本人素质为平均素质，发表言论不具备任何专业性，仅供参考。本人对自己发表内容会负所有责任。如看不惯可以拉黑处理。
-。
+If you download, install, use, or modify this tool and its related code, you indicate that you trust this tool. We assume no liability for any form of loss or damage caused to yourself or to others while using this tool. If you engage in any illegal conduct in the course of using it, you bear the corresponding consequences yourself, and we will not bear any legal or joint liability. Please read carefully and fully understand every clause, especially those that exempt or limit liability, and choose whether to accept them. Unless you have read and accepted all the clauses of this agreement, you are not entitled to download, install, or use this tool; your downloading, installation, or use is deemed to mean that you have read and agreed to be bound by the above. This is not flame-bait, not paid posting, not irony; it is merely a personal opinion, lawful and constitutional, carrying no derivative meaning and representing no other group or individual, with no metaphors, hints, irony, provocation, or attempts to ride on trends. The author's family is harmonious and healthy; the author has no mental or psychological illness, has normal intelligence, and has completed the full nine-year compulsory education. The views and statements here represent only the author's own shallow personal opinion; they are not professional academic content but personal understanding, and parts of them are mere speculation that do not reflect actual circumstances; they are unrelated to any group the author belongs to, to parents or relatives, or to the country, province, city, or region. Different views are welcome in polite discussion and correction. This statement contains no discrimination against any group and no intent to provoke opposition. The author's cognitive range is shallow, there is no professional team, and the content is personal in nature; any misunderstanding or ambiguity is welcome to be pointed out. Questions are welcome via private message, and the author will try to reply to each one; a missing reply may simply be an overlooked slip. The font used is a free, open-source font and involves no malicious infringement; if quotations or adaptations of others' views appear in the comments, the author will try to indicate the source; if infringement is claimed, please demonstrate the connection and the author will handle it promptly. The author's expressive ability is average; if the wording is overly irritating, it is by no means malicious contempt toward any person, group, organization, or community. Opinions of other commenters do not represent the author's views or intentions; if a liked piece of content is not to your approval, it was a slip of the hand, not a deliberate attack on you or your group, organization, or community. The author's mind wanders freely and often departs from common sense; any ambiguity is welcome to be corrected. The author is an Earthling, loves Earth's culture and civilization, strictly abides by the laws and regulations of the region, and has absolutely no anti-human tendencies; the author promises never to have sent Earth's coordinates to the Three-Body civilization, nor to have disclosed information about Earth to any extraterrestrial, extra-dimensional, parallel-universe, or other-universe civilization. The author's gender is male; the author respects men, women, and other sexual minorities, firmly supports gender equality, and the order of the words "men" and "women" implies no priority. The author respects human rights, does not discriminate by race, and does not engage in regional prejudice. The author's wording leans toward internet colloquialism, is entirely without malice, and has no intention of turning serious topics into entertainment. The author promises to love animals, plants, and microorganisms that are beneficial or harmless to the human body and the natural environment; if a person is compared to an animal, plant, or microorganism, it is only a colloquial joke, with no intent to trample human personality, dignity, or human rights, and no intent to discriminate against that animal, plant, or microorganism. The author's quality is average, and the published content carries no professionalism and is for reference only. The author takes full responsibility for the content published. If you dislike it, feel free to block.
+.
