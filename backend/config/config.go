@@ -57,7 +57,7 @@ func envOrDefaultInt(key string, def int) int {
 func Init() {
 	Cfg = &Config{
 		Server: Server{
-			Host: envOrDefault("NEXTASSETS_SERVER_HOST", "0.0.0.0"),
+			Host: envOrDefault("NEXTASSETS_SERVER_HOST", "127.0.0.1"),
 			Port: envOrDefaultInt("NEXTASSETS_SERVER_PORT", 8080),
 		},
 		Mysql: Mysql{

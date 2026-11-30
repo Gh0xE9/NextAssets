@@ -1,20 +1,23 @@
 package main
 
 import (
-	"context"
 	"embed"
-	"encoding/json"
 	"fmt"
-	"github.com/Gh0xE9/NextAssets/backend/api/v1"
-	"github.com/Gh0xE9/NextAssets/backend/biz/node"
-	"github.com/Gh0xE9/NextAssets/backend/biz/service"
-	"github.com/Gh0xE9/NextAssets/backend/config"
-	data "github.com/Gh0xE9/NextAssets/backend/db"
 	"io/fs"
+	"log"
+	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Gh0xE9/NextAssets/backend/api/v1"
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
+	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	"github.com/Gh0xE9/NextAssets/backend/config"
+	data "github.com/Gh0xE9/NextAssets/backend/db"
+	"github.com/Gh0xE9/NextAssets/backend/middleware"
 
 	"github.com/gin-gonic/gin"
 )
@@ -79,41 +82,31 @@ func main() {
 	// 启动 NATS 结果/心跳消费者与节点离线 sweeper
 	node.StartConsumers(db)
 
-	go func() {
-		assetSvc := service.NewAssetService(data.NewAssetRepo(db))
-		ctx := context.Background()
-		redisCli := data.RedisClient()
+	// 旧版本明文存储的节点 token 迁移为哈希
+	node.MigrateNodeTokens(db)
 
-		//_, _ = assetSvc.GetFullStats()
-		// dashboard 概览
-		if overview, err := assetSvc.GetDashboardOverview(); err == nil {
-			if b, err := json.Marshal(overview); err == nil {
-				_ = redisCli.Set(ctx, "dashboard:overview", b, 1*time.Hour).Err()
-			}
-		}
-		// dashboard 趋势
-		if trends, err := assetSvc.GetDashboardTrends(); err == nil {
-			if b, err := json.Marshal(trends); err == nil {
-				_ = redisCli.Set(ctx, "dashboard:trends", b, 24*time.Hour).Err()
-			}
-		}
-		// dashboard 地理
-		if geo, err := assetSvc.GetDashboardGeographic(); err == nil {
-			if b, err := json.Marshal(geo); err == nil {
-				_ = redisCli.Set(ctx, "dashboard:geographic", b, 24*time.Hour).Err()
-			}
-		}
-		// dashboard 安全
-		if sec, err := assetSvc.GetDashboardSecurity(); err == nil {
-			if b, err := json.Marshal(sec); err == nil {
-				_ = redisCli.Set(ctx, "dashboard:security", b, 24*time.Hour).Err()
-			}
-		}
-	}()
+	// 管理员账号与会话签名密钥
+	authSvc, err := auth.Init(db)
+	if err != nil {
+		panic("登录模块初始化失败: " + err.Error())
+	}
 
-	r := gin.Default()
+	if os.Getenv("GIN_MODE") == "" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+	r := gin.New()
+	r.Use(gin.Recovery(), requestLogger())
+	_ = r.SetTrustedProxies(trustedProxies())
 
-	api := r.Group("/api/v1")
+	// 登录相关公开接口
+	authHandler := v1.NewAuthHandler(authSvc)
+	authHandler.RegisterPublic(r.Group("/api/v1/auth"))
+
+	// 其余 /api/** 全部需要登录
+	apiAuth := middleware.Auth(authSvc, "/api/v1/auth/login", "/api/v1/auth/logout")
+
+	api := r.Group("/api/v1", apiAuth, middleware.Audit())
+	authHandler.RegisterPrivate(api.Group("/auth"))
 
 	// 资产接口
 	assetGroup := api.Group("/assets")
@@ -162,7 +155,7 @@ func main() {
 
 	// 兼容层：/api/* 遗留接口（dashboard 别名 + 未实现模块空数据兜底）
 	compat := v1.NewCompatHandler(db, InitDashboardHandler(db), InitAssetHandler(db))
-	compat.RegisterRoutes(r.Group("/api"))
+	compat.RegisterRoutes(r.Group("/api", apiAuth, middleware.Audit()))
 
 	port := config.Get().Server.Port
 
@@ -183,8 +176,6 @@ func main() {
 	if err != nil {
 		panic("无法加载flags文件: " + err.Error())
 	}
-
-	fmt.Println("静态资源文件系统加载成功")
 
 	r.StaticFS("/img", http.FS(imgFS))
 	r.StaticFS("/flags", http.FS(flagsFS))
@@ -211,7 +202,6 @@ func main() {
 
 	// 处理根路径，返回前端首页
 	r.GET("/", func(c *gin.Context) {
-		fmt.Println("访问根路径: /")
 		content, err := frontendFS.ReadFile("dict/index.html")
 		if err != nil {
 			c.JSON(500, gin.H{"error": "无法读取前端文件"})
@@ -224,17 +214,14 @@ func main() {
 	// 处理其他前端路由，都返回index.html（用于SPA应用）
 	r.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
-		fmt.Println("NoRoute处理路径:", path)
 
 		// 如果是API请求，返回404
-		if len(path) >= 4 && path[:4] == "/api" {
-			fmt.Println("API请求未找到:", path)
+		if strings.HasPrefix(path, "/api") {
 			c.JSON(404, gin.H{"error": "API endpoint not found"})
 			return
 		}
 
 		// 其他所有路径都返回前端页面（支持前端路由）
-		fmt.Println("返回前端页面:", path)
 		content, err := frontendFS.ReadFile("dict/index.html")
 		if err != nil {
 			c.JSON(500, gin.H{"error": "无法读取前端文件"})
@@ -244,8 +231,41 @@ func main() {
 		c.Data(200, "text/html; charset=utf-8", content)
 	})
 
-	fmt.Println("服务器地址: http://localhost:" + strconv.Itoa(port))
-	fmt.Println("服务器启动成功！按 Ctrl+C 停止服务")
+	host := config.Get().Server.Host
+	addr := net.JoinHostPort(host, strconv.Itoa(port))
+	log.Printf("服务器监听: http://%s (NEXTASSETS_SERVER_HOST / NEXTASSETS_SERVER_PORT 可修改)", addr)
+	if host == "0.0.0.0" || host == "::" || host == "" {
+		log.Printf("提示: 平台监听所有网卡,请确认防火墙只放行可信来源")
+	}
+	if err := r.Run(addr); err != nil {
+		log.Fatalf("服务启动失败: %v", err)
+	}
+}
 
-	r.Run(":" + strconv.Itoa(port))
+// requestLogger 只记录 API 请求与错误,静态资源与成功的页面请求不刷屏
+func requestLogger() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		start := time.Now()
+		c.Next()
+		p := c.Request.URL.Path
+		status := c.Writer.Status()
+		if strings.HasPrefix(p, "/api") || status >= 500 {
+			log.Printf("[http] %d %s %s %s %s", status, c.Request.Method, p, time.Since(start).Round(time.Millisecond), c.ClientIP())
+		}
+	}
+}
+
+// trustedProxies 来自 NEXTASSETS_TRUSTED_PROXIES(逗号分隔);默认不信任任何代理头
+func trustedProxies() []string {
+	v := strings.TrimSpace(os.Getenv("NEXTASSETS_TRUSTED_PROXIES"))
+	if v == "" {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

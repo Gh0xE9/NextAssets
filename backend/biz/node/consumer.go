@@ -21,11 +21,14 @@ type resultEnvelope struct {
 	NodeID uint            `json:"node_id"`
 	Ts     string          `json:"ts"`
 	Data   json.RawMessage `json:"data"`
+	Sig    string          `json:"sig"`
 }
 
 // statusData type=status
+// 契约字段为 state;旧版 agent 发送 status,两者都接受
 type statusData struct {
 	State    string `json:"state"`
+	Status   string `json:"status"`
 	Progress int    `json:"progress"`
 }
 
@@ -40,14 +43,17 @@ type errorData struct {
 }
 
 // heartbeatPayload 节点心跳
+// 节点心跳:不携带明文 token,用 sig(HMAC)证明节点身份
 type heartbeatPayload struct {
 	NodeID      uint   `json:"node_id"`
-	Token       string `json:"token"`
-	Name        string `json:"name"`
+	Hostname    string `json:"hostname"`
 	Version     string `json:"version"`
 	IP          string `json:"ip"`
 	ActiveTasks int    `json:"active_tasks"`
+	MaxTasks    int    `json:"max_tasks"`
+	Engines     string `json:"engines"`
 	Ts          string `json:"ts"`
+	Sig         string `json:"sig"`
 }
 
 // StartConsumers 启动结果消费者、心跳消费者与节点 sweeper
@@ -114,9 +120,32 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	// 已取消的任务:丢弃一切后续消息(agent 重投的残留),避免污染状态
-	var taskStatus struct{ Status string }
-	if err := db.Model(&ScanTask{}).Select("status").First(&taskStatus, env.TaskID).Error; err == nil && taskStatus.Status == "cancelled" {
+	// 身份校验:信封必须由任务所属节点签名,否则丢弃(防止伪造资产/漏洞/任务状态)
+	var task struct {
+		Status string
+		NodeID *uint
+	}
+	if err := db.Model(&ScanTask{}).Select("status", "node_id").Where("id = ?", env.TaskID).Take(&task).Error; err != nil {
+		log.Printf("丢弃结果:任务 %d 不存在 (node=%d)", env.TaskID, env.NodeID)
+		_ = msg.Ack()
+		return
+	}
+	if task.NodeID == nil || *task.NodeID != env.NodeID {
+		log.Printf("丢弃结果:任务 %d 不属于节点 %d", env.TaskID, env.NodeID)
+		_ = msg.Ack()
+		return
+	}
+	if !validSig(nodeKeyHash(db, env.NodeID), envelopeSigningString(env.Type, env.TaskID, env.NodeID, env.Ts, env.Data), env.Sig) {
+		log.Printf("丢弃结果:任务 %d 的信封签名校验失败 (node=%d, type=%s)", env.TaskID, env.NodeID, env.Type)
+		_ = msg.Ack()
+		return
+	}
+	// 已取消/已结束的任务:丢弃状态类消息(agent 重投的残留),避免把终态改回运行中
+	if task.Status == "cancelled" {
+		_ = msg.Ack()
+		return
+	}
+	if (task.Status == "completed" || task.Status == "failed") && (env.Type == "status" || env.Type == "done" || env.Type == "error") {
 		_ = msg.Ack()
 		return
 	}
@@ -156,12 +185,19 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 			if pct > 100 {
 				pct = 100
 			}
+			state := sd.State
+			if state == "" {
+				state = sd.Status
+			}
 			updates := map[string]interface{}{"progress": pct}
-			if sd.State == "running" {
+			if state == "running" {
 				updates["status"] = "running"
-				updates["started_at"] = time.Now()
 			}
 			db.Model(&ScanTask{}).Where("id = ?", env.TaskID).Updates(updates)
+			// started_at 只记第一次进入运行态的时间
+			if state == "running" {
+				db.Model(&ScanTask{}).Where("id = ? AND started_at IS NULL", env.TaskID).Update("started_at", time.Now())
+			}
 		}
 	case "done":
 		var dd doneData
@@ -172,6 +208,8 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		now := time.Now()
 		db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 			Updates(map[string]interface{}{"status": "completed", "progress": 100, "result_summary": summary, "finished_at": &now})
+		db.Model(&ScanTask{}).Where("id = ? AND started_at IS NULL", env.TaskID).Update("started_at", now)
+		InvalidateDashboardCache()
 	case "error":
 		var ed errorData
 		errMsg := "unknown error"
@@ -181,6 +219,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		now := time.Now()
 		db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 			Updates(map[string]interface{}{"status": "failed", "error": errMsg, "finished_at": &now})
+		InvalidateDashboardCache()
 	default:
 		log.Printf("未知结果类型: %s (task=%d)", env.Type, env.TaskID)
 	}
@@ -241,8 +280,14 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 			_ = msg.Ack()
 			return
 		}
-		if node.Token != hb.Token {
-			log.Printf("节点 %d 心跳 token 校验失败", hb.NodeID)
+		if !validSig(node.Token, heartbeatSigningString(&hb), hb.Sig) {
+			log.Printf("节点 %d 心跳签名校验失败(token 不匹配或 agent 版本过旧)", hb.NodeID)
+			_ = msg.Ack()
+			return
+		}
+		// 防重放:心跳时间与平台时间相差超过 5 分钟视为无效
+		if ts, err := time.Parse(time.RFC3339, hb.Ts); err != nil || time.Since(ts) > 5*time.Minute || time.Until(ts) > 5*time.Minute {
+			log.Printf("节点 %d 心跳时间戳无效或时钟偏差过大: %s", hb.NodeID, hb.Ts)
 			_ = msg.Ack()
 			return
 		}
@@ -258,8 +303,15 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		if hb.Version != "" {
 			updates["version"] = hb.Version
 		}
-		if hb.Name != "" {
-			updates["name"] = hb.Name
+		// 主机名单独存储,不覆盖用户在界面上设置的节点名称
+		if hb.Hostname != "" {
+			updates["hostname"] = hb.Hostname
+		}
+		if hb.MaxTasks > 0 {
+			updates["max_tasks"] = hb.MaxTasks
+		}
+		if hb.Engines != "" {
+			updates["engines"] = hb.Engines
 		}
 		if err := db.Model(&node).Updates(updates).Error; err != nil {
 			log.Printf("更新节点心跳失败: %v", err)
@@ -336,4 +388,11 @@ func linkVulnTask(db *gorm.DB, vulnID int64, taskID uint) {
 		return
 	}
 	db.Create(&VulnTask{VulnID: vulnID, TaskID: taskID, ProjectID: taskProjectID(db, taskID)})
+}
+
+// InvalidateDashboardCache 任务结束后清理首页统计缓存,让新资产立即可见
+func InvalidateDashboardCache() {
+	if rc := data.RedisClient(); rc != nil {
+		rc.Del(context.Background(), "dashboard:overview", "dashboard:trends", "dashboard:geographic", "dashboard:security", "assets:full_stats")
+	}
 }

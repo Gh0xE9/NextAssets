@@ -7,6 +7,7 @@ import (
 	"github.com/Gh0xE9/NextAssets/backend/biz"
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
 	"net"
+	"regexp"
 	"strings"
 	"time"
 
@@ -127,17 +128,17 @@ func (r *AssetRepo) GetByTag(tag string, offset, limit int) ([]model.Asset, int6
 	defer cancel()
 	var assets []model.Asset
 	var total int64
-	
+
 	// 统计总数
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("tags = ?", tag).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	
+
 	// 查询数据
 	if err := r.db.WithContext(ctx).Where("tags = ?", tag).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
-	
+
 	return assets, total, nil
 }
 
@@ -200,7 +201,7 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 		return nil, 0, fmt.Errorf("构建SQL失败: %w", err)
 	}
 	fmt.Printf("[DEBUG] QueryByExpr SQL: %s, args: %v\n", sqlWhere, args)
-	
+
 	// 如果sqlWhere为空，使用默认条件避免SQL语法错误
 	if sqlWhere == "" {
 		sqlWhere = "1=1"
@@ -371,13 +372,13 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 	if err != nil {
 		return nil, fmt.Errorf("构建SQL失败: %w", err)
 	}
-	
+
 	// 如果sqlWhere为空，使用默认条件避免SQL语法错误
 	if sqlWhere == "" {
 		sqlWhere = "1=1"
 		args = []interface{}{}
 	}
-	
+
 	db := r.db.WithContext(ctx).Model(&model.Asset{})
 	db = db.Where(sqlWhere, args...)
 	if lastID > 0 {
@@ -394,12 +395,12 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 	// 在每次递归返回前打印 SQL 片段和参数
 	fmt.Printf("[DEBUG] BuildSQLFromExpr: expr=%v\n", expr)
-	
+
 	// 如果表达式为nil，返回默认条件
 	if expr == nil {
 		return "1=1", []interface{}{}, nil
 	}
-	
+
 	switch e := expr.(type) {
 	case *biz.AndExpr:
 		lsql, largs, lerr := BuildSQLFromExpr(e.Left)
@@ -671,20 +672,37 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				if !strings.HasSuffix(val, "%") {
 					val = val + "%"
 				}
-				sql = fmt.Sprintf("context::jsonb->>'%s' LIKE ?", field)
-				args = append(args, val)
+				if !contextFieldRe.MatchString(field) {
+					return "", nil, fmt.Errorf("不支持的查询字段: %s", field)
+				}
+				// 字段名也走参数占位符,不拼进 SQL
+				sql = "context::jsonb->>? LIKE ?"
+				args = append(args, field, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
 				// 去除可能的引号
 				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("context::jsonb->>'%s' %s ?", field, op)
-				args = append(args, val)
+				if !contextFieldRe.MatchString(field) {
+					return "", nil, fmt.Errorf("不支持的查询字段: %s", field)
+				}
+				sqlOp, ok := allowedCompareOps[op]
+				if !ok {
+					return "", nil, fmt.Errorf("不支持的运算符: %s", op)
+				}
+				sql = "context::jsonb->>? " + sqlOp + " ?"
+				args = append(args, field, val)
 			}
 		}
 		return sql, args, nil
 	}
 	return "", nil, nil
 }
+
+// contextFieldRe 允许作为 context JSON 键查询的字段名
+var contextFieldRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
+// allowedCompareOps DSL 运算符 → 固定 SQL 运算符(白名单)
+var allowedCompareOps = map[string]string{"=": "=", "==": "=", "!=": "!=", ">": ">", "<": "<", ">=": ">=", "<=": "<="}
 
 // parseCIDR 工具函数，返回起止IP字符串
 func parseCIDR(cidr string) (string, string) {

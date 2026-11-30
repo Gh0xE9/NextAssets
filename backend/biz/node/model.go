@@ -10,11 +10,15 @@ import (
 type ScannerNode struct {
 	ID            uint       `json:"id" gorm:"primaryKey;autoIncrement;column:id"`
 	Name          string     `json:"name" gorm:"size:100;not null;column:name"`
-	Token         string     `json:"token" gorm:"size:64;not null;column:token;uniqueIndex"`
+	Token         string     `json:"-" gorm:"size:64;not null;column:token;uniqueIndex;comment:SHA-256(token),明文只在创建/重置时返回一次"`
 	Status        string     `json:"status" gorm:"size:20;default:'unknown';column:status;comment:online/offline/unknown"`
 	Region        string     `json:"region" gorm:"size:100;column:region"`
 	Version       string     `json:"version" gorm:"size:64;column:version"`
 	IP            string     `json:"ip" gorm:"size:45;column:ip"`
+	Hostname      string     `json:"hostname" gorm:"size:255;column:hostname;comment:节点心跳上报的主机名(不覆盖用户设置的名称)"`
+	MaxTasks      int        `json:"max_tasks" gorm:"default:0;column:max_tasks"`
+	Engines       string     `json:"engines" gorm:"size:100;column:engines"`
+	Remark        string     `json:"remark" gorm:"size:500;column:remark"`
 	ActiveTasks   int        `json:"active_tasks" gorm:"default:0;column:active_tasks"`
 	LastHeartbeat *time.Time `json:"last_heartbeat" gorm:"column:last_heartbeat"`
 	CreatedAt     time.Time  `json:"created_at" gorm:"autoCreateTime;column:created_at"`

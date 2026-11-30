@@ -1,10 +1,11 @@
 package v1
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 
@@ -23,17 +24,49 @@ func NewNodesHandler(db *gorm.DB) *NodesHandler {
 func (h *NodesHandler) RegisterRoutes(r gin.IRoutes) {
 	r.GET("", h.List)
 	r.POST("", h.Create)
+	r.GET("/:id", h.Get)
+	r.PUT("/:id", h.Update)
 	r.DELETE("/:id", h.Delete)
 	r.GET("/:id/tasks", h.Tasks)
 	r.POST("/:id/revoke", h.Revoke)
 }
 
-func randomToken() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
+// nodeView 节点列表视图:附带任务统计,永不包含 token
+type nodeView struct {
+	node.ScannerNode
+	TotalTasks     int64 `json:"total_tasks"`
+	CompletedTasks int64 `json:"completed_tasks"`
+	FailedTasks    int64 `json:"failed_tasks"`
+}
+
+func (h *NodesHandler) withStats(nodes []node.ScannerNode) []nodeView {
+	type row struct {
+		NodeID uint
+		Status string
+		N      int64
 	}
-	return hex.EncodeToString(b), nil
+	var rows []row
+	h.db.Model(&node.ScanTask{}).Select("node_id, status, count(*) as n").Where("node_id IS NOT NULL").Group("node_id, status").Scan(&rows)
+	stats := map[uint]*nodeView{}
+	out := make([]nodeView, len(nodes))
+	for i, n := range nodes {
+		out[i] = nodeView{ScannerNode: n}
+		stats[n.ID] = &out[i]
+	}
+	for _, r := range rows {
+		v := stats[r.NodeID]
+		if v == nil {
+			continue
+		}
+		v.TotalTasks += r.N
+		switch r.Status {
+		case "completed":
+			v.CompletedTasks += r.N
+		case "failed":
+			v.FailedTasks += r.N
+		}
+	}
+	return out
 }
 
 // List 节点列表
@@ -43,50 +76,130 @@ func (h *NodesHandler) List(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询节点失败"})
 		return
 	}
-	c.JSON(http.StatusOK, nodes)
+	c.JSON(http.StatusOK, h.withStats(nodes))
+}
+
+// Get 单个节点
+func (h *NodesHandler) Get(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		return
+	}
+	var n node.ScannerNode
+	if err := h.db.First(&n, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "节点不存在"})
+		return
+	}
+	c.JSON(http.StatusOK, h.withStats([]node.ScannerNode{n})[0])
 }
 
 type createNodeReq struct {
 	Name   string `json:"name" binding:"required"`
 	Region string `json:"region"`
+	Remark string `json:"remark"`
+}
+
+// connectInfo 节点接入所需信息(只在创建/重置 token 时返回)
+func connectInfo(db *gorm.DB, n *node.ScannerNode, token string) gin.H {
+	return gin.H{
+		"id":            n.ID,
+		"name":          n.Name,
+		"region":        n.Region,
+		"token":         token, // 仅此一次返回,平台只保存哈希
+		"nats_url":      node.GetSetting(db, "platform.public_nats_url"),
+		"nats_token":    os.Getenv("NEXTASSETS_NATS_TOKEN"),
+		"scanner_image": node.GetSetting(db, "scanner.image"),
+	}
+}
+
+func validNodeName(name string) bool {
+	name = strings.TrimSpace(name)
+	return name != "" && len([]rune(name)) <= 100
 }
 
 // Create 创建节点，token 只在响应中返回一次
 func (h *NodesHandler) Create(c *gin.Context) {
 	var req createNodeReq
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+	if err := c.ShouldBindJSON(&req); err != nil || !validNodeName(req.Name) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "请输入节点名称(不超过 100 个字符)"})
 		return
 	}
-	token, err := randomToken()
+	token, hash, err := node.NewNodeToken()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "生成token失败"})
 		return
 	}
-	n := node.ScannerNode{Name: req.Name, Region: req.Region, Token: token, Status: "unknown"}
+	n := node.ScannerNode{Name: strings.TrimSpace(req.Name), Region: strings.TrimSpace(req.Region), Remark: req.Remark, Token: hash, Status: "unknown"}
 	if err := h.db.Create(&n).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建节点失败"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"id":     n.ID,
-		"name":   n.Name,
-		"region": n.Region,
-		"token":  token, // 仅此一次返回
-	})
+	c.JSON(http.StatusOK, connectInfo(h.db, &n, token))
 }
 
-// Delete 删除节点
+type updateNodeReq struct {
+	Name   *string `json:"name"`
+	Region *string `json:"region"`
+	Remark *string `json:"remark"`
+}
+
+// Update 修改节点名称/区域/备注
+func (h *NodesHandler) Update(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		return
+	}
+	var req updateNodeReq
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		return
+	}
+	updates := map[string]any{}
+	if req.Name != nil {
+		if !validNodeName(*req.Name) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "节点名称不能为空且不超过 100 个字符"})
+			return
+		}
+		updates["name"] = strings.TrimSpace(*req.Name)
+	}
+	if req.Region != nil {
+		updates["region"] = strings.TrimSpace(*req.Region)
+	}
+	if req.Remark != nil {
+		updates["remark"] = *req.Remark
+	}
+	if len(updates) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "没有需要更新的字段"})
+		return
+	}
+	res := h.db.Model(&node.ScannerNode{}).Where("id = ?", id).Updates(updates)
+	if res.Error != nil || res.RowsAffected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "节点不存在"})
+		return
+	}
+	h.Get(c)
+}
+
+// Delete 删除节点(有运行中任务时拒绝)
 func (h *NodesHandler) Delete(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
 		return
 	}
+	var running int64
+	h.db.Model(&node.ScanTask{}).Where("node_id = ? AND status IN ?", id, []string{"pending", "dispatched", "running"}).Count(&running)
+	if running > 0 && c.Query("force") != "1" {
+		c.JSON(http.StatusConflict, gin.H{"error": "该节点仍有未完成的任务,请先取消任务或等待完成"})
+		return
+	}
 	if err := h.db.Delete(&node.ScannerNode{}, id).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除节点失败"})
 		return
 	}
+	node.InvalidateNodeKey(uint(id))
 	c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
 }
 
@@ -98,29 +211,32 @@ func (h *NodesHandler) Tasks(c *gin.Context) {
 		return
 	}
 	var tasks []node.ScanTask
-	if err := h.db.Where("node_id = ?", id).Order("id DESC").Find(&tasks).Error; err != nil {
+	if err := h.db.Where("node_id = ?", id).Order("id DESC").Limit(200).Find(&tasks).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询任务失败"})
 		return
 	}
 	c.JSON(http.StatusOK, tasks)
 }
 
-// Revoke 重新生成节点 token（旧 token 失效）
+// Revoke 重新生成节点 token（旧 token 立即失效）
 func (h *NodesHandler) Revoke(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
 		return
 	}
-	token, err := randomToken()
+	token, hash, err := node.NewNodeToken()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "生成token失败"})
 		return
 	}
-	res := h.db.Model(&node.ScannerNode{}).Where("id = ?", id).Update("token", token)
+	res := h.db.Model(&node.ScannerNode{}).Where("id = ?", id).Updates(map[string]any{"token": hash, "status": "offline", "updated_at": time.Now()})
 	if res.Error != nil || res.RowsAffected == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "节点不存在"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"token": token}) // 仅此一次返回
+	node.InvalidateNodeKey(uint(id))
+	var n node.ScannerNode
+	h.db.First(&n, id)
+	c.JSON(http.StatusOK, connectInfo(h.db, &n, token))
 }

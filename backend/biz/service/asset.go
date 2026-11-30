@@ -429,21 +429,21 @@ type DashboardOverview struct {
 	WeekAdded      int64 `json:"week_added"`      // 本周新增
 	MonthAdded     int64 `json:"month_added"`     // 本月新增
 	// 分布式模块统计(项目/任务/指纹/红队命令,前端首页卡片)
-	TotalProjects         int64              `json:"total_projects"`
-	TotalTasks            int64              `json:"total_tasks"`
-	TotalFingerprints     int64              `json:"total_fingerprints"`
-	TotalRedteamCommands  int64              `json:"total_redteam_commands"`
-	ProjectStats          []ProjectStatItem  `json:"project_stats"`
-	TopTasks              []TaskStatItem     `json:"top_tasks"`
+	TotalProjects        int64             `json:"total_projects"`
+	TotalTasks           int64             `json:"total_tasks"`
+	TotalFingerprints    int64             `json:"total_fingerprints"`
+	TotalRedteamCommands int64             `json:"total_redteam_commands"`
+	ProjectStats         []ProjectStatItem `json:"project_stats"`
+	TopTasks             []TaskStatItem    `json:"top_tasks"`
 }
 
 // ProjectStatItem 项目资产分布(字段名与前端 HomePage 契约一致)
 type ProjectStatItem struct {
-	ProjectID  uint   `json:"project_id"`
+	ProjectID   uint   `json:"project_id"`
 	ProjectName string `json:"project_name"`
-	AssetCount int64  `json:"asset_count"`
-	TaskCount  int64  `json:"task_count"`
-	TokenUsage int64  `json:"token_usage"`
+	AssetCount  int64  `json:"asset_count"`
+	TaskCount   int64  `json:"task_count"`
+	TokenUsage  int64  `json:"token_usage"`
 }
 
 // TaskStatItem 任务资产 Top
@@ -476,8 +476,8 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			FROM pg_class
 			WHERE relname = 'assets'
 		`).Scan(&overview.TotalAssets).Error
-		// 估算失败或为 -1（PostgreSQL 从未 ANALYZE 的表），回退到 COUNT 精确查询
-		if err != nil || overview.TotalAssets < 0 {
+		// 估算失败、为 -1(从未 ANALYZE)或表较小(估算不准)时,回退到 COUNT 精确查询
+		if err != nil || overview.TotalAssets < 200000 {
 			if err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Count(&overview.TotalAssets).Error; err != nil {
 				errChan <- fmt.Errorf("统计总资产数失败: %w", err)
 			}
@@ -1441,7 +1441,7 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		query := s.repo.DB().Raw(`
 			SELECT TO_CHAR(create_time, 'YYYY') AS year, COUNT(*) AS num
 			FROM assets
-			WHERE ` + sqlWhere + `
+			WHERE `+sqlWhere+`
 			GROUP BY TO_CHAR(create_time, 'YYYY')
 			ORDER BY num DESC
 		`, args...)

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -83,12 +84,24 @@ func (h *AIHandler) Chat(c *gin.Context) {
 		return
 	}
 
+	// 上游地址只允许 https(本机 localhost 可用 http),防止被当作内网请求代理
+	if err := ValidateAIBase(base); err != nil {
+		fmt.Fprintf(c.Writer, "data: %s\n\ndata: [DONE]\n\n", err.Error())
+		return
+	}
+	if len(req.Messages) > 50 {
+		req.Messages = req.Messages[len(req.Messages)-50:]
+	}
 	payload := fmt.Sprintf(`{"model":%q,"stream":true,"messages":[`, model)
 	for i, m := range req.Messages {
 		if i > 0 {
 			payload += ","
 		}
-		payload += fmt.Sprintf(`{"role":%q,"content":%s}`, m.Role, mustJSON(m.Content))
+		role := m.Role
+		if role != "system" && role != "assistant" {
+			role = "user"
+		}
+		payload += fmt.Sprintf(`{"role":%q,"content":%s}`, role, mustJSON(m.Content))
 	}
 	payload += `]}`
 
@@ -103,13 +116,24 @@ func (h *AIHandler) Chat(c *gin.Context) {
 	client := &http.Client{Timeout: 120 * time.Second}
 	resp, err := client.Do(req2)
 	if err != nil {
-		fmt.Fprintf(c.Writer, "data: 调用 LLM 失败: %s\n\ndata: [DONE]\n\n", err.Error())
+		log.Printf("[ai] 调用上游失败: %v", err)
+		fmt.Fprintf(c.Writer, "data: 调用 LLM 失败,请检查 API Base 是否可达\n\ndata: [DONE]\n\n")
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		fmt.Fprintf(c.Writer, "data: 上游返回 %d: %s\n\ndata: [DONE]\n\n", resp.StatusCode, string(body))
+		log.Printf("[ai] 上游返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		hint := ""
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			hint = "(API Key 无效或无权限)"
+		case http.StatusNotFound:
+			hint = "(请检查 API Base 与模型名称)"
+		case http.StatusTooManyRequests:
+			hint = "(请求过于频繁或额度不足)"
+		}
+		fmt.Fprintf(c.Writer, "data: 上游返回 HTTP %d%s\n\ndata: [DONE]\n\n", resp.StatusCode, hint)
 		return
 	}
 

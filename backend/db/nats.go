@@ -62,6 +62,12 @@ func connectNATS() {
 				log.Printf("NATS 连接断开: %v", err)
 			}),
 		}
+		// NATS 认证:与 nats-server 的 --auth(token)或 --user/--pass 对应
+		if tok := os.Getenv("NEXTASSETS_NATS_TOKEN"); tok != "" {
+			opts = append(opts, nats.Token(tok))
+		} else if u := os.Getenv("NEXTASSETS_NATS_USER"); u != "" {
+			opts = append(opts, nats.UserInfo(u, os.Getenv("NEXTASSETS_NATS_PASSWORD")))
+		}
 		nc, err := nats.Connect(url, opts...)
 		if err != nil {
 			log.Printf("NATS 连接失败(%s): %v，5秒后重试", url, err)
