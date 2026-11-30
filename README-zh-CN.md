@@ -217,7 +217,7 @@ docker compose logs backend | grep -A2 "admin account initialized"
 
 4. **远程节点**(其他机器):先在「系统设置 → 扫描节点」填写节点接入地址(例如 `nats://<平台公网 IP>:14222`),把 `.env` 中 `NATS_BIND` 改为 `0.0.0.0` 后执行 `docker compose up -d nats`,并在防火墙中只放行扫描节点 IP;然后在扫描机器上执行弹窗中的「Docker」或「二进制」启动命令。
 
-**GeoLite2 说明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不随仓库分发。需要 ASN 与地理位置识别时请自行下载,放到 `./scanner/mmdb/`(scanner 容器以只读方式挂载到 `/app/mmdb`);不放也能正常扫描。
+**GeoLite2 说明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不随仓库分发。需要 ASN 与地理位置识别时请自行下载,放到 `./scanner/mmdb/`(scanner 容器以只读方式挂载到 `/app/mmdb`);不放也能正常扫描。 扫描器镜像还内置了 [DB-IP IP to Country Lite](https://db-ip.com)(CC-BY 4.0)作为回退,未挂载 GeoLite2 时公网地址仍可显示国家。
 
 ### 7. 创建第一个项目并扫描
 

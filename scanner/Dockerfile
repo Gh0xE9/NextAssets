@@ -27,7 +27,15 @@ COPY --from=build /out/nextassets_scanner /app/nextassets_scanner
 COPY --from=build /build/fscan/webscan/pocs /app/pocs
 ENV FSCAN_POC_PATH=/app/pocs
 
+# Host-mounted GeoLite2 (if present) overrides this path. A redistributable
+# DB-IP IP to Country Lite database (CC-BY 4.0, https://db-ip.com) is baked in
+# so public addresses still get a country when MaxMind files are absent.
+ARG DBIP_COUNTRY_URL=https://download.db-ip.com/free/dbip-country-lite-2026-11.mmdb.gz
+RUN mkdir -p /app/mmdb-builtin \
+ && (curl -fsSL "$DBIP_COUNTRY_URL" | gunzip > /app/mmdb-builtin/dbip-country-lite.mmdb \
+     || rm -f /app/mmdb-builtin/dbip-country-lite.mmdb)
 ENV GEOLITE_CITY_PATH=/app/mmdb/GeoLite2-City.mmdb \
-    GEOLITE_ASN_PATH=/app/mmdb/GeoLite2-ASN.mmdb
+    GEOLITE_ASN_PATH=/app/mmdb/GeoLite2-ASN.mmdb \
+    GEOIP_COUNTRY_PATH=/app/mmdb-builtin/dbip-country-lite.mmdb
 ENTRYPOINT ["/app/nextassets_scanner"]
 CMD ["agent"]

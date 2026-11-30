@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,13 +27,13 @@ type Sink interface {
 
 type Options struct {
 	Ports       []int
-	Threads     int           
-	DialTimeout time.Duration 
+	Threads     int
+	DialTimeout time.Duration
 	Tags        string
-	Domain      string 
+	Domain      string
 	Screenshot  bool
-	DirScan     bool 
-	Crawl       bool 
+	DirScan     bool
+	Crawl       bool
 }
 
 func (o *Options) normalise() {
@@ -75,11 +76,12 @@ func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResul
 
 	geo, _ := utils.GetGeoInfo(ip)
 	asn, _ := utils.GetASN(ip)
-	
+
 	type item struct {
-		port int
-		a    *model.Asset
-		v    []model.Vuln
+		port   int
+		a      *model.Asset
+		extras []model.Asset
+		v      []model.Vuln
 	}
 	results := make([]item, len(open))
 	sem := make(chan struct{}, 16)
@@ -93,8 +95,8 @@ func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResul
 			if ctx.Err() != nil {
 				return
 			}
-			a, vs := describePort(ctx, ip, p, opt, geo, asn)
-			results[i] = item{port: p, a: a, v: vs}
+			a, extras, vs := describePort(ctx, ip, p, opt, geo, asn)
+			results[i] = item{port: p, a: a, extras: extras, v: vs}
 		}(i, p)
 	}
 	wg.Wait()
@@ -105,6 +107,11 @@ func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResul
 		}
 		if err := sink.Asset(*it.a); err == nil {
 			res.Assets++
+		}
+		for _, extra := range it.extras {
+			if err := sink.Asset(extra); err == nil {
+				res.Assets++
+			}
 		}
 		for _, v := range it.v {
 			if err := sink.Vuln(v); err == nil {
@@ -167,7 +174,7 @@ func portsSummary(ports []int) string {
 	return "[" + strings.Join(s, ",") + "]"
 }
 
-func describePort(ctx context.Context, ip string, port int, opt Options, geo *utils.GeoInfo, asn string) (*model.Asset, []model.Vuln) {
+func describePort(ctx context.Context, ip string, port int, opt Options, geo *utils.GeoInfo, asn string) (*model.Asset, []model.Asset, []model.Vuln) {
 	timeout := opt.DialTimeout * 2
 	if timeout < 2*time.Second {
 		timeout = 2 * time.Second
@@ -206,11 +213,20 @@ func describePort(ctx context.Context, ip string, port int, opt Options, geo *ut
 		if w := probeWeb(ctx, hc, scheme, ip, port, opt.Domain); w != nil {
 			ctxMap["is_web"] = true
 			ctxMap["url"] = w.URL
+			if w.StartURL != "" {
+				ctxMap["start_url"] = w.StartURL
+			}
+			if w.FinalURL != "" {
+				ctxMap["final_url"] = w.FinalURL
+			}
 			ctxMap["title"] = w.Title
 			ctxMap["status_code"] = w.StatusCode
 			ctxMap["server"] = w.Server
 			ctxMap["headers"] = w.Headers
 			ctxMap["location"] = w.Location
+			if len(w.Redirects) > 0 {
+				ctxMap["redirects"] = w.Redirects
+			}
 			ctxMap["info"] = w.RawHead + "\r\n" + w.BodyPrev
 			ctxMap["response"] = w.RawHead
 			ctxMap["jsinfo"] = w.JSFiles
@@ -314,7 +330,26 @@ func describePort(ctx context.Context, ip string, port int, opt Options, geo *ut
 	if v4 := net.ParseIP(ip).To4(); v4 != nil {
 		a.IPInt = uint64(v4[0])<<24 | uint64(v4[1])<<16 | uint64(v4[2])<<8 | uint64(v4[3])
 	}
-	return a, vulns
+	var extras []model.Asset
+	if wHost := webRedirectHosts(opt.Domain, ctxMap); len(wHost) > 0 {
+		for _, host := range wHost {
+			extra := *a
+			extra.Domain = host
+			extra.Hash = utils.GenerateHash(fmt.Sprintf("%s:%d:%s", ip, port, host))
+			extras = append(extras, extra)
+		}
+	}
+	return a, extras, vulns
+}
+
+func webRedirectHosts(origin string, ctxMap map[string]any) []string {
+	raw, _ := ctxMap["redirects"]
+	hops, _ := raw.([]redirectHop)
+	var final *url.URL
+	if s, _ := ctxMap["final_url"].(string); s != "" {
+		final, _ = url.Parse(s)
+	}
+	return uniqueOtherHosts(origin, hops, final)
 }
 
 func ScanSingleWithSink(sink Sink, ip, domain, ports, tags string) (int, error) {

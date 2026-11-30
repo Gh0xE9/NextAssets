@@ -55,3 +55,24 @@ func TestWithSNI(t *testing.T) {
 		t.Fatal("IP vhost must not set SNI")
 	}
 }
+
+func TestServiceAfterTLS(t *testing.T) {
+	if got := serviceAfterTLS(2083, true); got != "https" {
+		t.Fatalf("HTTP over TLS on 2083: %s", got)
+	}
+	if got := serviceAfterTLS(2083, false); got != "https" {
+		t.Fatalf("TLS handshake on 2083 should still be https, got %s", got)
+	}
+	if got := serviceAfterTLS(2087, false); got != "https" {
+		t.Fatalf("TLS handshake on 2087 should be https, got %s", got)
+	}
+	if got := serviceAfterTLS(443, false); got != "https" {
+		t.Fatalf("443: %s", got)
+	}
+	if got := serviceAfterTLS(12345, false); got != "tls" {
+		t.Fatalf("unknown port with TLS should be tls, got %s", got)
+	}
+	if got := serviceAfterTLS(465, false); got != "smtps" {
+		t.Fatalf("known non-HTTP TLS port should keep its name, got %s", got)
+	}
+}

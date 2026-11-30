@@ -22,6 +22,8 @@ import (
 
 type webInfo struct {
 	URL        string
+	StartURL   string
+	FinalURL   string
 	StatusCode int
 	Title      string
 	Server     string
@@ -29,6 +31,7 @@ type webInfo struct {
 	RawHead    string
 	BodyPrev   string
 	Location   string
+	Redirects  []redirectHop
 	Components []component
 	Fingers    []string
 	JSFiles    []string
@@ -79,7 +82,7 @@ var secretRules = []struct {
 
 type fpRule struct {
 	name   string
-	header string 
+	header string
 	hre    *regexp.Regexp
 	body   *regexp.Regexp
 	title  *regexp.Regexp
@@ -135,7 +138,7 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 		Transport: tr,
 		Timeout:   timeout * 3,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse 
+			return http.ErrUseLastResponse
 		},
 	}
 }
@@ -161,40 +164,137 @@ func withSNI(client *http.Client, vhost string) *http.Client {
 	return &c2
 }
 
+func displayURL(scheme, host string, port int, vhost string) string {
+	if vhost != "" {
+		u := scheme + "://" + vhost
+		if !(scheme == "http" && port == 80) && !(scheme == "https" && port == 443) {
+			u += ":" + strconv.Itoa(port)
+		}
+		return u
+	}
+	return scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+func clientDialing(base *http.Client, ip string) *http.Client {
+	if base == nil || net.ParseIP(ip) == nil {
+		return base
+	}
+	tr, ok := base.Transport.(*http.Transport)
+	if !ok {
+		return base
+	}
+	t2 := tr.Clone()
+	orig := t2.DialContext
+	if orig == nil {
+		d := &net.Dialer{}
+		orig = d.DialContext
+	}
+	t2.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return orig(ctx, network, addr)
+		}
+		return orig(ctx, network, net.JoinHostPort(ip, port))
+	}
+	c2 := *base
+	c2.Transport = t2
+	return &c2
+}
+
 func probeWeb(ctx context.Context, client *http.Client, scheme, host string, port int, vhost string) *webInfo {
-	hostPort := net.JoinHostPort(host, strconv.Itoa(port))
-	base := scheme + "://" + hostPort
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/", nil)
+	start := displayURL(scheme, host, port, vhost)
+	startReq := scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
+	originHost := vhost
+	if originHost == "" {
+		originHost = host
+	}
+	current, err := url.Parse(startReq)
 	if err != nil {
 		return nil
 	}
-	if vhost != "" {
-		req.Host = vhost
-		if scheme == "https" {
-			client = withSNI(client, vhost)
-		}
+	reqHost := vhost
+	useClient := client
+	if vhost != "" && scheme == "https" {
+		useClient = withSNI(client, vhost)
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NextAssets/1.0)")
-	req.Header.Set("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
-	resp, err := client.Do(req)
-	if err != nil {
+	if stay := stayOnDialIP(host, originHost, originHost); stay || net.ParseIP(host) != nil {
+		useClient = clientDialing(useClient, host)
+	}
+
+	var (
+		resp      *http.Response
+		body      []byte
+		redirects []redirectHop
+	)
+	for hop := 0; hop <= maxWebRedirects; hop++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, current.String(), nil)
+		if err != nil {
+			if resp != nil {
+				resp.Body.Close()
+			}
+			return nil
+		}
+		if reqHost != "" {
+			req.Host = reqHost
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NextAssets/1.0)")
+		req.Header.Set("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")
+		next, err := useClient.Do(req)
+		if resp != nil {
+			resp.Body.Close()
+		}
+		if err != nil {
+			return nil
+		}
+		resp = next
+		loc := resp.Header.Get("Location")
+		if isRedirectStatus(resp.StatusCode) && loc != "" && hop < maxWebRedirects {
+			nextURL, rerr := resolveRedirect(resp.Request.URL, loc)
+			fromHost := hostsOfURL(current)
+			if rerr == nil && nextURL != nil && canFollowRedirect(fromHost, nextURL.Host, originHost) {
+				if stayOnDialIP(fromHost, nextURL.Host, originHost) {
+					applyStayPort(nextURL, current)
+				}
+				redirects = append(redirects, redirectHop{Status: resp.StatusCode, From: current.String(), To: nextURL.String()})
+				io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+				current = nextURL
+				reqHost = normalizeHost(nextURL.Host)
+				if nextURL.Scheme == "https" {
+					useClient = withSNI(client, reqHost)
+				} else {
+					useClient = client
+				}
+				if stayOnDialIP(fromHost, nextURL.Host, originHost) {
+					useClient = clientDialing(useClient, host)
+				}
+				continue
+			}
+		}
+		body, _ = io.ReadAll(io.LimitReader(resp.Body, maxBody))
+		break
+	}
+	if resp == nil {
 		return nil
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 
+	final := current.String()
+	if resp.Request != nil && resp.Request.URL != nil {
+		final = resp.Request.URL.String()
+	}
 	w := &webInfo{
-		URL:        base,
+		URL:        start,
+		StartURL:   start,
+		FinalURL:   final,
 		StatusCode: resp.StatusCode,
 		Server:     resp.Header.Get("Server"),
 		Location:   resp.Header.Get("Location"),
+		Redirects:  redirects,
 		Headers:    map[string]string{},
 	}
-	if vhost != "" {
-		w.URL = scheme + "://" + vhost
-		if !(scheme == "http" && port == 80) && !(scheme == "https" && port == 443) {
-			w.URL += ":" + strconv.Itoa(port)
-		}
+	if len(redirects) > 0 {
+		w.URL = final
+		w.Location = redirects[len(redirects)-1].To
 	}
 
 	var head strings.Builder
@@ -230,14 +330,22 @@ func probeWeb(ctx context.Context, client *http.Client, scheme, host string, por
 	w.ESOpen = resp.StatusCode == 200 && strings.Contains(text, `"cluster_name"`) && strings.Contains(text, `"tagline"`)
 
 	w.Components, w.Fingers = fingerprint(resp.Header, text, w.Title)
-	w.JSFiles = extractURLs(scriptRe, text, base, 50)
-	w.Links = extractURLs(hrefRe, text, base, 50)
+	pageBase := w.FinalURL
+	if pageBase == "" {
+		pageBase = w.URL
+	}
+	w.JSFiles = extractURLs(scriptRe, text, pageBase, 50)
+	w.Links = extractURLs(hrefRe, text, pageBase, 50)
 	w.Secrets = findSecrets(text)
 
 	if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
 		w.Cert = toCertInfo(resp.TLS.PeerCertificates[0])
 	}
-	w.FaviconMD5 = faviconHash(ctx, client, base, vhost)
+	favHost := reqHost
+	if favHost == "" {
+		favHost = vhost
+	}
+	w.FaviconMD5 = faviconHash(ctx, useClient, pageBase, favHost)
 	return w
 }
 
