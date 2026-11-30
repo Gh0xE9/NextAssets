@@ -823,12 +823,14 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               </Descriptions.Item>
             )}
             <Descriptions.Item label={$t("目标统计")} span={{ xs: 1, sm: 2, md: 3 }}>
+              <span>
               {$t("IP {0} 个", targetSummary.ips)}
               {targetSummary.cidrs > 0 && $t("，网段 {0} 个（约 {1} 台主机）", targetSummary.cidrs, targetSummary.cidrHosts)}
               {$t("，域名 {0} 个，", targetSummary.domains)}
               <Text strong style={{ color: "#1677ff" }}>
                 {$t("合计约 {0} 个资产", targetSummary.totalHosts)}
               </Text>
+              </span>
             </Descriptions.Item>
           </Descriptions>
         </>
