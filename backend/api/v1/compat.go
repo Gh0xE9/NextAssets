@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -115,6 +116,37 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		})
 	})
 	a.GET("/status", func(c *gin.Context) { emptyArray(c) })
+	// 有备注的资产列表(分页 + 关键词)
+	a.GET("/notes", func(c *gin.Context) {
+		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+		if page < 1 {
+			page = 1
+		}
+		if pageSize <= 0 || pageSize > 200 {
+			pageSize = 20
+		}
+		q := h.db.Model(&model.Asset{}).Where("note IS NOT NULL AND note <> ''")
+		if kw := strings.TrimSpace(c.Query("q")); kw != "" {
+			like := "%" + kw + "%"
+			q = q.Where("ip ILIKE ? OR domain ILIKE ? OR note ILIKE ? OR context ILIKE ?", like, like, like, like)
+		}
+		var total int64
+		q.Count(&total)
+		var rows []model.Asset
+		q.Order("update_time DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&rows)
+		items := make([]gin.H, 0, len(rows))
+		for _, r := range rows {
+			ctx := map[string]any{}
+			_ = json.Unmarshal([]byte(r.Context), &ctx)
+			items = append(items, gin.H{
+				"id": r.ID, "ip": r.IP, "domain": r.Domain, "note": r.Note, "tags": r.Tags,
+				"title": ctx["title"], "port": ctx["port"], "service": ctx["service"], "url": ctx["url"],
+				"update_time": r.UpdateTime,
+			})
+		}
+		c.JSON(http.StatusOK, gin.H{"total": total, "page": page, "page_size": pageSize, "items": items})
+	})
 	// 资产详情:返回真实资产 + 空的子资源集合(前端子资源面板显示"暂无")
 	a.GET("/:id", func(c *gin.Context) {
 		id := c.Param("id")
@@ -123,7 +155,74 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"asset": asset, "api_endpoints": []any{}, "sensitive_infos": []any{}})
+		ctx := map[string]any{}
+		_ = json.Unmarshal([]byte(asset.Context), &ctx)
+		view := gin.H{
+			"id": asset.ID, "ip": asset.IP, "domain": asset.Domain, "tags": asset.Tags, "hash": asset.Hash,
+			"context": asset.Context, "status": asset.Status, "note": asset.Note,
+			"create_time": asset.CreateTime, "update_time": asset.UpdateTime,
+			"country": asset.Country, "country_icon": asset.CountryIcon, "province": asset.Province,
+			"country_en": asset.CountryEn, "country_code": asset.CountryCode,
+			"created_at": asset.CreateTime, "updated_at": asset.UpdateTime,
+		}
+		for _, k := range []string{"title", "url", "service", "server", "status_code", "finger", "icon_hash", "asn"} {
+			if v, ok := ctx[k]; ok && v != "" {
+				view[k] = v
+			}
+		}
+		if p, ok := ctx["port"]; ok {
+			view["port"] = p
+		}
+		if shot, _ := ctx["screenshot"].(string); strings.HasPrefix(shot, "data:image/") {
+			view["screenshot_path"] = fmt.Sprintf("/api/assets/%d/screenshot", asset.ID)
+		}
+		c.JSON(http.StatusOK, gin.H{"asset": view, "api_endpoints": []any{}, "sensitive_infos": []any{}})
+	})
+	// 页面截图:context.screenshot 中的 data URL 解码后输出
+	a.GET("/:id/screenshot", func(c *gin.Context) {
+		ctx := h.assetContext(c.Param("id"))
+		shot, _ := ctx["screenshot"].(string)
+		meta, b64, ok := strings.Cut(shot, ",")
+		if !ok || !strings.HasPrefix(meta, "data:image/") || !strings.HasSuffix(meta, ";base64") {
+			c.JSON(http.StatusNotFound, gin.H{"error": "该资产没有截图"})
+			return
+		}
+		img, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "截图数据损坏"})
+			return
+		}
+		mime := strings.TrimSuffix(strings.TrimPrefix(meta, "data:"), ";base64")
+		if mime != "image/jpeg" && mime != "image/png" && mime != "image/webp" {
+			mime = "application/octet-stream"
+		}
+		c.Header("Cache-Control", "private, max-age=3600")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Data(http.StatusOK, mime, img)
+	})
+	// 资产备注
+	a.PUT("/:id/note", func(c *gin.Context) {
+		var req struct {
+			Note *string `json:"note"`
+		}
+		if err := c.ShouldBindJSON(&req); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+			return
+		}
+		note := ""
+		if req.Note != nil {
+			note = strings.TrimSpace(*req.Note)
+		}
+		if len([]rune(note)) > 2000 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "备注不能超过 2000 字"})
+			return
+		}
+		res := h.db.Model(&model.Asset{}).Where("id = ?", c.Param("id")).UpdateColumn("note", note)
+		if res.Error != nil || res.RowsAffected == 0 {
+			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"message": "备注已保存", "note": note})
 	})
 	a.GET("/:id/changes", func(c *gin.Context) { emptyArray(c) })
 	// 以下子资源全部从资产 context JSON 解析(扫描器把响应/证书/JS 信息存入 context)
@@ -378,24 +477,12 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/agent/project-overview", func(c *gin.Context) { c.JSON(200, gin.H{}) })
 	r.GET("/agent/runs", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/agent/setting", func(c *gin.Context) { c.JSON(200, gin.H{"enabled": false}) })
-	r.GET("/ai/chat/sessions", func(c *gin.Context) { emptyArray(c) })
-	r.POST("/ai/chat/sessions", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"session_key": fmt.Sprintf("local-%d", time.Now().UnixMilli()), "title": "新会话", "scope": "home"})
-	})
-	r.GET("/ai/chat/sessions/:key", func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"session": gin.H{"session_key": c.Param("key")}, "messages": []any{}})
-	})
-	// AI 对话(功能未启用,返回友好 SSE 提示流,避免前端解析报错)
-	r.POST("/ai/chat", func(c *gin.Context) {
-		c.Header("Content-Type", "text/event-stream")
-		msg := "AI 助手功能未启用,请在系统设置中配置 LLM 后使用。"
-		c.String(http.StatusOK, "data: %s\n\ndata: [DONE]\n\n", msg)
-	})
+	// AI 助手:与 /api/v1/ai 同一实现(会话持久化 + SSE 代理)
+	NewAIHandler(h.db).RegisterRoutes(r.Group("/ai"))
 	r.GET("/api-balances", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/asset-groups", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/redteam-commands", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/system/settings", func(c *gin.Context) { c.JSON(200, gin.H{}) })
-	r.POST("/system/settings/llm/test", func(c *gin.Context) { c.JSON(200, gin.H{"success": false, "message": "功能未启用"}) })
 	r.POST("/system/settings/feishu/test", func(c *gin.Context) { c.JSON(200, gin.H{"success": false, "message": "功能未启用"}) })
 }
 

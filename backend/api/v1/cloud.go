@@ -192,7 +192,7 @@ func (h *CloudHandler) Instances(c *gin.Context) {
 	client, err := h.newCvmClient(region)
 	if err != nil {
 		// 未配置腾讯云凭证时返回空列表(前端正常渲染,提示在配置里补凭证)
-		c.JSON(http.StatusOK, gin.H{"instances": []any{}, "message": "未配置腾讯云凭证,请在系统设置中填写 cloud.secret_id / cloud.secret_key"})
+		c.JSON(http.StatusOK, gin.H{"total": 0, "items": []any{}, "configured": false, "message": "未配置腾讯云凭证,请在系统设置中填写 SecretId / SecretKey"})
 		return
 	}
 	descReq := cvm.NewDescribeInstancesRequest()
@@ -235,7 +235,7 @@ func (h *CloudHandler) Instances(c *gin.Context) {
 			}(),
 		})
 	}
-	c.JSON(http.StatusOK, gin.H{"total": len(out), "items": out})
+	c.JSON(http.StatusOK, gin.H{"total": len(out), "items": out, "configured": true})
 }
 
 // shellQuote 单引号转义,保证值在 bash 中按字面量处理

@@ -17,6 +17,7 @@ type Asset struct {
 	Province    string    `json:"province" gorm:"size:255;column:province"`
 	CountryEn   string    `json:"country_en" gorm:"size:255;column:country_en"`
 	CountryCode string    `json:"country_code" gorm:"size:10;column:country_code;index:idx_assets_country_code"`
+	Note        string    `json:"note" gorm:"type:text;column:note;comment:人工备注,扫描更新时保留"`
 	IPInt       uint64    `json:"ip_int" gorm:"-"` // 生成列，不由GORM管理
 }
 

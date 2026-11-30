@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
@@ -239,9 +240,11 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 	var existing model.Asset
 	err := db.Where("hash = ?", asset.Hash).First(&existing).Error
 	if err == nil {
-		// 已存在则更新（保留主键与创建时间）
+		// 已存在则更新（保留主键、创建时间、人工备注;标签取并集,不丢失手工打的标签）
 		asset.ID = existing.ID
 		asset.CreateTime = existing.CreateTime
+		asset.Note = existing.Note
+		asset.Tags = mergeTags(existing.Tags, asset.Tags)
 		if err := db.Save(&asset).Error; err != nil {
 			log.Printf("更新资产失败(hash=%s): %v", asset.Hash, err)
 		}
@@ -395,4 +398,23 @@ func InvalidateDashboardCache() {
 	if rc := data.RedisClient(); rc != nil {
 		rc.Del(context.Background(), "dashboard:overview", "dashboard:trends", "dashboard:geographic", "dashboard:security", "assets:full_stats")
 	}
+}
+
+// mergeTags 合并逗号分隔的标签(去重,保持原顺序)
+func mergeTags(a, b string) string {
+	seen := map[string]bool{}
+	var out []string
+	for _, part := range strings.Split(a+","+b, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" || seen[part] {
+			continue
+		}
+		seen[part] = true
+		out = append(out, part)
+	}
+	joined := strings.Join(out, ",")
+	if len(joined) > 255 {
+		joined = joined[:255]
+	}
+	return joined
 }

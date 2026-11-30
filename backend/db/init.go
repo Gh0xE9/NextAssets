@@ -13,7 +13,7 @@ func InitDatabase(db *gorm.DB) error {
 	// 检查是否需要初始化
 	if !needInitDatabase(db) {
 		log.Println("数据库已存在，跳过初始化")
-		return nil
+		return upgradeSchema(db)
 	}
 
 	log.Println("检测到新数据库，开始初始化...")
@@ -289,5 +289,17 @@ func CheckDatabaseConnection(db *gorm.DB) error {
 	}
 
 	log.Println("数据库连接正常")
+	return nil
+}
+
+// upgradeSchema 已有数据库的增量升级:只补充新增列,不改动已有数据
+func upgradeSchema(db *gorm.DB) error {
+	m := db.Migrator()
+	if !m.HasColumn(&model.Asset{}, "Note") {
+		if err := m.AddColumn(&model.Asset{}, "Note"); err != nil {
+			return fmt.Errorf("为 assets 增加 note 列失败: %v", err)
+		}
+		log.Println("已为 assets 表增加 note 列")
+	}
 	return nil
 }
