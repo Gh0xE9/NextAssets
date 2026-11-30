@@ -25,7 +25,10 @@ import {
   BugOutlined,
   DatabaseOutlined,
   DeleteOutlined,
-  DeploymentUnitOutlined,
+  ApiOutlined,
+  ExclamationCircleOutlined,
+  FileTextOutlined,
+  LinkOutlined,
   GlobalOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -34,9 +37,20 @@ import { api, reportError } from "../api";
 import type { AssetOverviewResponse } from "../api/types";
 import StatChips, { type StatChipItem } from "../components/StatChips";
 import AssetGraphEcharts from "../components/AssetGraphEcharts";
-import { useProjectsQuery, useNodesQuery } from "../hooks/useAppQueries";
+import { useProjectsQuery } from "../hooks/useAppQueries";
 import { useCurrentProject } from "../utils/currentProject";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
+import RowActions from "../components/RowActions";
+import {
+  ColumnPickerButton,
+  InlineSourceTasks,
+  pickColumns,
+  resultCountColumns,
+  sumResultCounts,
+  useColumnPicker,
+  type PickableColumn,
+} from "../components/AssetTableKit";
+import type { AssetResultTotals } from "../api/types";
 
 import { $t, $td, lang } from "../i18n";
 import { formatDateTime } from "../utils/format";
@@ -58,7 +72,30 @@ interface V1Asset {
   country_en?: string;
   country_code?: string;
   source_tasks?: Array<{ task_id: number; name: string; first_seen?: string | null }>;
+  counts?: AssetResultTotals;
 }
+
+/** Columns the user can toggle in the Asset Center list; persisted per browser. */
+const ASSET_PICKABLE: PickableColumn[] = [
+  { key: "ip", title: "IP", locked: true },
+  { key: "domain", title: $t("域名") },
+  { key: "port", title: $t("端口") },
+  { key: "service", title: $t("服务") },
+  { key: "title", title: $t("标题") },
+  { key: "country", title: $t("国家") },
+  { key: "tags", title: $t("标签") },
+  { key: "source_tasks", title: $t("来源任务") },
+  { key: "count_sensitive", title: $t("敏感信息") },
+  { key: "count_api", title: $t("API 接口") },
+  { key: "count_urls", title: "URL" },
+  { key: "count_js", title: $t("JS 文件") },
+  { key: "create_time", title: $t("首次发现") },
+  { key: "actions", title: $t("操作"), locked: true },
+];
+const ASSET_DEFAULT_COLUMNS = [
+  "domain", "port", "service", "title", "country", "source_tasks",
+  "count_sensitive", "count_api", "count_urls", "create_time",
+];
 
 interface V1AssetListResponse {
   list?: V1Asset[];
@@ -175,45 +212,26 @@ function renderCountry(asset: V1Asset) {
 function renderAssetTags(asset: V1Asset) {
   const tags = parseAssetTags(asset.tags);
   if (!tags.length) return <Text type="secondary">-</Text>;
-  const shown = tags.slice(0, 3);
+  const shown = tags.slice(0, 2);
   const rest = tags.length - shown.length;
   return (
-    <Space size={4} wrap>
+    <span className="inline-tags">
       {shown.map((t) => (
         <Tag key={t} style={{ marginInlineEnd: 0 }}>
           {truncateText(t, 16)}
         </Tag>
       ))}
       {rest > 0 && (
-        <Tooltip title={tags.slice(3).join(", ")}>
+        <Tooltip title={tags.slice(2).join(", ")}>
           <Tag style={{ marginInlineEnd: 0 }}>+{rest}</Tag>
         </Tooltip>
       )}
-    </Space>
+    </span>
   );
 }
 
 function renderSourceTasks(asset: V1Asset) {
-  const tasks = asset.source_tasks ?? [];
-  if (!tasks.length) return <Text type="secondary">-</Text>;
-  const shown = tasks.slice(0, 2);
-  const rest = tasks.length - shown.length;
-  return (
-    <Space size={4} wrap>
-      {shown.map((t) => (
-        <Tooltip key={t.task_id} title={t.name || $t("任务 #{0}", t.task_id)}>
-          <Tag color="geekblue" style={{ marginInlineEnd: 0 }}>
-            {truncateText(t.name || `#${t.task_id}`, 12)}
-          </Tag>
-        </Tooltip>
-      ))}
-      {rest > 0 && (
-        <Tooltip title={tasks.slice(2).map((t) => t.name || `#${t.task_id}`).join(", ")}>
-          <Tag style={{ marginInlineEnd: 0 }}>+{rest}</Tag>
-        </Tooltip>
-      )}
-    </Space>
-  );
+  return <InlineSourceTasks tasks={asset.source_tasks} />;
 }
 
 function AssetListPage() {
@@ -228,7 +246,6 @@ function AssetListPage() {
   const [activeTab, setActiveTab] = useState("list");
 
   const projectsQuery = useProjectsQuery();
-  const nodesQuery = useNodesQuery();
 
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [page, setPage] = useState(1);
@@ -247,6 +264,7 @@ function AssetListPage() {
   });
 
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const columnPicker = useColumnPicker("asset-center", ASSET_DEFAULT_COLUMNS);
   const [assetModalOpen, setAssetModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<V1Asset | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -349,18 +367,21 @@ function AssetListPage() {
     () => new Set(projectAssets.filter((a) => a.ip).map((a) => a.ip as string)).size,
     [projectAssets]
   );
-  const onlineNodes = useMemo(
-    () => (nodesQuery.data ?? []).filter((n: { status?: string }) => n.status === "online").length,
-    [nodesQuery.data]
-  );
 
-  const statItems: StatChipItem[] = [
+  // Prefer server totals for the whole scope; fall back to the loaded project rows.
+  const resultTotals = overview.results ?? sumResultCounts(projectAssets);
+  const statItemsAll: StatChipItem[] = [
     { key: "total", title: $t("总资产"), value: totalCount, icon: <DatabaseOutlined style={{ color: "#1677ff" }} /> },
     { key: "domains", title: $t("域名"), value: currentProjectId ? domainCount : "-", icon: <GlobalOutlined style={{ color: "#52c41a" }} /> },
     { key: "ips", title: "IP", value: currentProjectId ? ipCount : "-", icon: <ApartmentOutlined style={{ color: "#faad14" }} /> },
     { key: "vulns", title: $t("漏洞"), value: overview.vulnerability.total, icon: <BugOutlined style={{ color: "#ff4d4f" }} /> },
-    { key: "nodes", title: $t("在线节点"), value: onlineNodes, icon: <DeploymentUnitOutlined style={{ color: "#13c2c2" }} /> },
+    { key: "sensitive", title: $t("敏感信息"), value: resultTotals.sensitive, icon: <ExclamationCircleOutlined style={{ color: "#cf1322" }} /> },
+    { key: "api", title: $t("API 接口"), value: resultTotals.api, icon: <ApiOutlined style={{ color: "#1677ff" }} /> },
+    { key: "urls", title: "URL", value: resultTotals.urls, icon: <LinkOutlined style={{ color: "#08979c" }} /> },
+    ...(resultTotals.js ? [{ key: "js", title: $t("JS 文件"), value: resultTotals.js, icon: <FileTextOutlined style={{ color: "#722ed1" }} /> }] : []),
   ];
+  // Domain / IP counts are only meaningful inside a project; hide them instead of showing "-".
+  const statItems = statItemsAll.filter((s) => s.value !== "-");
 
   
   const handleSearch = (value: string) => {
@@ -478,17 +499,13 @@ function AssetListPage() {
   };
 
   const renderActions = (asset: V1Asset) => (
-    <Space size={0}>
-      <Button type="link" size="small" onClick={() => navigate(`/assets/${asset.id}`)}>
-        {$t("详情")}
-      </Button>
-      <Button type="link" size="small" onClick={() => openEditModal(asset)}>
-        {$t("编辑")}
-      </Button>
-      <Button type="link" size="small" danger onClick={() => confirmDeleteAsset(asset)}>
-        {$t("删除")}
-      </Button>
-    </Space>
+    <RowActions
+      actions={[
+        { key: "detail", label: $t("详情"), onClick: () => navigate(`/assets/${asset.id}`) },
+        { key: "edit", label: $t("编辑"), onClick: () => openEditModal(asset) },
+        { key: "delete", label: $t("删除"), danger: true, onClick: () => confirmDeleteAsset(asset) },
+      ]}
+    />
   );
 
   
@@ -525,6 +542,12 @@ function AssetListPage() {
         >
           {$t("刷新")}
         </Button>
+        <ColumnPickerButton
+          columns={ASSET_PICKABLE}
+          visible={columnPicker.visible}
+          onChange={columnPicker.setVisible}
+          onReset={columnPicker.reset}
+        />
         <Button
           danger
           icon={<DeleteOutlined />}
@@ -555,7 +578,9 @@ function AssetListPage() {
           showTotal: (t) => $t("共 {0} 个资产", t),
           onChange: handlePageChange,
         }}
-        columns={[
+        className="compact-table asset-table"
+        size="middle"
+        columns={pickColumns([
           {
             title: "IP",
             dataIndex: "ip",
@@ -596,8 +621,9 @@ function AssetListPage() {
           {
             title: $t("国家"),
             key: "country",
-            width: 130,
+            width: 150,
             ellipsis: true,
+            className: "cell-nowrap",
             render: (_: unknown, r: V1Asset) => renderCountry(r),
           },
           {
@@ -609,24 +635,27 @@ function AssetListPage() {
           {
             title: $t("来源任务"),
             key: "source_tasks",
-            width: 180,
+            width: 200,
             render: (_: unknown, r: V1Asset) => renderSourceTasks(r),
           },
+          ...resultCountColumns<V1Asset>(),
           {
             title: $t("首次发现"),
             dataIndex: "create_time",
             key: "create_time",
             width: 170,
+            className: "cell-nowrap",
             render: (v?: string) => formatTime(v),
           },
           {
             title: $t("操作"),
             key: "actions",
             fixed: "right" as const,
-            width: 170,
+            width: 130,
+            className: "cell-nowrap",
             render: (_: unknown, r: V1Asset) => renderActions(r),
           },
-        ]}
+        ], ASSET_PICKABLE, columnPicker.visible)}
       />
     </>
   );
@@ -711,7 +740,7 @@ function AssetListPage() {
           <Space size={8}>
             <Text type="secondary">{$t("当前项目")}</Text>
             <Select
-              style={{ minWidth: 200 }}
+              style={{ width: 200 }}
               placeholder={$t("全部项目")}
               value={currentProjectId ?? undefined}
               allowClear
@@ -737,7 +766,7 @@ function AssetListPage() {
       </div>
 
       {}
-      <StatChips items={statItems} loading={projectsQuery.isLoading || nodesQuery.isLoading} />
+      <StatChips items={statItems} loading={projectsQuery.isLoading} />
 
       {}
       <Card className="page-fill-card" styles={{ body: { padding: 16 } }}>

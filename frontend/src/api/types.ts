@@ -59,6 +59,17 @@ export interface AssetOverviewResponse {
     medium: number;
     low: number;
   };
+  results?: AssetResultTotals;
+}
+
+/** Scan result totals for an asset (or a set of assets). */
+export interface AssetResultTotals {
+  sensitive: number;
+  api: number;
+  js: number;
+  urls: number;
+  dirscan?: number;
+  spider?: number;
 }
 
 export interface ScanAgent {

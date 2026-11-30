@@ -910,3 +910,210 @@ body {
 .ant-dropdown {
   z-index: 1150;
 }
+
+/* ===== Polish pass: spacing tokens and alignment ===== */
+:root {
+  --na-gap-xs: 4px;
+  --na-gap-sm: 8px;
+  --na-gap-md: 12px;
+  --na-gap-lg: 16px;
+  --na-gap-xl: 24px;
+}
+/* Buttons: icon and label always centred on one line */
+.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ant-btn > span:not(.anticon) {
+  white-space: nowrap;
+}
+/* Card headers: title and extra on one baseline, extra buttons spaced evenly */
+.ant-card-head-wrapper {
+  gap: var(--na-gap-md);
+}
+.ant-card-head-title {
+  min-width: 0;
+}
+.ant-card-extra {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--na-gap-sm);
+  margin-inline-start: auto;
+}
+.ant-card-extra > .ant-space {
+  row-gap: var(--na-gap-sm) !important;
+}
+/* Generic action rows */
+.form-actions,
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--na-gap-sm);
+}
+.form-actions {
+  margin-top: var(--na-gap-xs);
+}
+.settings-actions {
+  margin-top: var(--na-gap-sm);
+}
+.settings-actions-hint {
+  font-size: 12px;
+  margin-inline-start: var(--na-gap-xs);
+}
+.settings-subtitle.ant-typography {
+  margin: var(--na-gap-xl) 0 var(--na-gap-md) !important;
+  font-size: 14px !important;
+}
+.settings-pane > .settings-subtitle.ant-typography:first-child {
+  margin-top: 0 !important;
+}
+.settings-footnote.ant-typography {
+  display: block;
+  margin-top: var(--na-gap-sm);
+  font-size: 12px;
+}
+.settings-pane .toolbar-row {
+  margin-bottom: 0;
+}
+/* Form grids: help text must not push neighbouring controls out of line */
+.form-grid .ant-form-item-extra {
+  min-height: 22px;
+}
+/* Tables: short columns never wrap; action cells keep a single row */
+.ant-table .cell-nowrap,
+.ant-table td.cell-nowrap,
+.ant-table th.cell-nowrap {
+  white-space: nowrap;
+}
+.ant-table .table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--na-gap-sm);
+  white-space: nowrap;
+}
+.ant-table .table-actions .ant-btn-link,
+.ant-table .table-actions .ant-btn-text {
+  padding-inline: 4px;
+  height: 24px;
+}
+.ant-table-thead > tr > th {
+  white-space: nowrap;
+}
+/* Page toolbars: 12px between groups, 8px within groups */
+.page-toolbar,
+.toolbar-row {
+  gap: var(--na-gap-md);
+}
+.page-toolbar .ant-space,
+.toolbar-row .ant-space {
+  row-gap: var(--na-gap-sm) !important;
+}
+/* Modal footers: right aligned, uniform gap */
+.ant-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--na-gap-sm);
+}
+.ant-modal-footer > .ant-btn + .ant-btn {
+  margin-inline-start: 0 !important;
+}
+/* Tabs: long English labels scroll instead of clipping */
+.ant-tabs-tab-btn {
+  white-space: nowrap;
+}
+/* Asset detail toolbar */
+.asset-detail-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.asset-detail-toolbar-title {
+  display: flex;
+  align-items: center;
+  gap: var(--na-gap-md);
+  min-width: 0;
+}
+.asset-detail-toolbar-host {
+  font-weight: 600;
+  font-size: 15px;
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 48vw;
+}
+.scan-filter-bar { margin-bottom: 12px; }
+/* Spin-wrapped page sections use the same 16px rhythm as .page-fill */
+.page-fill-spin .ant-spin-container {
+  gap: 16px;
+}
+.page-fill-spin .ant-spin-container > .stat-chips {
+  margin-bottom: 0;
+}
+.cloud-instances-head {
+  margin-top: var(--na-gap-lg);
+  padding-top: var(--na-gap-lg);
+  border-top: 1px solid #f0f0f0;
+}
+/* Compact asset tables: single-line ~40px rows */
+.compact-table .ant-table-tbody > tr:not(.ant-table-measure-row) > td {
+  padding-block: 8px !important;
+  height: 40px;
+  white-space: nowrap;
+}
+.compact-table .ant-table-thead > tr > th {
+  padding-block: 10px !important;
+}
+.compact-table .ant-table-tbody > tr > td .ant-tag {
+  margin-inline-end: 0;
+  line-height: 20px;
+}
+.inline-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+.inline-tag {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-inline-end: 0 !important;
+}
+.inline-tag-more {
+  margin-inline-end: 0 !important;
+  cursor: default;
+}
+.result-count.ant-tag {
+  min-width: 28px;
+  margin-inline-end: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.result-count-zero {
+  display: inline-block;
+  min-width: 28px;
+  color: #bfbfbf;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.column-picker {
+  width: 200px;
+}
+.column-picker-list {
+  display: flex !important;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow: auto;
+}

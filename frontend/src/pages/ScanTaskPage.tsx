@@ -31,7 +31,7 @@ import {
 } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 
-import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions } from "../components/TaskControls";
 import { $t } from "../i18n";
 import { formatDateTime } from "../utils/format";
 const { Text } = Typography;
@@ -167,7 +167,7 @@ function ScanTaskPage() {
           <Text type="secondary">-</Text>
         ),
     },
-    { title: $t("状态"), dataIndex: "status", key: "status", width: 100, render: (v?: string) => statusTag(v) },
+    { title: $t("状态"), dataIndex: "status", key: "status", className: "cell-nowrap", width: 100, render: (v?: string) => statusTag(v) },
     {
       title: $t("进度"),
       dataIndex: "progress",
@@ -190,6 +190,7 @@ function ScanTaskPage() {
       dataIndex: "node_name",
       key: "node_name",
       width: 130,
+      ellipsis: true,
       render: (v?: string | null) => v || <Text type="secondary">{$t("自动分配")}</Text>,
     },
     {
@@ -210,28 +211,25 @@ function ScanTaskPage() {
     {
       title: $t("创建时间"),
       dataIndex: "created_at",
-      key: "created_at",
+      key: "created_at", className: "cell-nowrap",
       width: 160,
       render: (v?: string | null) => formatDateTime(v),
     },
     {
       title: $t("完成时间"),
       dataIndex: "finished_at",
-      key: "finished_at",
+      key: "finished_at", className: "cell-nowrap",
       width: 160,
       render: (v?: string | null) => formatDateTime(v),
     },
     {
       title: $t("操作"),
       key: "actions",
-      width: 260,
+      width: 130,
+      fixed: "right" as const,
+      className: "cell-nowrap",
       render: (_: unknown, record: DistScanTask) => (
-        <Space>
-          <Button size="small" onClick={() => navigate(`/tasks/${record.id}`)}>
-            {$t("详情")}
-          </Button>
-          <TaskControlButtons task={record} onChanged={() => loadTasks(true)} />
-        </Space>
+        <TaskRowActions task={record} onChanged={() => loadTasks(true)} onDetail={() => navigate(`/tasks/${record.id}`)} />
       ),
     },
   ];

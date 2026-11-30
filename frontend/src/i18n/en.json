@@ -977,5 +977,22 @@
  "腾讯云与 AWS 弹性扫描节点一键拉起与销毁": "One-click creation and removal of Tencent Cloud and AWS elastic scanner nodes",
  "1-1024 + 常见端口": "1-1024 + common ports",
  "（共 {0} 个端口）": "({0} ports)",
- "导出失败：服务器没有返回文件": "Export failed: the server did not return a file"
+ "导出失败：服务器没有返回文件": "Export failed: the server did not return a file",
+ "扫描器镜像下载地址": "Scanner image download URL",
+ "云节点开机后从该地址下载 docker save 导出的镜像包并加载;留空则从镜像仓库拉取": "Cloud nodes download and load this docker-save image archive on boot; leave empty to pull from the registry",
+ "默认实例设置": "Default instance settings",
+ "测试{0}": "Test {0}",
+ "同步 EC2 资产": "Sync EC2 assets",
+ "其他": "Other",
+ "AWS 账号": "AWS accounts",
+ "腾讯云账号": "Tencent Cloud accounts",
+ "更多": "More",
+ "不限时": "No limit",
+ "云上实例": "Cloud instances",
+ "全部显示": "Show all",
+ "恢复默认": "Reset to default",
+ "显示列": "Visible columns",
+ "列设置": "Column settings",
+ "API 接口": "API endpoints",
+ "JS 文件": "JS files"
 }

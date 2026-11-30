@@ -1,5 +1,6 @@
-import { Button, Popconfirm, Space, Tooltip, message } from "antd";
-import { CaretRightOutlined, PauseOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
+import { Button, Dropdown, Modal, Popconfirm, Space, Tooltip, message } from "antd";
+import type { MenuProps } from "antd";
+import { CaretRightOutlined, MoreOutlined, PauseOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
 import { useState } from "react";
 import { cancelScanTask, pauseScanTask, resumeScanTask, retryScanTask, DistScanTask } from "../api/dist";
 import { reportError } from "../api/client";
@@ -70,5 +71,61 @@ export function TaskControlButtons({ task, onChanged, size = "small" }: { task: 
         </Popconfirm>
       )}
     </Space>
+  );
+}
+
+/**
+ * Compact row actions for task tables: a "Details" link plus a "More" menu with
+ * the controls that apply to the task's current status. Keeps the action column
+ * narrow and the same width on every row.
+ */
+export function TaskRowActions({ task, onChanged, onDetail }: { task: DistScanTask; onChanged?: () => void; onDetail: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const status = task.status ?? "";
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    try {
+      setBusy(true);
+      await fn();
+      message.success(ok);
+      onChanged?.();
+    } catch (err) {
+      reportError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const items: MenuProps["items"] = [];
+  if (PAUSABLE.includes(status)) items.push({ key: "pause", icon: <PauseOutlined />, label: $t("暂停") });
+  if (RESUMABLE.includes(status)) items.push({ key: "resume", icon: <CaretRightOutlined />, label: status === "retry_wait" ? $t("立即重试") : $t("恢复") });
+  if (status === "failed") items.push({ key: "retry", icon: <RedoOutlined />, label: $t("重试") });
+  if (CANCELLABLE.includes(status)) items.push({ key: "cancel", icon: <StopOutlined />, label: $t("取消"), danger: true });
+  const onMenu: MenuProps["onClick"] = ({ key, domEvent }) => {
+    domEvent.stopPropagation();
+    if (key === "pause") void run(() => pauseScanTask(task.id), $t("任务已暂停"));
+    if (key === "resume") void run(() => resumeScanTask(task.id), $t("任务已恢复"));
+    if (key === "retry") void run(() => retryScanTask(task.id), $t("已重新下发"));
+    if (key === "cancel")
+      Modal.confirm({
+        title: $t("确认取消该任务？取消后不能恢复"),
+        okText: $t("取消任务"),
+        okButtonProps: { danger: true },
+        cancelText: $t("返回"),
+        onOk: () => run(() => cancelScanTask(task.id), $t("取消请求已提交")),
+      });
+  };
+  return (
+    <span className="table-actions">
+      <Button type="link" size="small" onClick={onDetail}>
+        {$t("详情")}
+      </Button>
+      {items.length > 0 && (
+        <Dropdown trigger={["click"]} menu={{ items, onClick: onMenu }}>
+          <Button type="link" size="small" loading={busy} onClick={(e) => e.stopPropagation()}>
+            {$t("更多")}
+            <MoreOutlined />
+          </Button>
+        </Dropdown>
+      )}
+    </span>
   );
 }

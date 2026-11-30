@@ -31,6 +31,29 @@ import { $t, $td } from "../i18n";
 import { formatDateTime } from "../utils/format";
 import { summarizePortList } from "../utils/ports";
 import EllipsisText from "../components/EllipsisText";
+import {
+  ColumnPickerButton,
+  InlineSourceTasks,
+  pickColumns,
+  resultCountColumns,
+  useColumnPicker,
+  type PickableColumn,
+} from "../components/AssetTableKit";
+
+const TASK_ASSET_PICKABLE: PickableColumn[] = [
+  { key: "ip", title: "IP", locked: true },
+  { key: "domain", title: $t("域名") },
+  { key: "brief_port", title: $t("端口 / 服务") },
+  { key: "brief_title", title: $t("标题") },
+  { key: "country", title: $t("国家") },
+  { key: "source_tasks", title: $t("来源任务") },
+  { key: "count_sensitive", title: $t("敏感信息") },
+  { key: "count_api", title: $t("API 接口") },
+  { key: "count_urls", title: "URL" },
+  { key: "count_js", title: $t("JS 文件") },
+  { key: "first_seen", title: $t("首次发现") },
+];
+const TASK_ASSET_DEFAULTS = ["domain", "brief_port", "brief_title", "country", "source_tasks", "count_sensitive", "count_api", "count_urls", "first_seen"];
 const { Text } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
@@ -194,6 +217,7 @@ function TaskDetailPage() {
     }
   }, [logs.length, tab]);
 
+  const assetPicker = useColumnPicker("task-assets", TASK_ASSET_DEFAULTS);
   const assetColumns = [
     {
       title: "IP",
@@ -232,20 +256,21 @@ function TaskDetailPage() {
       render: (_: unknown, r: DistAsset) => <EllipsisText value={assetBrief(r).title} />,
     },
     {
-title: $t("国家"),
-      key: "country",
-      width: 110,
+      title: $t("国家"),
+      key: "country", className: "cell-nowrap",
+      width: 150,
       render: (_: unknown, r: DistAsset) => <Text type={r.country && r.country !== "unknown" ? undefined : "secondary"}>{countryLabel(r.country)}</Text>,
     },
     {
       title: $t("来源任务"),
       key: "source_tasks",
       width: 220,
-      render: (_: unknown, r: DistAsset) => <SourceTasksTags tasks={r.source_tasks} />,
+      render: (_: unknown, r: DistAsset) => <InlineSourceTasks tasks={r.source_tasks} />,
     },
+    ...resultCountColumns<DistAsset>(),
     {
       title: $t("首次发现"),
-      key: "first_seen",
+      key: "first_seen", className: "cell-nowrap",
       width: 170,
       render: (_: unknown, r: DistAsset) => fmtTime(assetFirstSeen(r)),
     },
@@ -424,7 +449,7 @@ title: $t("国家"),
                 <Descriptions.Item label={$t("参数")} span={{ xs: 1, sm: 2, md: 3 }}>
                   <Space wrap size={4}>
                     <Tag>{$t("线程")} {paramText("threads")}</Tag>
-                    <Tag>{$t("超时")} {paramText("timeout_sec")} {$t("秒")}</Tag>
+                    <Tag>{$t("超时")} {paramText("timeout_sec") === "-" || paramText("timeout_sec") === "0" ? $t("不限时") : `${paramText("timeout_sec")} ${$t("秒")}`}</Tag>
                     {paramBool("brute") && <Tag color="geekblue">{$t("弱口令爆破")}</Tag>}
                     {paramBool("screenshot") && <Tag color="geekblue">{$t("网站截图")}</Tag>}
                     {paramBool("dir_scan") && <Tag color="geekblue">{$t("目录探测")}</Tag>}
@@ -468,7 +493,8 @@ title: $t("国家"),
         />
 
         <Card variant="outlined" className="page-fill-card">
-          <Space wrap style={{ marginBottom: 16 }}>
+          <div className="toolbar-row" style={{ marginBottom: 12 }}>
+          <Space wrap>
             {[
               { key: "assets", label: $t("资产（{0}）", assets.length) },
               { key: "vulns", label: $t("漏洞（{0}）", vulns.length) },
@@ -484,11 +510,21 @@ title: $t("国家"),
               </Button>
             ))}
           </Space>
+          {tab === "assets" && (
+            <ColumnPickerButton
+              columns={TASK_ASSET_PICKABLE}
+              visible={assetPicker.visible}
+              onChange={assetPicker.setVisible}
+              onReset={assetPicker.reset}
+            />
+          )}
+          </div>
 
           {tab === "assets" && (
             <Table
               dataSource={assets}
-              columns={assetColumns}
+              columns={pickColumns(assetColumns, TASK_ASSET_PICKABLE, assetPicker.visible)}
+              className="compact-table"
               rowKey={(r, i) => String(r.unique_key ?? r.ip ?? r.domain ?? i)}
               loading={assetsLoading}
               pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}

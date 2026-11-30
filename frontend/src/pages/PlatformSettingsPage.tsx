@@ -41,7 +41,7 @@ import { useAuth } from "../auth/AuthProvider";
 import ChangePasswordModal from "../components/ChangePasswordModal";
 
 import { $t, $td } from "../i18n";
-const { Text, Paragraph } = Typography;
+const { Text, Paragraph, Title } = Typography;
 
 type SettingsMap = Record<string, string>;
 
@@ -78,6 +78,14 @@ const FIELD_DEFS: FieldDef[] = [
     group: "scanner",
     placeholder: "nats://203.0.113.10:14222",
     extra: $t("扫描节点连接平台使用的地址;生成节点部署命令和云节点开通时使用"),
+  },
+  {
+    key: "scanner.image_url",
+    label: $t("扫描器镜像下载地址"),
+    group: "scanner",
+    type: "secret",
+    placeholder: "https://example-bucket.cos.ap-guangzhou.myqcloud.com/nextassets-scanner.tar.gz",
+    extra: $t("云节点开机后从该地址下载 docker save 导出的镜像包并加载;留空则从镜像仓库拉取"),
   },
   
   { key: "ai.enabled", label: $t("启用 AI 助手"), group: "ai", type: "switch", extra: $t("开启后 AI 助手将调用下方配置的模型") },
@@ -377,9 +385,14 @@ function PlatformSettingsPage() {
           </Paragraph>
           {group === "cloud" && <CloudAccountsPanel provider="tencent" />}
           {group === "aws" && <CloudAccountsPanel provider="aws" onChange={onAwsAccounts} />}
+          {(group === "cloud" || group === "aws") && (
+            <Title level={5} className="settings-subtitle">
+              {group === "aws" ? $t("同步 EC2 资产") : $t("默认实例设置")}
+            </Title>
+          )}
           <Row gutter={[24, 4]}>{FIELD_DEFS.filter((f) => f.group === group).map(renderField)}</Row>
           {group === "notify" && (
-            <Space wrap>
+            <div className="settings-actions">
               {[
                 { ch: "dingtalk", label: $t("钉钉"), key: "notify.dingtalk_webhook" },
                 { ch: "feishu", label: $t("飞书"), key: "notify.feishu_webhook" },
@@ -387,19 +400,19 @@ function PlatformSettingsPage() {
                 { ch: "webhook", label: $t("通用 Webhook"), key: "notify.webhook_url" },
               ].map((c) => (
                 <Button key={c.ch} disabled={!settings[c.key]} loading={testingCh === c.ch} onClick={() => void testChannel(c.ch, c.label)}>
-                  {$t("测试")}{c.label}
+                  {$t("测试{0}", c.label)}
                 </Button>
               ))}
-              <Text type="secondary" style={{ fontSize: 12 }}>
+              <Text type="secondary" className="settings-actions-hint">
                 {$t("使用已保存的配置发送一条测试消息")}
               </Text>
-            </Space>
+            </div>
           )}
           {group === "aws" && (
-            <Space direction="vertical" style={{ width: "100%" }}>
-              <Space wrap>
+            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+              <div className="settings-actions">
                 <Select
-                  style={{ minWidth: 220 }}
+                  style={{ width: 220 }}
                   placeholder={$t("选择 AWS 账号")}
                   value={awsAccountId}
                   onChange={(v) => setAwsAccountId(v)}
@@ -410,7 +423,7 @@ function PlatformSettingsPage() {
                 </Button>
                 <Select
                   allowClear
-                  style={{ minWidth: 220 }}
+                  style={{ width: 220 }}
                   placeholder={$t("导入到项目(可选)")}
                   value={awsProject}
                   onChange={(v) => setAwsProject(v)}
@@ -419,10 +432,10 @@ function PlatformSettingsPage() {
                 <Button type="primary" icon={<SyncOutlined />} onClick={() => void syncAWS()} loading={syncingAWS} disabled={!awsAccountId}>
                   {$t("立即同步")}
                 </Button>
-                <Text type="secondary" style={{ fontSize: 12 }}>
+                <Text type="secondary" className="settings-actions-hint">
                   {$t("使用已保存的配置;同一 IP 与扫描结果合并为同一资产")}
                 </Text>
-              </Space>
+              </div>
               {awsResult && (
                 <Alert
                   type={awsResult.regions.some((r) => r.error) ? "warning" : "success"}
@@ -442,14 +455,14 @@ function PlatformSettingsPage() {
             </Space>
           )}
           {group === "ai" && (
-            <Space>
+            <div className="settings-actions">
               <Button onClick={() => void testAI()} loading={testingAI}>
                 {$t("测试连接")}
               </Button>
-              <Text type="secondary" style={{ fontSize: 12 }}>
+              <Text type="secondary" className="settings-actions-hint">
                 {$t("使用已保存的配置发送一次最小请求")}
               </Text>
-            </Space>
+            </div>
           )}
         </div>
       ),
@@ -471,7 +484,7 @@ function PlatformSettingsPage() {
                   <Descriptions.Item label={$t("用户名")}>{session.username}</Descriptions.Item>
                   <Descriptions.Item label={$t("会话")}>{$t("HttpOnly Cookie,12 小时有效")}</Descriptions.Item>
                 </Descriptions>
-                <Button icon={<KeyOutlined />} onClick={() => setPwOpen(true)} style={{ marginTop: 8 }}>
+                <Button icon={<KeyOutlined />} onClick={() => setPwOpen(true)} style={{ marginTop: 12 }}>
                   {$t("修改密码")}
                 </Button>
               </Card>
@@ -497,7 +510,7 @@ function PlatformSettingsPage() {
             label: (
               <Space>
                 <EllipsisOutlined />
-                <span>{$t("其他 (")}{unknownKeys.length})</span>
+                <span>{$t("其他")} ({unknownKeys.length})</span>
               </Space>
             ),
             children: (
@@ -556,7 +569,7 @@ function PlatformSettingsPage() {
           <Form form={form} layout="vertical" requiredMark={false}>
             <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
             {showSave && (
-              <Text type="secondary" style={{ fontSize: 12 }}>
+              <Text type="secondary" className="settings-footnote">
                 {$t("保存会提交所有分组的配置;密钥类字段留空表示不修改。")}
               </Text>
             )}

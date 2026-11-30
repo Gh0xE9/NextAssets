@@ -322,7 +322,7 @@ function CloudProvisionForm({
 
   return (
     <Form form={form} layout="vertical" initialValues={{ count: 1 }} onFinish={onFinish} disabled={disabled}>
-      <Row gutter={[16, 0]} align="bottom">
+      <Row gutter={[16, 0]} align="top" className="form-grid">
         <Col xs={24} md={10}>
           <Form.Item
             name="account_ids"
@@ -394,7 +394,7 @@ function CloudProvisionForm({
           </Col>
         )}
         <Col xs={24}>
-          <Form.Item label=" ">
+          <div className="form-actions">
             <Popconfirm
               title={$t("确认开通云节点?")}
               description={$t("将按所选账号分别创建 {0} 规格实例(每个账号 {1} 台),系统会自动配置扫描器,可能产生费用。", selectedRule || "-", count)}
@@ -407,7 +407,7 @@ function CloudProvisionForm({
                 {$t("开通云节点")}
               </Button>
             </Popconfirm>
-          </Form.Item>
+          </div>
         </Col>
       </Row>
     </Form>
@@ -906,9 +906,12 @@ function NodeListPage() {
                     provisioning={provisioning}
                     onFinish={handleProvision}
                   />
-                  <div className="toolbar-row">
-                    <Text type="secondary">{$t("名称以 nextassets-scanner 开头的实例")}</Text>
-                    <Space>
+                  <div className="toolbar-row cloud-instances-head">
+                    <Space size={8} align="baseline" wrap>
+                      <Text strong>{$t("云上实例")}</Text>
+                      <Text type="secondary">{$t("名称以 nextassets-scanner 开头的实例")}</Text>
+                    </Space>
+                    <Space size={8}>
                       <Button icon={<ReloadOutlined />} onClick={() => void loadInstances()} loading={instanceLoading}>
                         {$t("刷新")}
                       </Button>

@@ -179,11 +179,7 @@ function CloudAccountsPanel({ provider, onChange }: Props) {
   return (
     <Space direction="vertical" style={{ width: "100%" }} size={12}>
       <div className="toolbar-row">
-        <Text type="secondary">
-          {isAWS
-            ? $t("可保存多个 AWS 账号。开通扫描节点或同步资产时,选择要用的账号。")
-            : $t("可保存多个腾讯云账号。开通扫描节点时,选择要用的账号。")}
-        </Text>
+        <Text strong>{isAWS ? $t("AWS 账号") : $t("腾讯云账号")}</Text>
         <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>
           {$t("添加账号")}
         </Button>

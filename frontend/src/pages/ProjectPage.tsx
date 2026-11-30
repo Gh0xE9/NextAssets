@@ -38,6 +38,7 @@ import {
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
 import { $t, $td } from "../i18n";
+import RowActions from "../components/RowActions";
 const { Text, Paragraph } = Typography;
 const { TextArea } = Input;
 
@@ -193,7 +194,7 @@ function ProjectPage() {
             </Col>
           ) : (
             projects.map((p) => (
-            <Col key={String(p.id)} xs={24} sm={12} md={8} xl={6}>
+            <Col key={String(p.id)} xs={24} md={12} xl={8} xxl={6}>
               <Card
                 className="project-card"
                 style={{ height: "100%" }}
@@ -326,28 +327,28 @@ function ProjectPage() {
             {
               title: $t("操作"),
               key: "actions",
-              width: 180,
+              width: 240,
+              fixed: "right" as const,
+              className: "cell-nowrap",
               render: (_: unknown, record?: DistProject) => (
                 record ? (
-                <Space>
-                  <Button
-                    size="small"
-                    icon={<AimOutlined />}
-                    disabled={currentProjectId === record.id}
-                    onClick={() => {
-                      selectCurrentProject(Number(record.id));
-                      message.success($t("已将「{0}」设为当前项目", record.name));
-                    }}
-                  >
-                    {currentProjectId === record.id ? $t("当前项目") : $t("设为当前")}
-                  </Button>
-                  <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(record)}>
-                    {$t("编辑")}
-                  </Button>
-                  <Button size="small" danger icon={<DeleteOutlined />} onClick={() => confirmDelete(record)}>
-                    {$t("删除")}
-                  </Button>
-                </Space>
+                  <RowActions
+                    inline={3}
+                    actions={[
+                      {
+                        key: "current",
+                        icon: <AimOutlined />,
+                        disabled: currentProjectId === record.id,
+                        label: currentProjectId === record.id ? $t("当前项目") : $t("设为当前"),
+                        onClick: () => {
+                          selectCurrentProject(Number(record.id));
+                          message.success($t("已将「{0}」设为当前项目", record.name));
+                        },
+                      },
+                      { key: "edit", icon: <EditOutlined />, label: $t("编辑"), onClick: () => openEdit(record) },
+                      { key: "delete", icon: <DeleteOutlined />, label: $t("删除"), danger: true, onClick: () => confirmDelete(record) },
+                    ]}
+                  />
                 ) : null
               ),
             },

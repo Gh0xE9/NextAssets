@@ -1,6 +1,6 @@
 import { reportError } from "../api/client";
 import { useEffect, useRef, useState } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, Asset } from "../api";
 import {
   Card,
@@ -35,6 +35,9 @@ import {
   FileSearchOutlined,
   LeftOutlined,
   RightOutlined,
+  ReloadOutlined,
+  EditOutlined,
+  DeleteOutlined,
 } from "@ant-design/icons";
 import { APIEndpoint, AssetSnapshot, ChangeLog, CORSResult, DirectoryScan, Fingerprint, JSEndpoint, JSIntelSummary, JSSourceMap, SensitiveInfo, SnapshotData, SpiderResult } from "../api/types";
 
@@ -54,6 +57,10 @@ function AssetDetailPage() {
   const params = useParams();
   const id = Number(params.id);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const SCAN_TABS = ["api", "sensitive", "js", "directory", "spider", "cors", "sourcemap", "fingerprint", "changes"];
+  const urlTab = searchParams.get("tab") || "";
+  const [scanTab, setScanTab] = useState<string>(SCAN_TABS.includes(urlTab) ? urlTab : "api");
 
   const [asset, setAsset] = useState<Asset | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -274,13 +281,19 @@ function AssetDetailPage() {
 
   return (
     <div className="page-fill asset-detail-page">
-      <div className="page-toolbar">
-        <Space>
+      <div className="page-toolbar asset-detail-toolbar">
+        <div className="asset-detail-toolbar-title">
           <Link to="/assets">
-            <Button type="link" icon={<ArrowLeftOutlined />}>{$t("返回列表")}</Button>
+            <Button icon={<ArrowLeftOutlined />}>{$t("返回列表")}</Button>
           </Link>
-          <Button size="small" onClick={handleRescan}>{$t("重新扫描")}</Button>
-          <Button size="small" onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>
+          <span className="asset-detail-toolbar-host" title={asset.domain || asset.ip || ""}>
+            {asset.domain || asset.ip || ""}
+            {asset.port ? `:${asset.port}` : ""}
+          </span>
+        </div>
+        <Space size={8} wrap>
+          <Button icon={<ReloadOutlined />} onClick={handleRescan}>{$t("重新扫描")}</Button>
+          <Button icon={<EditOutlined />} onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>
             {asset.note ? $t("编辑备注") : $t("添加备注")}
           </Button>
           <Popconfirm
@@ -290,7 +303,7 @@ function AssetDetailPage() {
             okButtonProps={{ danger: true }}
             onConfirm={handleDelete}
           >
-            <Button danger size="small">{$t("删除资产")}</Button>
+            <Button danger icon={<DeleteOutlined />}>{$t("删除资产")}</Button>
           </Popconfirm>
         </Space>
       </div>
@@ -528,10 +541,11 @@ function AssetDetailPage() {
           <Card
             title={$t("扫描结果")}
             className="page-fill-card asset-scan-card"
-            styles={{ body: { padding: "0 16px 16px", overflow: "hidden", display: "flex", flexDirection: "column" } }}
+            styles={{ body: { padding: "0 24px 20px", overflow: "hidden", display: "flex", flexDirection: "column" } }}
           >
             <Tabs
-              defaultActiveKey="api"
+              activeKey={scanTab}
+              onChange={setScanTab}
               type="card"
               className="custom-scan-tabs fill-tabs"
               items={[
@@ -541,7 +555,7 @@ function AssetDetailPage() {
                   children: (
                     <div className="scan-tab-body">
                       {}
-                      <Space style={{ marginBottom: 12 }}>
+                      <Space size={8} wrap className="scan-filter-bar">
                         <span>{$t("状态码：")}</span>
                         <Select
                           allowClear
@@ -555,8 +569,9 @@ function AssetDetailPage() {
                           <Select.Option value="5xx">5xx</Select.Option>
                         </Select>
                         <span>{$t("关键词：")}</span>
-                        <input
-                          style={{ width: 240, padding: 4, borderRadius: 4, border: "1px solid #d9d9d9" }}
+                        <Input
+                          allowClear
+                          style={{ width: 260 }}
                           placeholder={$t("在 URL / 响应内容 中搜索")}
                           value={apiKeyword}
                           onChange={(e) => setApiKeyword(e.target.value)}
@@ -772,7 +787,7 @@ function AssetDetailPage() {
                   label: <>{$t("目录扫描")} <Badge count={directoryScans.length} size="small" /></>,
                   children: (
                     <div className="scan-tab-body">
-                      <Space style={{ marginBottom: 12 }}>
+                      <Space size={8} wrap className="scan-filter-bar">
                         <span>{$t("状态码：")}</span>
                         <Select value={directoryScanFilter} onChange={setDirectoryScanFilter} style={{ width: 120 }}
                           options={[{ value: "all", label: $t("全部") }, ...Array.from(new Set(directoryScans.map((s) => s.status_code ?? s.status))).filter(Boolean).sort().map((c) => ({ value: String(c), label: String(c) }))]} />

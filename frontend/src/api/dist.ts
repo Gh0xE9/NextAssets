@@ -359,6 +359,7 @@ export interface DistAsset {
   last_seen?: string | null;
   context?: unknown;
   source_tasks?: SourceTaskRef[];
+  counts?: { sensitive: number; api: number; js: number; urls: number; dirscan?: number; spider?: number };
   [key: string]: unknown;
 }
 

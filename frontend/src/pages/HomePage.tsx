@@ -136,7 +136,8 @@ function HomePage() {
   const taskChartData = useMemo(() => {
     if (!overview?.top_tasks?.length) return [];
     return overview.top_tasks.slice(0, 8).map((t) => ({
-      name: clipLabel(t.task_name || $t("任务{0}", t.task_id)),
+      // Prefix the ID so tasks with the same clipped name stay separate bars.
+      name: `#${t.task_id} ${clipLabel(t.task_name || $t("任务{0}", t.task_id))}`,
       fullName: t.task_name,
       [$t("资产")]: t.asset_count,
       Token: t.token_usage || 0,
@@ -161,23 +162,31 @@ function HomePage() {
 
   const projectBarConfig = useMemo(() => ({
     data: projectChartData,
-    xField: $t("资产"),
-    yField: "name",
+    // G2 v5 Bar is a transposed Column: xField is the category (drawn on the left), yField the value.
+    xField: "name",
+    yField: $t("资产"),
     color: CHART_COLORS,
     autoFit: true,
-    appendPadding: [8, 12, 8, 8],
-    axis: { y: { labelAutoHide: false, labelAutoEllipsis: true, size: 96, labelFontSize: 11 } },
+    appendPadding: [8, 16, 8, 8],
+    axis: {
+      x: { title: false, labelAutoHide: false, labelAutoEllipsis: true, size: 120, labelFontSize: 11 },
+      y: { title: false, labelFontSize: 11, grid: true },
+    },
     tooltip: { formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [`${d.fullName ?? d.name}`, $t("资产: {0}", d[$t("资产")])] },
   }), [projectChartData]);
 
   const taskBarConfig = useMemo(() => ({
     data: taskChartData,
-    xField: $t("资产"),
-    yField: "name",
+    // G2 v5 Bar is a transposed Column: xField is the category (drawn on the left), yField the value.
+    xField: "name",
+    yField: $t("资产"),
     color: CHART_COLORS,
     autoFit: true,
-    appendPadding: [8, 12, 8, 8],
-    axis: { y: { labelAutoHide: false, labelAutoEllipsis: true, size: 96, labelFontSize: 11 } },
+    appendPadding: [8, 16, 8, 8],
+    axis: {
+      x: { title: false, labelAutoHide: false, labelAutoEllipsis: true, size: 120, labelFontSize: 11 },
+      y: { title: false, labelFontSize: 11, grid: true },
+    },
     tooltip: { formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [`${d.fullName ?? d.name}`, $t("资产: {0}", d[$t("资产")])] },
   }), [taskChartData]);
 
