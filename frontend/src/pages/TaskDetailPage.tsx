@@ -22,8 +22,7 @@ import {
   type DistVuln,
   getScanTask,
   taskAssets,
-  taskVulns,
-} from "../api/dist";
+  taskVulns, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
 
 const { Text } = Typography;
 
@@ -209,18 +208,26 @@ function TaskDetailPage() {
       render: (v?: string | null) => v || <Text type="secondary">-</Text>,
     },
     {
-      title: "国家",
+      title: "端口 / 服务",
+      key: "brief_port",
+      width: 130,
+      render: (_: unknown, r: DistAsset) => {
+        const b = assetBrief(r);
+        return b.port ? <Space size={4}><Tag color="blue">{b.port}</Tag>{b.service && <Text type="secondary">{b.service}</Text>}</Space> : <Text type="secondary">-</Text>;
+      },
+    },
+    {
+      title: "标题",
+      key: "brief_title",
+      width: 200,
+      ellipsis: true,
+      render: (_: unknown, r: DistAsset) => assetBrief(r).title || <Text type="secondary">-</Text>,
+    },
+    {
+title: "国家",
       key: "country",
       width: 110,
-      render: (_: unknown, r: DistAsset) =>
-        r.country ? (
-          <span>
-            {r.country_icon && <span style={{ marginRight: 6 }}>{r.country_icon}</span>}
-            {r.country}
-          </span>
-        ) : (
-          <Text type="secondary">-</Text>
-        ),
+      render: (_: unknown, r: DistAsset) => <Text type={r.country && r.country !== "unknown" ? undefined : "secondary"}>{countryLabel(r.country)}</Text>,
     },
     {
       title: "来源任务",
@@ -232,7 +239,7 @@ function TaskDetailPage() {
       title: "首次发现",
       key: "first_seen",
       width: 170,
-      render: (_: unknown, r: DistAsset) => fmtTime(r.first_seen),
+      render: (_: unknown, r: DistAsset) => fmtTime(assetFirstSeen(r)),
     },
   ];
 

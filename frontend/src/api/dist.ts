@@ -292,3 +292,35 @@ export function taskTargets(t?: DistScanTask | null): string[] {
   }
   return [];
 }
+
+/** 资产 context 中的端口/服务/标题 */
+export function assetBrief(a: { context?: unknown; port?: unknown; title?: unknown }): { port?: string; service?: string; title?: string } {
+  let ctx: Record<string, unknown> = {};
+  if (typeof a.context === "string") {
+    try {
+      ctx = JSON.parse(a.context) ?? {};
+    } catch {
+      ctx = {};
+    }
+  } else if (a.context && typeof a.context === "object") ctx = a.context as Record<string, unknown>;
+  const port = ctx.port ?? a.port;
+  return {
+    port: port != null && port !== "" ? String(port) : undefined,
+    service: typeof ctx.service === "string" && ctx.service ? ctx.service : undefined,
+    title: typeof (ctx.title ?? a.title) === "string" && (ctx.title ?? a.title) ? String(ctx.title ?? a.title) : undefined,
+  };
+}
+
+/** 国家显示:内网/回环等无地理信息的地址显示为「内网」 */
+export function countryLabel(country?: string | null): string {
+  if (!country || country === "unknown" || country.startsWith("unknown")) return "内网 / 未知";
+  return country;
+}
+
+/** 首次发现时间:优先 first_seen,其次来源任务中最早的时间 */
+export function assetFirstSeen(a: DistAsset): string | null {
+  if (a.first_seen) return a.first_seen;
+  const times = (a.source_tasks ?? []).map((t) => t.first_seen).filter(Boolean) as string[];
+  if (times.length) return times.sort()[0];
+  return (a.create_time as string | undefined) ?? null;
+}

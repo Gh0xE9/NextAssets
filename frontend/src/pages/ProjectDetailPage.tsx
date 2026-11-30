@@ -30,7 +30,7 @@ import {
   StopOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import { type DistProject, type DistVuln, type ProjectStats, taskTargets } from "../api/dist";
+import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 import StatChips from "../components/StatChips";
 import {
@@ -431,15 +431,7 @@ function ProjectDetailPage() {
       title: "国家",
       key: "country",
       width: 110,
-      render: (_: unknown, r: DistAsset) =>
-        r.country ? (
-          <span>
-            {r.country_icon && <span style={{ marginRight: 6 }}>{r.country_icon}</span>}
-            {r.country}
-          </span>
-        ) : (
-          <Text type="secondary">-</Text>
-        ),
+      render: (_: unknown, r: DistAsset) => <Text type={r.country && r.country !== "unknown" ? undefined : "secondary"}>{countryLabel(r.country)}</Text>,
     },
     {
       title: "端口",

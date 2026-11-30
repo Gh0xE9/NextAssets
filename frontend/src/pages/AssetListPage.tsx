@@ -155,7 +155,7 @@ function buildAssetHash(ip: string, domain: string): string {
 function renderCountry(asset: V1Asset) {
   const icon = asset.country_icon ?? "";
   const country = asset.country ?? "";
-  if (!icon && !country) return "-";
+  if ((!icon && !country) || country === "unknown" || country.startsWith("unknown")) return <Text type="secondary">内网 / 未知</Text>;
   const isUrl = /^https?:\/\//i.test(icon) || icon.includes("/");
   return (
     <Space size={4}>
