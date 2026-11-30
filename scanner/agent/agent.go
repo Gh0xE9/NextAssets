@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	version            = "0.0.1"
+	version            = "1.1.0"
 	heartbeatInterval  = 15 * time.Second
 	defaultTaskTimeout = 24 * time.Hour
 	defaultMaxConcurrentTasks = 4 // 单节点默认并发任务数,可用 NEXTASSETS_MAX_TASKS 覆盖
@@ -45,25 +45,31 @@ type Envelope struct {
 	Type   string `json:"type"` // asset | vuln | log | status | done | error
 	TaskID int64  `json:"task_id"`
 	NodeID int64  `json:"node_id"`
-	Ts     string `json:"ts"`
-	Data   any    `json:"data"`
+	Ts     string          `json:"ts"`
+	Data   json.RawMessage `json:"data"`
+	Sig    string          `json:"sig"` // HMAC-SHA256, see sign.go
 }
 
 // Heartbeat 节点心跳：发布到 nodes.heartbeat.<node_id>。
+// The plaintext token is never sent; Sig proves possession of it.
 type Heartbeat struct {
 	NodeID      int64  `json:"node_id"`
-	Token       string `json:"token"`
-	Name        string `json:"name"`
+	Hostname    string `json:"hostname"`
 	Version     string `json:"version"`
 	IP          string `json:"ip"`
 	ActiveTasks int    `json:"active_tasks"`
+	MaxTasks    int    `json:"max_tasks"`
+	Engines     string `json:"engines"`
 	Ts          string `json:"ts"`
+	Sig         string `json:"sig"`
 }
 
 // Agent 一个扫描节点实例。
 type Agent struct {
 	nodeID     int64
 	nodeToken  string
+	signKey    []byte
+	maxTasks   int
 	hostname   string
 	outboundIP string
 
@@ -97,6 +103,10 @@ func Run() error {
 		return fmt.Errorf("NEXTASSETS_NODE_ID 必须是数字: %w", err)
 	}
 	a.nodeID = id
+	if a.nodeToken == "" {
+		return fmt.Errorf("agent模式必须设置 NEXTASSETS_NODE_TOKEN 环境变量")
+	}
+	a.signKey = signingKey(a.nodeToken)
 	a.outboundIP = outboundIP()
 
 	url := os.Getenv("NEXTASSETS_NATS_URL")
@@ -179,6 +189,7 @@ func Run() error {
 			maxTasks = n
 		}
 	}
+	a.maxTasks = maxTasks
 	sem := make(chan struct{}, maxTasks)
 	if _, err := js.Subscribe(taskSubj, func(m *nats.Msg) {
 		// 平台已取消的任务:直接 ack 丢弃,避免占用并发槽
@@ -240,6 +251,9 @@ func hostname() string {
 
 // outboundIP 通过UDP dial获取出站IP（不实际发包）。
 func outboundIP() string {
+	if v := os.Getenv("NEXTASSETS_NODE_IP"); v != "" {
+		return v
+	}
 	conn, err := net.Dial("udp", "8.8.8.8:80")
 	if err != nil {
 		return ""
@@ -260,13 +274,15 @@ func (a *Agent) heartbeatLoop() {
 func (a *Agent) publishHeartbeat() {
 	hb := Heartbeat{
 		NodeID:      a.nodeID,
-		Token:       a.nodeToken,
-		Name:        a.hostname,
+		Hostname:    a.hostname,
 		Version:     version,
 		IP:          a.outboundIP,
 		ActiveTasks: int(a.activeTasks.Load()),
-		Ts:          time.Now().Format(time.RFC3339),
+		MaxTasks:    a.maxTasks,
+		Engines:     "nextassets,fscan",
+		Ts:          time.Now().UTC().Format(time.RFC3339),
 	}
+	hb.Sig = sign(a.signKey, heartbeatSigningString(&hb))
 	payload, _ := json.Marshal(hb)
 	subj := fmt.Sprintf("nodes.heartbeat.%d", a.nodeID)
 	if _, err := a.js.PublishAsync(subj, payload); err != nil {

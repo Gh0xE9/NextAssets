@@ -2,11 +2,11 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/scanner/biz/scanner"
@@ -69,15 +69,12 @@ func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
 }
 
 func (a *Agent) publishEnvelope(taskID int64, envType string, data any) {
-	env := Envelope{
-		Type:   envType,
-		TaskID: taskID,
-		NodeID: a.nodeID,
-		Ts:     time.Now().Format(time.RFC3339),
-		Data:   data,
+	payload, err := buildEnvelope(a.signKey, envType, taskID, a.nodeID, time.Now().UTC().Format(time.RFC3339Nano), data)
+	if err != nil {
+		log.Printf("[agent] 信封序列化失败(type=%s): %v", envType, err)
+		return
 	}
 	subj := scanResultsSubject(taskID)
-	payload, _ := json.Marshal(env)
 	if _, err := a.js.PublishAsync(subj, payload); err != nil {
 		log.Printf("[agent] 发布 %s 信封失败: %v", envType, err)
 	}
@@ -93,7 +90,8 @@ func (a *Agent) publishStatus(t *Task, done, total int) {
 		}
 	}
 	a.publishEnvelope(t.TaskID, "status", map[string]any{
-		"status":   "running",
+		"state":    "running",
+		"status":   "running", // 兼容旧版平台
 		"progress": pct,
 		"total":    total,
 	})
@@ -150,53 +148,123 @@ func expandTargets(targets []string) ([]struct {
 	return out, nil
 }
 
-// runNextAssetsEngine 使用内置扫描管线（端口扫描/HTTP探测/截图/GeoIP）执行任务。
+// runNextAssetsEngine 使用内置扫描管线（端口发现/服务识别/HTTP 指纹/证书/截图/GeoIP）执行任务。
+// 多个目标并发扫描(主机并发数随线程数自适应);全部目标失败时返回错误,任务记为失败。
 func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan struct{},
 	targets []struct {
 		ip     string
 		domain string
 	}, total int, tags string) error {
 
-	// 截图开关
-	scanner.ScreenshotEnabled = t.Screenshot
-
-	sink := newNATSSink(a.js, t.TaskID, a.nodeID)
-	defer sink.Close()
-
-	log.Printf("[agent] 任务 %d 使用 nextassets 引擎，目标数: %d", t.TaskID, total)
-	a.publishEnvelope(t.TaskID, "log", map[string]any{
-		"message": fmt.Sprintf("engine=nextassets, targets=%d, ports=%s, threads=%d", total, t.Ports, t.Threads),
-	})
-
-	for i, tgt := range targets {
-		if err := ctx.Err(); err != nil {
-			if isCancelled(cancelCh) {
-				return fmt.Errorf("cancelled")
-			}
-			return fmt.Errorf("任务超时: %w", err)
-		}
-
-		ports := t.Ports
-		if ports == "" {
-			ports = config.WebPorts
-		}
-
-		sink.Log(fmt.Sprintf("[%d/%d] 开始扫描 %s", i+1, total, tgt.ip))
-		assets, err := scanner.ScanSingleWithSink(sink, tgt.ip, tgt.domain, ports, tags)
-		if err != nil {
-			log.Printf("[agent] 扫描目标 %s 失败: %v", tgt.ip, err)
-			sink.Log(fmt.Sprintf("扫描目标 %s 失败: %v", tgt.ip, err))
-		}
-
-		sink.Log(fmt.Sprintf("[%d/%d] %s 完成,发现 %d 项", i+1, total, tgt.ip, assets))
-		a.publishStatus(t, i+1, total)
-		_ = assets
+	portSpec := t.Ports
+	if portSpec == "" {
+		portSpec = config.WebPorts
+	}
+	ports, err := scanner.ParsePorts(portSpec)
+	if err != nil {
+		return fmt.Errorf("端口参数错误: %w", err)
+	}
+	threads := t.Threads
+	if threads <= 0 {
+		threads = 200
+	}
+	hostWorkers := threads / 100
+	if hostWorkers < 1 {
+		hostWorkers = 1
+	}
+	if hostWorkers > 8 {
+		hostWorkers = 8
+	}
+	if hostWorkers > total {
+		hostWorkers = total
 	}
 
+	sink := newNATSSink(a.js, t.TaskID, a.nodeID, a.signKey)
+	closed := false
+	defer func() {
+		if !closed {
+			sink.Close()
+		}
+	}()
+
+	log.Printf("[agent] 任务 %d 使用 nextassets 引擎，目标数: %d", t.TaskID, total)
+	sink.Log(fmt.Sprintf("engine=nextassets, targets=%d, ports=%d, threads=%d, host_workers=%d, screenshot=%v",
+		total, len(ports), threads, hostWorkers, t.Screenshot))
+	a.publishStatus(t, 0, total)
+
+	var (
+		mu       sync.Mutex
+		done     int
+		failures int
+		lastErr  error
+		wg       sync.WaitGroup
+	)
+	jobs := make(chan int)
+	for w := 0; w < hostWorkers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				tgt := targets[i]
+				sink.Log(fmt.Sprintf("[%d/%d] 开始扫描 %s", i+1, total, displayTarget(tgt.ip, tgt.domain)))
+				r, err := scanner.ScanHost(ctx, sink, tgt.ip, scanner.Options{
+					Ports:      ports,
+					Threads:    threads,
+					Tags:       tags,
+					Domain:     tgt.domain,
+					Screenshot: t.Screenshot,
+				})
+				mu.Lock()
+				done++
+				n := done
+				if err != nil && ctx.Err() == nil {
+					failures++
+					lastErr = err
+				}
+				mu.Unlock()
+				if err != nil && ctx.Err() == nil {
+					sink.Log(fmt.Sprintf("扫描目标 %s 失败: %v", tgt.ip, err))
+				} else if err == nil {
+					sink.Log(fmt.Sprintf("[%d/%d] %s 完成: %d 个开放端口, %d 项资产, %d 个风险", n, total, tgt.ip, r.OpenPorts, r.Assets, r.Vulns))
+				}
+				a.publishStatus(t, n, total)
+			}
+		}()
+	}
+feed:
+	for i := range targets {
+		select {
+		case jobs <- i:
+		case <-ctx.Done():
+			break feed
+		}
+	}
+	close(jobs)
+	wg.Wait()
+
+	if err := ctx.Err(); err != nil {
+		if isCancelled(cancelCh) {
+			return fmt.Errorf("cancelled")
+		}
+		return fmt.Errorf("任务超时: %w", err)
+	}
+	// 先把缓冲的资产/漏洞全部发出,再发 done,保证平台收到 done 时结果已齐
+	sink.Close()
+	closed = true
+	if failures == total {
+		return fmt.Errorf("全部 %d 个目标扫描失败: %v", total, lastErr)
+	}
 	a.publishEnvelope(t.TaskID, "done", map[string]any{
-		"summary": fmt.Sprintf("scanned %d targets, found %d assets", total, sink.assetCount()),
+		"summary": fmt.Sprintf("engine=nextassets: scanned %d targets, found %d assets, %d vulns, %d failed", total, sink.assetCount(), sink.vulnCount(), failures),
 	})
 	return nil
+}
+
+func displayTarget(ip, domain string) string {
+	if domain != "" {
+		return domain + " (" + ip + ")"
+	}
+	return ip
 }
 
 func isCancelled(cancelCh chan struct{}) bool {

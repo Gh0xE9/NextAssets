@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/scanner/biz/model"
@@ -66,12 +67,13 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 
 		scanner := fscan.NewScanner(*fcfg)
 		// 每目标硬性看门狗:fscan SDK 的 brute/POC 阶段不响应 ctx 取消,
-		// 单目标可能永久阻塞;超时则放弃该目标继续下一个。
-		const perTargetTimeout = 180 * time.Second
+		// 单目标可能长时间阻塞;超时按端口数自适应,到点后放弃该目标继续下一个。
+		perTargetTimeout := fscanTargetTimeout(len(portInts), t.FscanOpts)
 		type scanOutcome struct {
 			err  error
 			done bool
 		}
+		agg := newPortAggregator()
 		outcomeCh := make(chan scanOutcome, 1)
 		go func() {
 			scanErr := scanner.ScanEach(ctx, func(r fscan.Result) error {
@@ -86,11 +88,9 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 						sinkEmit(a, t.TaskID, "vuln", vuln)
 					}
 				case r.IsHost() || r.IsPort() || r.IsService():
-					asset := mapFscanToAsset(r, tgt.domain, t.Tags)
-					if asset != nil {
-						assetsFound++
-						sinkEmit(a, t.TaskID, "asset", asset)
-					}
+					// 同一 ip:port 会收到多个插件的 SERVICE 结果:按识别可信度合并,
+					// 不再让最后一个返回的插件覆盖(此前 nginx:80 会被记成 SMTP)
+					agg.add(r)
 				}
 				return nil
 			}, target)
@@ -108,6 +108,12 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 			return fmt.Errorf("cancelled")
 		}
 
+		for _, r := range agg.results() {
+			if asset := mapFscanToAsset(r, tgt.domain, t.Tags); asset != nil {
+				assetsFound++
+				sinkEmit(a, t.TaskID, "asset", asset)
+			}
+		}
 		if skipped {
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
 				"message": fmt.Sprintf("fscan 目标 %s 超时(%s),已跳过", tgt.ip, perTargetTimeout),
@@ -168,69 +174,63 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 	// 单目标可能永久阻塞。需要时通过 fscan_opts {"enable_poc":"true"} 显式开启。
 	cfg.DisablePOCScan = true
 
-	// fscan_opts 透传（仅映射SDK已有字段，未知键记录日志）
+	// fscan_opts:同时接受前端的 CLI 风格键(-m/-nobr/-nopoc/-np/-wt/-proxy/-pocname)
+	// 和规范键(plugins/enable_poc/...);值可能是字符串(平台 map[string]string)或原生类型。
 	for k, v := range t.FscanOpts {
 		switch k {
-		case "timeout_sec", "timeout":
-			if d, ok := toFloat(v); ok {
+		case "timeout_sec", "timeout", "-time":
+			if d, ok := toFloat(v); ok && d > 0 {
 				cfg.Timeout = time.Duration(d) * time.Second
 			}
-		case "web_timeout_sec", "web_timeout":
-			if d, ok := toFloat(v); ok {
+		case "web_timeout_sec", "web_timeout", "-wt":
+			if d, ok := toFloat(v); ok && d > 0 {
 				cfg.WebTimeout = time.Duration(d) * time.Second
 			}
-		case "plugins":
-			if arr, ok := v.([]any); ok {
-				for _, item := range arr {
-					if s, ok := item.(string); ok {
-						cfg.Plugins = append(cfg.Plugins, s)
-					}
+		case "plugins", "-m":
+			for _, p := range toStringList(v) {
+				if p != "" && p != "all" {
+					cfg.Plugins = append(cfg.Plugins, p)
 				}
 			}
-		case "enable_poc":
+		case "enable_poc", "-poc":
 			if b, ok := toBool(v); ok && b {
 				cfg.DisablePOCScan = false
 			}
-		case "disable_ping":
-			if b, ok := v.(bool); ok {
-				cfg.DisablePing = b
-			}
-		case "disable_poc":
-			if b, ok := v.(bool); ok {
+		case "disable_poc", "-nopoc":
+			if b, ok := flagBool(v); ok {
 				cfg.DisablePOCScan = b
+			}
+		case "disable_brute", "-nobr":
+			if b, ok := flagBool(v); ok && b {
+				cfg.DisableBrute = true
+			}
+		case "disable_ping", "-np":
+			if b, ok := flagBool(v); ok {
+				cfg.DisablePing = b
 			}
 		case "poc_path":
 			if s, ok := v.(string); ok {
 				cfg.POCPath = s
 			}
-		case "poc_name":
-			if s, ok := v.(string); ok {
+		case "poc_name", "-pocname":
+			if s, ok := v.(string); ok && s != "" {
 				cfg.POCName = s
+				cfg.DisablePOCScan = false
 			}
-		case "proxy":
+		case "proxy", "-proxy":
 			if s, ok := v.(string); ok {
 				cfg.HTTPProxy = s
 			}
-		case "socks5":
+		case "socks5", "-socks5":
 			if s, ok := v.(string); ok {
 				cfg.Socks5Proxy = s
 			}
-		case "usernames":
-			if arr, ok := v.([]any); ok {
-				for _, item := range arr {
-					if s, ok := item.(string); ok {
-						cfg.Usernames = append(cfg.Usernames, s)
-					}
-				}
-			}
-		case "passwords":
-			if arr, ok := v.([]any); ok {
-				for _, item := range arr {
-					if s, ok := item.(string); ok {
-						cfg.Passwords = append(cfg.Passwords, s)
-					}
-				}
-			}
+		case "usernames", "-user":
+			cfg.Usernames = append(cfg.Usernames, toStringList(v)...)
+		case "passwords", "-pwd":
+			cfg.Passwords = append(cfg.Passwords, toStringList(v)...)
+		case "target_timeout":
+			// 由 fscanTargetTimeout 读取
 		default:
 			log.Printf("[agent] 忽略未知fscan_opts键: %s", k)
 		}
@@ -365,7 +365,8 @@ func mapFscanToVuln(r fscan.Result) *model.Vuln {
 			return nil
 		}
 		name = fmt.Sprintf("%s 弱口令", cred.Service)
-		desc = fmt.Sprintf("目标 %s 发现弱口令: %s/%s", cred.Target, cred.Username, cred.Password)
+		// 口令只保留首尾字符,完整值不出扫描节点
+		desc = fmt.Sprintf("目标 %s 发现弱口令: 用户名 %s, 口令 %s", cred.Target, cred.Username, maskPassword(cred.Password))
 	default:
 		vul, ok := r.AsVulnerability()
 		if !ok {
@@ -374,11 +375,7 @@ func mapFscanToVuln(r fscan.Result) *model.Vuln {
 		name = vul.Vulnerability
 		desc = fmt.Sprintf("目标 %s (%s) 命中漏洞: %s", vul.Target, vul.Service, vul.Vulnerability)
 	}
-	risk := "中"
-	lname := strings.ToLower(name)
-	if containsAny(lname, "ms17-010", "rce", "unauthorized", "exploit", "cve-") {
-		risk = "高"
-	}
+	risk := fscanRisk(name, r.IsCredential())
 	return &model.Vuln{
 		Name:        name,
 		Description: desc,
@@ -426,4 +423,137 @@ func containsAny(s string, subs ...string) bool {
 		}
 	}
 	return false
+}
+
+// fscanRisk 按漏洞名(中英文)映射风险等级。
+func fscanRisk(name string, credential bool) string {
+	l := strings.ToLower(name)
+	switch {
+	case containsAny(l, "ms17-010", "rce", "remote code", "命令执行", "代码执行", "反序列化", "getshell"):
+		return "危急"
+	case credential, containsAny(l, "unauthorized", "未授权", "弱口令", "weak password", "exploit", "cve-", "注入", "injection"):
+		return "高"
+	case containsAny(l, "信息泄露", "disclosure", "目录遍历", "traversal", "列目录", "directory listing"):
+		return "中"
+	}
+	return "中"
+}
+
+func maskPassword(p string) string {
+	switch n := len([]rune(p)); {
+	case n == 0:
+		return "(空)"
+	case n <= 2:
+		return strings.Repeat("*", n)
+	default:
+		r := []rune(p)
+		return string(r[0]) + strings.Repeat("*", n-2) + string(r[n-1])
+	}
+}
+
+// flagBool: CLI 风格开关键出现即为 true(值为空串),也接受显式布尔。
+func flagBool(v any) (bool, bool) {
+	if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
+		return true, true
+	}
+	return toBool(v)
+}
+
+func toStringList(v any) []string {
+	var out []string
+	switch x := v.(type) {
+	case []any:
+		for _, item := range x {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+	case []string:
+		out = append(out, x...)
+	case string:
+		out = splitAndTrim(x, ",")
+	}
+	return out
+}
+
+// fscanTargetTimeout 按端口数自适应单目标超时(60s~600s),fscan_opts.target_timeout 可覆盖。
+func fscanTargetTimeout(ports int, opts map[string]any) time.Duration {
+	if v, ok := opts["target_timeout"]; ok {
+		if d, ok := toFloat(v); ok && d >= 10 {
+			return time.Duration(d) * time.Second
+		}
+	}
+	if ports == 0 {
+		ports = 200 // fscan 默认端口集
+	}
+	d := 45*time.Second + time.Duration(ports)*30*time.Millisecond
+	if d < 60*time.Second {
+		d = 60 * time.Second
+	}
+	if d > 600*time.Second {
+		d = 600 * time.Second
+	}
+	return d
+}
+
+// portAggregator 合并同一 ip:port 的多条 HOST/PORT/SERVICE 结果,保留识别最可信的一条。
+type portAggregator struct {
+	mu    sync.Mutex
+	best  map[string]fscan.Result
+	score map[string]int
+	order []string
+}
+
+func newPortAggregator() *portAggregator {
+	return &portAggregator{best: map[string]fscan.Result{}, score: map[string]int{}}
+}
+
+func resultScore(r fscan.Result) int {
+	s := 0
+	if r.IsService() {
+		s += 2
+	}
+	if r.IsWeb() {
+		s += 8
+	}
+	if p, _ := r.DetailString("product"); p != "" {
+		s += 4
+	}
+	if b, _ := r.Banner(); b != "" {
+		s += 2
+	}
+	if svc, _ := r.Service(); svc == "" || strings.EqualFold(svc, "unknown") {
+		s -= 3
+	}
+	return s
+}
+
+func (p *portAggregator) add(r fscan.Result) {
+	port, _ := r.Port()
+	host, _, err := net.SplitHostPort(r.Target)
+	if err != nil {
+		host = r.Target
+	}
+	key := fmt.Sprintf("%s:%d", host, port)
+	sc := resultScore(r)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	old, ok := p.score[key]
+	if !ok {
+		p.order = append(p.order, key)
+	}
+	if !ok || sc > old {
+		p.best[key] = r
+		p.score[key] = sc
+	}
+}
+
+func (p *portAggregator) results() []fscan.Result {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make([]fscan.Result, 0, len(p.order))
+	for _, k := range p.order {
+		out = append(out, p.best[k])
+	}
+	return out
 }

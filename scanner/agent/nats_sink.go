@@ -1,8 +1,7 @@
 package agent
 
 import (
-	"encoding/json"
-	"fmt"
+		"fmt"
 	"log"
 	"sync"
 	"time"
@@ -24,22 +23,27 @@ type natsSink struct {
 	subject string
 	taskID  int64
 	nodeID  int64
+	key     []byte
 
 	mu       sync.Mutex
 	batch    [][]byte
 	assets   int
+	vulns    int
 	closed   bool
 	flushCh  chan struct{}
+	stopCh   chan struct{}
 	doneOnce sync.Once
 }
 
-func newNATSSink(js nats.JetStream, taskID, nodeID int64) *natsSink {
+func newNATSSink(js nats.JetStream, taskID, nodeID int64, key []byte) *natsSink {
 	s := &natsSink{
 		js:      js,
+		key:     key,
 		subject: scanResultsSubject(taskID),
 		taskID:  taskID,
 		nodeID:  nodeID,
 		flushCh: make(chan struct{}, 1),
+		stopCh:  make(chan struct{}),
 	}
 	go s.flushLoop()
 	return s
@@ -50,14 +54,7 @@ func scanResultsSubject(taskID int64) string {
 }
 
 func (s *natsSink) enqueue(envType string, data any) {
-	env := Envelope{
-		Type:   envType,
-		TaskID: s.taskID,
-		NodeID: s.nodeID,
-		Ts:     time.Now().Format(time.RFC3339),
-		Data:   data,
-	}
-	payload, err := json.Marshal(env)
+	payload, err := buildEnvelope(s.key, envType, s.taskID, s.nodeID, time.Now().UTC().Format(time.RFC3339Nano), data)
 	if err != nil {
 		log.Printf("[agent] 信封序列化失败(type=%s): %v", envType, err)
 		return
@@ -86,6 +83,8 @@ func (s *natsSink) flushLoop() {
 		select {
 		case <-s.flushCh:
 		case <-ticker.C:
+		case <-s.stopCh:
+			return
 		}
 		s.flush()
 	}
@@ -112,6 +111,7 @@ func (s *natsSink) flush() {
 // Close 停止flush循环并把剩余缓冲发出。
 func (s *natsSink) Close() {
 	s.doneOnce.Do(func() {
+		close(s.stopCh)
 		s.flush()
 	})
 }
@@ -125,6 +125,9 @@ func (s *natsSink) Asset(a model.Asset) error {
 }
 
 func (s *natsSink) Vuln(v model.Vuln) error {
+	s.mu.Lock()
+	s.vulns++
+	s.mu.Unlock()
 	s.enqueue("vuln", v)
 	return nil
 }
@@ -138,4 +141,10 @@ func (s *natsSink) assetCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.assets
+}
+
+func (s *natsSink) vulnCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.vulns
 }
