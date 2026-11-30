@@ -12,6 +12,24 @@ export interface ScanNode {
   active_tasks?: number;
   last_heartbeat?: string | null;
   created_at?: string | null;
+  hostname?: string;
+  max_tasks?: number;
+  engines?: string;
+  remark?: string;
+  total_tasks?: number;
+  completed_tasks?: number;
+  failed_tasks?: number;
+}
+
+/** 创建节点/重置 Token 的一次性接入信息 */
+export interface NodeConnectInfo {
+  id: number;
+  name: string;
+  region?: string;
+  token: string;
+  nats_url?: string;
+  nats_token?: string;
+  scanner_image?: string;
 }
 
 /** 分布式扫描任务 */
@@ -53,15 +71,26 @@ export interface DistTaskLog {
 export interface CloudInstance {
   instance_id?: string;
   id?: string;
-  name?: string;
-  status?: string;
+  instance_name?: string;
+  instance_type?: string;
+  instance_state?: string;
+  private_ip?: string;
   public_ip?: string;
   region?: string;
+  created_time?: string;
+}
+
+export interface CloudInstanceList {
+  total: number;
+  items: CloudInstance[];
+  configured?: boolean;
+  message?: string;
 }
 
 export interface CreateNodeParams {
   name: string;
   region?: string;
+  remark?: string;
 }
 
 export interface DistProject {
@@ -113,13 +142,16 @@ export const deleteProjectV1 = (id: number | string) =>
 export const listNodes = () => api.get<ScanNode[]>("/api/v1/nodes");
 
 export const createNode = (data: CreateNodeParams) =>
-  api.post<ScanNode>("/api/v1/nodes", data);
+  api.post<NodeConnectInfo>("/api/v1/nodes", data);
+
+export const updateNode = (id: number | string, data: Partial<CreateNodeParams>) =>
+  api.put<ScanNode>(`/api/v1/nodes/${id}`, data);
 
 export const deleteNode = (id: number | string) =>
   api.delete(`/api/v1/nodes/${id}`);
 
 export const revokeNodeToken = (id: number | string) =>
-  api.post<ScanNode>(`/api/v1/nodes/${id}/revoke`);
+  api.post<NodeConnectInfo>(`/api/v1/nodes/${id}/revoke`);
 
 export const getNodeTasks = (id: number | string) =>
   api.get<DistScanTask[]>(`/api/v1/nodes/${id}/tasks`);
@@ -160,7 +192,7 @@ export const terminateCloud = (instanceIds: string[]) =>
   api.post("/api/v1/cloud/terminate", { instance_ids: instanceIds });
 
 export const listCloudInstances = () =>
-  api.get<CloudInstance[]>("/api/v1/cloud/instances");
+  api.get<CloudInstanceList>("/api/v1/cloud/instances");
 
 // ---------- 任务/项目 资产与漏洞（v1） ----------
 export interface SourceTaskRef {
@@ -244,3 +276,19 @@ export const projectStats = async (id: number | string): Promise<ProjectStats | 
   const res = await api.get<ProjectStats>(`/api/v1/projects/${id}/stats`);
   return res.data ?? null;
 };
+
+/** 任务目标:后端存 JSON 数组字符串,兼容数组/字符串两种形态 */
+export function taskTargets(t?: DistScanTask | null): string[] {
+  const raw: unknown = t?.targets;
+  if (Array.isArray(raw)) return raw.map(String);
+  if (typeof raw === "string" && raw.trim()) {
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) return arr.map(String);
+    } catch {
+      /* 非 JSON 时按原文 */
+    }
+    return [raw];
+  }
+  return [];
+}

@@ -8,13 +8,28 @@ const baseURL = typeof import.meta.env.VITE_API_BASE_URL === "string" && import.
 export const api = axios.create({
   baseURL,
   timeout: 60000,
+  // 会话通过 HttpOnly Cookie 携带(同源),前端不接触 token
+  withCredentials: true,
   headers: { "Content-Type": "application/json" },
 });
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/** AuthProvider 注册:任意接口返回 401 时回到登录页 */
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  unauthorizedHandler = fn;
+}
 
 api.interceptors.response.use(
   (res) => res,
   (err: AxiosError<{ error?: string; message?: string }>) => {
-    const msg = err.response?.data?.error ?? err.response?.data?.message ?? err.message ?? "请求失败";
+    const status = err.response?.status;
+    const url = err.config?.url ?? "";
+    if (status === 401 && !url.includes("/auth/")) {
+      unauthorizedHandler?.();
+      return Promise.reject(err);
+    }
+    const msg = err.response?.data?.error ?? err.response?.data?.message ?? (status ? `请求失败 (HTTP ${status})` : "网络异常,请检查与平台的连接");
     if (err.response && err.response.status >= 400 && !err.config!.headers?.["X-Silent"]) {
       message.error(msg);
     }

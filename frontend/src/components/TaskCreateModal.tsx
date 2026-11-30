@@ -1,4 +1,4 @@
-import { reportError } from "../api/client";
+import { api, reportError } from "../api/client";
 import { useEffect, useMemo, useState } from "react";
 import {
   Button,
@@ -131,6 +131,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [timeoutMode, setTimeoutMode] = useState<number | "custom">(0);
   const [customTimeout, setCustomTimeout] = useState<number>(3600);
   const [tags, setTags] = useState<string[]>([]);
+  // 内置引擎只做被动识别,不做口令爆破;保留字段兼容旧接口
   const [brute, setBrute] = useState(false);
   const [screenshot, setScreenshot] = useState(false);
   // fscan 专属
@@ -138,7 +139,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [fscanNobr, setFscanNobr] = useState(false);
   const [fscanNopoc, setFscanNopoc] = useState(false);
   const [fscanNp, setFscanNp] = useState(false);
-  const [fscanAo, setFscanAo] = useState(false);
   const [fscanWt, setFscanWt] = useState<number | null>(5);
   const [fscanProxy, setFscanProxy] = useState("");
   const [fscanPocname, setFscanPocname] = useState("");
@@ -206,7 +206,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setFscanNobr(false);
     setFscanNopoc(false);
     setFscanNp(false);
-    setFscanAo(false);
     setFscanWt(5);
     setFscanProxy("");
     setFscanPocname("");
@@ -215,6 +214,39 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setNewProjectName("");
     setNewProjectDesc("");
     setNodeId(null);
+    setSliceMode(false);
+    // 读取系统设置中的默认扫描参数(F-8)
+    let cancelled = false;
+    api
+      .get<Record<string, string>>("/api/v1/settings", { headers: { "X-Silent": "1" } })
+      .then((res) => {
+        if (cancelled) return;
+        const d = res.data ?? {};
+        const th = Number(d["scan.default_threads"]);
+        if (th >= 1 && th <= 1000) setThreads(th);
+        const to = Number(d["scan.default_timeout"]);
+        if (Number.isFinite(to) && to >= 0) {
+          if (TIMEOUT_OPTIONS.some((o) => o.value === to)) setTimeoutMode(to);
+          else {
+            setTimeoutMode("custom");
+            setCustomTimeout(to);
+          }
+        }
+        setScreenshot(d["scan.default_screenshot"] === "true");
+        const ports = (d["scan.default_ports"] ?? "").replace(/\s+/g, "");
+        if (ports) {
+          const preset = PORT_PRESETS.find((p) => p.value === ports);
+          if (preset) setPortMode(preset.label);
+          else {
+            setPortMode("__custom__");
+            setCustomPorts(ports.split(",").filter(Boolean));
+          }
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [open, fixedProjectId]);
 
   const addPortChip = () => {
@@ -302,7 +334,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             ...(fscanNobr ? { "-nobr": "" } : {}),
             ...(fscanNopoc ? { "-nopoc": "" } : {}),
             ...(fscanNp ? { "-np": "" } : {}),
-            ...(fscanAo ? { "-ao": "" } : {}),
             ...(fscanWt != null ? { "-wt": String(fscanWt) } : {}),
             ...(fscanProxy.trim() ? { "-proxy": fscanProxy.trim() } : {}),
             ...(fscanPocname.trim() ? { "-pocname": fscanPocname.trim() } : {}),
@@ -312,6 +343,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
       setSubmitting(true);
       const created = await createScanTask({
         name,
+        slice: sliceMode || undefined,
         targets,
         ports: resolvedPorts || undefined,
         threads,
@@ -319,7 +351,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         screenshot,
         tags,
         timeout_sec: effectiveTimeout,
-        node_id: nodeId ?? null,
+        node_id: sliceMode ? null : (nodeId ?? null),
         engine,
         project_id: fixedProjectId != null ? Number(fixedProjectId) : projectId,
         fscan_opts: engine === "fscan" ? fscanOpts : undefined,
@@ -532,12 +564,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               <Row gutter={[16, 12]}>
                 <Col xs={24} sm={12} md={8}>
                   <Space>
-                    <Text>弱口令爆破</Text>
-                    <Switch checked={brute} onChange={setBrute} checkedChildren="开" unCheckedChildren="关" />
-                  </Space>
-                </Col>
-                <Col xs={24} sm={12} md={8}>
-                  <Space>
                     <Text>网站截图</Text>
                     <Switch
                       checked={screenshot}
@@ -607,10 +633,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                       <Text style={{ marginRight: 8 }}>禁用ping -np</Text>
                       <Switch size="small" checked={fscanNp} onChange={setFscanNp} />
                     </span>
-                    <span>
-                      <Text style={{ marginRight: 8 }}>仅存活 -ao</Text>
-                      <Switch size="small" checked={fscanAo} onChange={setFscanAo} />
-                    </span>
                   </Space>
                 </Col>
               </Row>
@@ -657,15 +679,24 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                 placeholder="自动分配"
                 options={[
                   { value: null, label: "自动分配" },
-                  ...onlineNodes.map((n) => ({
+                  ...nodes.map((n) => ({
                     value: n.id,
-                    label: `${n.name}（${n.region ?? "-"}）`,
+                    disabled: n.status !== "online",
+                    label: `${n.name}${n.region ? `(${n.region})` : ""}${n.status !== "online" ? " · 离线" : ""}`,
                   })),
                 ]}
               />
               </Space.Compact>
             </Col>
           </Row>
+          {onlineNodes.length === 0 && (
+            <Alert
+              type="warning"
+              showIcon
+              message="当前没有在线的扫描节点,任务会保持「待执行」,节点上线后自动下发。"
+              style={{ marginBottom: 12 }}
+            />
+          )}
           {sliceMode && (
             <Alert
               type="info"
@@ -741,7 +772,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                   {fscanNobr && <Tag color="purple">-nobr</Tag>}
                   {fscanNopoc && <Tag color="purple">-nopoc</Tag>}
                   {fscanNp && <Tag color="purple">-np</Tag>}
-                  {fscanAo && <Tag color="purple">-ao</Tag>}
                   {fscanWt != null && <Tag color="purple">-wt {fscanWt}</Tag>}
                   {fscanProxy.trim() && <Tag color="purple">-proxy {fscanProxy.trim()}</Tag>}
                   {fscanPocname.trim() && <Tag color="purple">-pocname {fscanPocname.trim()}</Tag>}
@@ -750,7 +780,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             ) : (
               <Descriptions.Item label="引擎选项" span={{ xs: 1, sm: 2, md: 3 }}>
                 <Space wrap size={4}>
-                  <Tag color={brute ? "geekblue" : "default"}>弱口令爆破 {brute ? "开" : "关"}</Tag>
                   <Tag color={screenshot ? "geekblue" : "default"}>网站截图 {screenshot ? "开" : "关"}</Tag>
                 </Space>
               </Descriptions.Item>

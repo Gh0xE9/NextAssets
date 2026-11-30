@@ -227,6 +227,8 @@ function AssetListPage() {
   const urlQuery = searchParams.get("q")?.trim() || "";
   const isSearchMode = urlQuery !== "";
   const [currentProjectId, selectCurrentProject] = useCurrentProject();
+  // 服务端分页模式:DSL 搜索,或未选择项目时浏览全部资产
+  const serverMode = isSearchMode || !currentProjectId;
   const [viewMode, setViewMode] = useViewMode("assets", "list");
   const [activeTab, setActiveTab] = useState("list");
 
@@ -316,32 +318,33 @@ function AssetListPage() {
     }
   }, [currentProjectId, loadProjectAssets]);
 
-  // DSL 搜索:URL ?q= 变化时重新查询(全局,始终从第 1 页开始)
+  // DSL 搜索 / 全部资产:URL ?q= 或项目变化时重新查询(始终从第 1 页开始)
   useEffect(() => {
     setSearchInput(urlQuery);
-    if (!urlQuery) return;
+    if (!urlQuery && currentProjectId) return;
     setPage(1);
     void fetchSearchAssets(urlQuery, 1, pageSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlQuery, fetchSearchAssets]);
+  }, [urlQuery, currentProjectId, fetchSearchAssets]);
 
   const refresh = useCallback(() => {
-    if (currentProjectId) void loadProjectAssets(currentProjectId);
-    if (isSearchMode) void fetchSearchAssets(urlQuery, page, pageSize);
-  }, [currentProjectId, loadProjectAssets, isSearchMode, fetchSearchAssets, urlQuery, page, pageSize]);
+    if (serverMode) void fetchSearchAssets(urlQuery, page, pageSize);
+    else if (currentProjectId) void loadProjectAssets(currentProjectId);
+    void loadOverview();
+  }, [currentProjectId, loadProjectAssets, serverMode, fetchSearchAssets, urlQuery, page, pageSize, loadOverview]);
 
   // ---------- 展示数据 ----------
   // 项目模式为客户端分页:删除后页码可能超出范围,钳制到有效页
   const projectMaxPage = Math.max(1, Math.ceil(projectAssetsTotal / pageSize));
   const projectPage = Math.min(page, projectMaxPage);
   const tableData = useMemo(() => {
-    if (isSearchMode) return searchAssets;
+    if (serverMode) return searchAssets;
     const start = (projectPage - 1) * pageSize;
     return projectAssets.slice(start, start + pageSize);
-  }, [isSearchMode, searchAssets, projectAssets, projectPage, pageSize]);
+  }, [serverMode, searchAssets, projectAssets, projectPage, pageSize]);
 
-  const totalCount = isSearchMode ? searchTotal : projectAssetsTotal;
-  const loading = isSearchMode ? searchLoading : projectLoading;
+  const totalCount = serverMode ? searchTotal : projectAssetsTotal;
+  const loading = serverMode ? searchLoading : projectLoading;
 
   const domainCount = useMemo(
     () => new Set(projectAssets.filter((a) => a.domain).map((a) => a.domain as string)).size,
@@ -383,7 +386,7 @@ function AssetListPage() {
   const handlePageChange = (p: number, ps: number) => {
     setPage(p);
     setPageSize(ps);
-    if (isSearchMode) void fetchSearchAssets(urlQuery, p, ps);
+    if (serverMode) void fetchSearchAssets(urlQuery, p, ps);
   };
 
   const openCreateModal = () => {
@@ -515,6 +518,9 @@ function AssetListPage() {
         {!isSearchMode && currentProjectId && (
           <Text type="secondary">当前项目所有任务的资产(已按资产去重)</Text>
         )}
+        {!isSearchMode && !currentProjectId && (
+          <Text type="secondary">全部资产 · 可在右上角选择项目查看项目内资产</Text>
+        )}
       </Space>
       <Space size={8} wrap>
         <Button
@@ -546,7 +552,7 @@ function AssetListPage() {
         scroll={{ x: "max-content" }}
         rowSelection={{ selectedRowKeys, onChange: (keys) => setSelectedRowKeys(keys) }}
         pagination={{
-          current: isSearchMode ? page : projectPage,
+          current: serverMode ? page : projectPage,
           pageSize,
           total: totalCount,
           showSizeChanger: true,
@@ -693,9 +699,7 @@ function AssetListPage() {
   );
 
   const listTabContent =
-    !isSearchMode && !currentProjectId ? (
-      <Empty description="请先在右上角选择当前项目" style={{ padding: 80 }} />
-    ) : viewMode === "card" ? (
+    viewMode === "card" ? (
       assetCards
     ) : (
       assetTable
@@ -722,7 +726,7 @@ function AssetListPage() {
             <Text type="secondary">当前项目</Text>
             <Select
               style={{ minWidth: 200 }}
-              placeholder="选择项目"
+              placeholder="全部项目"
               value={currentProjectId ?? undefined}
               allowClear
               loading={projectsQuery.isLoading}

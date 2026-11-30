@@ -30,7 +30,7 @@ import {
   StopOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import { type DistProject, type DistVuln, type ProjectStats } from "../api/dist";
+import { type DistProject, type DistVuln, type ProjectStats, taskTargets } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 import StatChips from "../components/StatChips";
 import {
@@ -390,7 +390,7 @@ function ProjectDetailPage() {
       width: 220,
       ellipsis: true,
       render: (_: unknown, r: DistScanTask) =>
-        Array.isArray(r.targets) && r.targets.length > 0 ? r.targets.join(", ") : "-",
+        taskTargets(r).join(", ") || "-",
     },
     { title: "创建", dataIndex: "created_at", key: "created_at", width: 165, render: fmtTime },
     { title: "完成", dataIndex: "finished_at", key: "finished_at", width: 165, render: fmtTime },

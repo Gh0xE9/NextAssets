@@ -350,6 +350,11 @@ export interface DashboardOverview {
   total_assets: number;
   total_fingerprints?: number;
   total_redteam_commands?: number;
+  total_vulns?: number;
+  today_added?: number;
+  week_added?: number;
+  month_added?: number;
+  active_assets?: number;
   project_stats: {
     project_id: number;
     project_name: string;

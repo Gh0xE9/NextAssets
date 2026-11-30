@@ -1,268 +1,208 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { Alert, Button, Card, Empty, Input, Modal, Popconfirm, Space, Table, Tag, Typography, message } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { EditOutlined, FileTextOutlined, ReloadOutlined } from "@ant-design/icons";
 import { api, reportError } from "../api";
-import {
-  Card,
-  Table,
-  Input,
-  Space,
-  Tag,
-  Typography,
-  Button,
-  message,
-} from "antd";
-import {
-  EditOutlined,
-  FileTextOutlined,
-  LinkOutlined,
-} from "@ant-design/icons";
 
-const { Text } = Typography;
-const { TextArea } = Input;
-const { Search } = Input;
+const { Text, Paragraph } = Typography;
 
-interface Asset {
+interface NoteItem {
   id: number;
-  unique_key: string;
-  ip?: string;
-  port?: number;
-  protocol?: string;
+  ip: string;
   domain?: string;
+  note: string;
+  tags?: string;
   title?: string;
-  task_name?: string;
-  note?: string;
-  screenshot_path?: string;
+  port?: number | string;
+  service?: string;
+  url?: string;
+  update_time?: string;
 }
 
 function AssetNotesPage() {
-  const [assets, setAssets] = useState<Asset[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searchKeyword, setSearchKeyword] = useState("");
-  const [editingNote, setEditingNote] = useState<{ assetId: number; note: string } | null>(null);
+  const [items, setItems] = useState<NoteItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [keyword, setKeyword] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<NoteItem | null>(null);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  async function loadAssets() {
-    setLoading(true);
+  const load = useCallback(async () => {
     try {
-      // 先获取第一页，了解总数
-      const firstRes = await api.get<{
-        total: number;
-        page: number;
-        page_size: number;
-        assets: Asset[];
-      }>("/api/assets", {
-        params: {
-          page: 1,
-          page_size: 200, // 使用最大允许的page_size
-        },
+      setLoading(true);
+      const res = await api.get<{ total: number; items: NoteItem[] }>("/api/assets/notes", {
+        params: { page, page_size: pageSize, q: keyword || undefined },
+        headers: { "X-Silent": "1" },
       });
-
-      let allAssets = [...firstRes.data.assets];
-      const total = firstRes.data.total;
-      const pageSize = 200;
-      const totalPages = Math.ceil(total / pageSize);
-
-      // 如果还有更多页，继续加载
-      if (totalPages > 1) {
-        const remainingPages = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
-        const promises = remainingPages.map((page) =>
-          api.get<{
-            total: number;
-            page: number;
-            page_size: number;
-            assets: Asset[];
-          }>("/api/assets", {
-            params: {
-              page,
-              page_size: 200,
-            },
-          })
-        );
-        
-        const results = await Promise.all(promises);
-        results.forEach((res) => {
-          allAssets = [...allAssets, ...res.data.assets];
-        });
-      }
-      
-      // 只显示有备注的资产
-      const assetsWithNotes = allAssets.filter(a => a.note);
-      setAssets(assetsWithNotes);
-    } catch (error) {
-      console.error("加载资产失败:", error);
-      reportError(error, "加载资产失败");
+      setItems(res.data.items ?? []);
+      setTotal(res.data.total ?? 0);
+      setError(null);
+    } catch (err) {
+      const e = err as { response?: { data?: { error?: string } }; message?: string };
+      setError(e.response?.data?.error ?? e.message ?? "加载备注失败");
     } finally {
       setLoading(false);
     }
-  }
-
-  async function updateNote(assetId: number, note: string) {
-    try {
-      await api.put(`/api/assets/${assetId}/note`, {
-        note: note || null,
-      });
-      message.success("备注更新成功");
-      setEditingNote(null);
-      loadAssets();
-    } catch (error) {
-      reportError(error, "更新备注失败");
-    }
-  }
+  }, [page, pageSize, keyword]);
 
   useEffect(() => {
-    loadAssets();
-  }, []);
+    void load();
+  }, [load]);
 
-  // 过滤资产
-  const filteredAssets = assets.filter((asset) => {
-    if (!searchKeyword) return true;
-    const keyword = searchKeyword.toLowerCase();
-    return (
-      (asset.domain?.toLowerCase().includes(keyword)) ||
-      (asset.ip?.toLowerCase().includes(keyword)) ||
-      (asset.title?.toLowerCase().includes(keyword)) ||
-      (asset.note?.toLowerCase().includes(keyword)) ||
-      (asset.task_name?.toLowerCase().includes(keyword))
-    );
-  });
+  const saveNote = async (id: number, note: string) => {
+    try {
+      setSaving(true);
+      await api.put(`/api/assets/${id}/note`, { note });
+      message.success(note ? "备注已保存" : "备注已删除");
+      setEditing(null);
+      void load();
+    } catch (err) {
+      reportError(err, "保存备注失败");
+    } finally {
+      setSaving(false);
+    }
+  };
 
-  const columns = [
+  const columns: ColumnsType<NoteItem> = [
     {
-      title: "ID",
-      dataIndex: "id",
-      key: "id",
-      width: 80,
-    },
-    {
-      title: "资产信息",
+      title: "资产",
       key: "asset",
-      render: (_: any, record: Asset) => (
-        <Space direction="vertical" size={4}>
-          <Link to={`/assets/${record.id}`} target="_blank">
-            <Space>
-              <LinkOutlined />
-              <Text strong>{record.title || record.domain || record.ip || "未命名资产"}</Text>
-            </Space>
-          </Link>
-          <Space size="small">
-            {record.domain && <Text type="secondary">{record.domain}</Text>}
-            {record.ip && <Text type="secondary">{record.ip}</Text>}
-            {record.port && <Tag>{record.port}</Tag>}
-            {record.protocol && <Tag>{record.protocol}</Tag>}
-          </Space>
+      width: 320,
+      render: (_, r) => (
+        <Space direction="vertical" size={0}>
+          <Link to={`/assets/${r.id}`}>{r.title || r.domain || r.ip}</Link>
+          <Text type="secondary" style={{ fontSize: 12, fontFamily: "monospace" }}>
+            {r.url || `${r.ip}${r.port ? `:${r.port}` : ""}`}
+          </Text>
         </Space>
       ),
     },
     {
-      title: "任务",
-      dataIndex: "task_name",
-      key: "task_name",
-      width: 150,
-      render: (text: string) => text || "-",
+      title: "服务",
+      dataIndex: "service",
+      width: 110,
+      render: (v) => (v ? <Tag>{v}</Tag> : <Text type="secondary">-</Text>),
     },
     {
       title: "备注",
       dataIndex: "note",
-      key: "note",
-      render: (text: string, record: Asset) => {
-        if (editingNote?.assetId === record.id) {
-          return (
-            <Space direction="vertical" style={{ width: "100%" }}>
-              <TextArea
-                rows={3}
-                value={editingNote.note}
-                onChange={(e) => setEditingNote({ ...editingNote, note: e.target.value })}
-                placeholder="请输入备注..."
-                maxLength={1000}
-                showCount
-              />
-              <Space>
-                <Button
-                  size="small"
-                  type="primary"
-                  onClick={() => updateNote(record.id, editingNote.note)}
-                >
-                  保存
-                </Button>
-                <Button
-                  size="small"
-                  onClick={() => setEditingNote(null)}
-                >
-                  取消
-                </Button>
-              </Space>
-            </Space>
-          );
-        }
-        return (
-          <Space direction="vertical" size={4} style={{ width: "100%" }}>
-            <Text>{text || "-"}</Text>
-            <Button
-              type="link"
-              size="small"
-              icon={<EditOutlined />}
-              onClick={() => setEditingNote({ assetId: record.id, note: text || "" })}
-            >
-              编辑
-            </Button>
-          </Space>
-        );
-      },
+      render: (v: string) => (
+        <Paragraph style={{ margin: 0, whiteSpace: "pre-wrap" }} ellipsis={{ rows: 3, expandable: true, symbol: "展开" }}>
+          {v}
+        </Paragraph>
+      ),
+    },
+    {
+      title: "更新时间",
+      dataIndex: "update_time",
+      width: 170,
+      render: (v) => (v ? new Date(v).toLocaleString("zh-CN", { hour12: false }) : "-"),
     },
     {
       title: "操作",
-      key: "action",
-      width: 100,
-      render: (_: any, record: Asset) => (
-        <Space>
-          <Link to={`/assets/${record.id}`} target="_blank">
-            <Button type="link" size="small">
-              详情
+      key: "op",
+      width: 130,
+      render: (_, r) => (
+        <Space size={4}>
+          <Button
+            type="link"
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => {
+              setEditing(r);
+              setDraft(r.note);
+            }}
+          >
+            编辑
+          </Button>
+          <Popconfirm title="删除这条备注?" okText="删除" cancelText="取消" onConfirm={() => void saveNote(r.id, "")}>
+            <Button type="link" size="small" danger>
+              删除
             </Button>
-          </Link>
+          </Popconfirm>
         </Space>
       ),
     },
   ];
 
   return (
-    <div>
+    <div className="page-stack">
       <Card
         title={
           <Space>
             <FileTextOutlined />
             <span>资产备注</span>
+            {total > 0 && <Tag>{total}</Tag>}
           </Space>
         }
         extra={
-          <Button onClick={loadAssets} loading={loading}>
-            刷新
-          </Button>
+          <Space wrap>
+            <Input.Search
+              allowClear
+              placeholder="搜索 IP / 域名 / 备注内容"
+              style={{ width: 260 }}
+              onSearch={(v) => {
+                setPage(1);
+                setKeyword(v.trim());
+              }}
+            />
+            <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+              刷新
+            </Button>
+          </Space>
         }
       >
-        <Space direction="vertical" style={{ width: "100%" }} size="middle">
-          <Search
-            placeholder="搜索域名、IP、标题、备注或任务名称"
-            value={searchKeyword}
-            onChange={(e) => setSearchKeyword(e.target.value)}
-            style={{ width: 400 }}
-            allowClear
-          />
+        {error ? (
+          <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} />
+        ) : (
           <Table
-            columns={columns}
-            dataSource={filteredAssets}
             rowKey="id"
+            dataSource={items}
+            columns={columns}
             loading={loading}
+            scroll={{ x: "max-content" }}
             pagination={{
-              pageSize: 20,
+              current: page,
+              pageSize,
+              total,
               showSizeChanger: true,
-              showTotal: (total) => `共 ${total} 条备注`,
+              hideOnSinglePage: total <= 20,
+              showTotal: (t) => `共 ${t} 条`,
+              onChange: (p, ps) => {
+                setPage(p);
+                setPageSize(ps);
+              },
+            }}
+            locale={{
+              emptyText: (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={keyword ? "没有匹配的备注" : "还没有资产备注。在资产详情页可以为资产添加备注。"}
+                />
+              ),
             }}
           />
-        </Space>
+        )}
       </Card>
+      <Modal
+        title={editing ? `编辑备注 · ${editing.title || editing.domain || editing.ip}` : ""}
+        open={editing !== null}
+        onCancel={() => setEditing(null)}
+        onOk={() => editing && void saveNote(editing.id, draft.trim())}
+        confirmLoading={saving}
+        okText="保存"
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <Input.TextArea rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={2000} showCount autoFocus />
+      </Modal>
     </div>
   );
 }
 
 export default AssetNotesPage;
-

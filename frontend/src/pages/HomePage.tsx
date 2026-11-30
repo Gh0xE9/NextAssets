@@ -33,7 +33,7 @@ import {
   DeleteOutlined,
   FundOutlined,
   ClockCircleOutlined,
-  CodeOutlined,
+  BugOutlined,
   SafetyOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
@@ -221,10 +221,10 @@ function HomePage() {
 
   const realtimeSummaryData = useMemo(
     () => [
-      { type: "今日新增", value: overview?.today_new_assets?.length ?? 0 },
-      { type: "今日变更", value: overview?.updated_today_assets?.length ?? 0 },
-      { type: "昨日新增", value: overview?.yesterday_new_assets?.length ?? 0 },
-      { type: "陈旧资产", value: overview?.stale_assets?.length ?? 0 },
+      { type: "今日新增", value: overview?.today_added ?? 0 },
+      { type: "本周新增", value: overview?.week_added ?? 0 },
+      { type: "本月新增", value: overview?.month_added ?? 0 },
+      { type: "活跃资产", value: overview?.active_assets ?? 0 },
     ],
     [overview]
   );
@@ -286,13 +286,11 @@ function HomePage() {
     }
     tips.push({
       type: "info",
-      text: `今日新增资产 ${overview?.today_new_assets?.length ?? 0} 条，建议先查看高风险资产详情。`,
+      text: `今日新增资产 ${overview?.today_added ?? 0} 条，本周 ${overview?.week_added ?? 0} 条。`,
     });
-    if ((overview?.updated_today_assets?.length ?? 0) > 0) {
-      tips.push({
-        type: "warning",
-        text: `今日有 ${overview?.updated_today_assets?.length ?? 0} 条资产发生变更，建议优先复核。`,
-      });
+    const vulns = overview?.total_vulns ?? 0;
+    if (vulns > 0) {
+      tips.push({ type: "warning", text: `当前共发现 ${vulns} 个风险项，建议在资产中心优先复核。` });
     }
     return tips.slice(0, 3);
   }, [onlineAgentCount, overview]);
@@ -360,10 +358,10 @@ function HomePage() {
                   <Statistic title="扫描器在线" value={onlineAgentCount} prefix={<ClusterOutlined />} valueStyle={{ color: onlineAgentCount > 0 ? "#13c2c2" : "#ff4d4f" }} />
                 </Col>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="指纹数量" value={overview?.total_fingerprints ?? 0} prefix={<SafetyOutlined />} valueStyle={{ color: "#fa8c16" }} />
+                  <Statistic title="指纹资产" value={overview?.total_fingerprints ?? 0} prefix={<SafetyOutlined />} valueStyle={{ color: "#fa8c16" }} />
                 </Col>
                 <Col xs={24} sm={12} md={8} xl={8} xxl={4}>
-                  <Statistic title="红队命令" value={overview?.total_redteam_commands ?? 0} prefix={<CodeOutlined />} valueStyle={{ color: "#eb2f96" }} />
+                  <Statistic title="风险项" value={overview?.total_vulns ?? 0} prefix={<BugOutlined />} valueStyle={{ color: (overview?.total_vulns ?? 0) > 0 ? "#f5222d" : "#8c8c8c" }} />
                 </Col>
               </Row>
               <Row gutter={[12, 12]} style={{ marginTop: 12 }}>

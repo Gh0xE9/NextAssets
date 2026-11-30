@@ -30,6 +30,7 @@ import {
   listNodes,
   listProjectsV1,
   listScanTasks,
+  taskTargets,
 } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 
@@ -221,7 +222,7 @@ function ScanTaskPage() {
       width: 220,
       ellipsis: true,
       render: (_: unknown, r: DistScanTask) =>
-        Array.isArray(r.targets) && r.targets.length > 0 ? r.targets.join(", ") : "-",
+        taskTargets(r).join(", ") || "-",
     },
     {
       title: "创建时间",

@@ -7,7 +7,8 @@ import {
 } from "@ant-design/icons";
 import type { ConversationItemType } from "@ant-design/x";
 import { Conversations } from "@ant-design/x";
-import { Button, Card, Popover, Space, Typography, message, Badge } from "antd";
+import { Alert, Button, Card, Popover, Space, Typography, message, Badge } from "antd";
+import { Link } from "react-router-dom";
 import { api } from "../api";
 import AssistantChat from "./AssistantChat";
 import { consumeSSEStream } from "../lib/sse";
@@ -113,6 +114,13 @@ const INITIAL_MESSAGES: ChatMessage[] = [
 function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilotProps) {
   const [loading, setLoading] = useState(false);
   const [input, setInput] = useState("");
+  const [aiStatus, setAiStatus] = useState<{ enabled: boolean; configured: boolean } | null>(null);
+  useEffect(() => {
+    api
+      .get<{ enabled: boolean; configured: boolean }>("/api/ai/status", { headers: { "X-Silent": "1" } })
+      .then((r) => setAiStatus(r.data))
+      .catch(() => setAiStatus(null));
+  }, []);
   const wsRef = useRef<WebSocket | null>(null);
   const [sessions, setSessions] = useState<SessionData[]>([]);
   const [activeSessionKey, setActiveSessionKey] = useState("");
@@ -314,90 +322,17 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     return out.length > 0 ? out : defaults;
   }
 
+  // 自然语言只用于对话;创建项目/任务需在界面中确认,避免误触发扫描
   async function executeIntentByText(text: string): Promise<CopilotActionResult | null> {
-    const lower = text.toLowerCase();
-    if (lower.startsWith("/goto_workbench")) {
-      window.location.hash = "";
+    const lower = text.trim().toLowerCase();
+    if (lower.startsWith("/goto_workbench") || lower.startsWith("/nodes")) {
       window.location.assign("/nodes");
-      return null;
+    } else if (lower.startsWith("/tasks")) {
+      window.location.assign("/scan-tasks");
+    } else if (lower.startsWith("/assets")) {
+      window.location.assign("/assets");
     }
-
-    const hasCreateProject = /新建项目|创建项目|new project|create project/.test(lower);
-    const hasCreateTask = /新建任务|创建任务|下发任务|开始扫描|run task|create task|扫描/.test(lower);
-    const hasImportTask = /导入任务|import task/.test(lower);
-    const hasAutopilot = /自动化渗透|渗透测试|自动作战|autopilot|内网|fscan|sqlmap/.test(lower);
-    const targetMatch = text.match(/https?:\/\/[^\s]+/i) || text.match(/\b[a-z0-9.-]+\.[a-z]{2,}\b/i);
-
-    const projectIDMatch = text.match(/项目\s*id\s*[:=]?\s*(\d+)/i) || text.match(/project_id\s*[:=]?\s*(\d+)/i);
-    let projectId: number | undefined = projectIDMatch ? Number(projectIDMatch[1]) : undefined;
-    let projectName = "";
-    let taskId: number | undefined;
-    let autopilotSessionId: string | undefined;
-
-    if ((hasCreateProject || hasCreateTask) && !projectId) {
-      projectName = `AI项目_${Date.now()}`;
-      pushThought("规划动作", `准备创建项目：${projectName}`, "loading");
-      const projectResp = await api.post("/api/projects", {
-        name: projectName,
-        description: "由首页 AI 助手自动创建",
-      });
-      projectId = Number(projectResp.data?.id);
-      pushThought("项目创建完成", `项目ID=${projectId}`, "success");
-    }
-
-    if (hasImportTask && projectId) {
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        try {
-          const imported = JSON.parse(jsonMatch[0]);
-          pushThought("导入任务", "检测到JSON任务模板，准备导入", "loading");
-          const payload = { ...normalizeTaskPayload(projectId, String(targetMatch?.[0] || "example.com")), ...imported, project_id: projectId };
-          const taskResp = await api.post("/api/tasks", payload);
-          taskId = Number(taskResp.data?.id);
-          pushThought("导入任务成功", `任务ID=${taskId}`, "success");
-        } catch (err) {
-          pushThought("导入任务失败", "JSON解析失败，已改用默认任务模板", "error");
-        }
-      }
-    }
-    if (hasImportTask && !projectId) {
-      pushThought("导入任务未执行", "请在指令中携带项目ID，或先让AI创建项目", "error");
-    }
-
-    if (hasCreateTask && projectId && !taskId) {
-      const target = targetMatch?.[0] || "example.com";
-      pushThought("创建扫描任务", `目标=${target}`, "loading");
-      const taskResp = await api.post("/api/tasks", normalizeTaskPayload(projectId, target));
-      taskId = Number(taskResp.data?.id);
-      pushThought("任务创建完成", `任务ID=${taskId}`, "success");
-
-      pushThought("启动任务", `开始运行任务ID=${taskId}`, "loading");
-      await api.post(`/api/tasks/${taskId}/run`);
-      pushThought("任务已启动", "扫描器开始执行，数据将持续写入数据库", "success");
-    }
-
-    if (hasAutopilot && projectId) {
-      const target = targetMatch?.[0] || "example.com";
-      const builtinTools = normalizeBuiltinToolsFromText(text);
-      const sid = `home_auto_${projectId}_${Date.now()}`;
-      pushThought("触发自动作战", `session=${sid}，tools=${builtinTools.join(",")}`, "loading");
-      const autoResp = await api.post(`/api/projects/${projectId}/agent/autopilot`, {
-        session_id: sid,
-        goal: "基于已有扫描数据执行自动化渗透并调用平台内置工具",
-        initial_target: target,
-        task_id: taskId,
-        max_rounds: 3,
-        agent_roles: ["planner", "executor", "reflector"],
-        builtin_tools: builtinTools,
-      });
-      autopilotSessionId = String(autoResp.data?.session_id || sid);
-      pushThought("自动作战已下发", `会话=${autopilotSessionId}`, "success");
-    }
-
-    if (!projectId && !taskId && !autopilotSessionId) {
-      return null;
-    }
-    return { projectId, taskId, projectName, autopilotSessionId };
+    return null;
   }
 
   async function streamAIReply(nextMessages: ChatMessage[]) {
@@ -574,7 +509,16 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
         flexDirection: "column",
       }}
     >
-      <div style={{ height: "100%", minHeight: 0, padding: 12 }}>
+      <div style={{ height: "100%", minHeight: 0, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+        {aiStatus && !(aiStatus.enabled && aiStatus.configured) && (
+          <Alert
+            type="info"
+            showIcon
+            message="AI 助手未启用"
+            description={<span>在 <Link to="/settings">系统设置 · AI 助手</Link> 中填写接口地址、API Key 和模型并开启后即可对话。</span>}
+          />
+        )}
+        <div style={{ flex: 1, minHeight: 0 }}>
         <AssistantChat
           messages={messages}
           input={input}
@@ -584,6 +528,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
           onInputChange={setInput}
           onSubmit={() => void send()}
         />
+        </div>
       </div>
     </Card>
   );

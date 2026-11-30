@@ -343,3 +343,157 @@ body {
     padding: 16px;
   }
 }
+/* ---------- 登录 ---------- */
+.auth-splash {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f7fa;
+}
+.login-page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(380px, 0.9fr);
+  background: #f5f7fa;
+}
+.login-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 56px 64px;
+  color: #e2e8f0;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(22, 119, 255, 0.35), transparent 45%),
+    radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.18), transparent 40%),
+    linear-gradient(160deg, #0b1324 0%, #0f1f3d 60%, #10264d 100%);
+}
+.login-brand-inner {
+  max-width: 520px;
+  margin: auto 0;
+}
+.login-logo {
+  height: 44px;
+  margin-bottom: 28px;
+  background: #fff;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.login-brand-title.ant-typography {
+  color: #fff;
+  margin-bottom: 8px;
+}
+.login-brand-sub.ant-typography {
+  color: #94a3b8;
+  font-size: 15px;
+}
+.login-features {
+  margin-top: 40px;
+  display: grid;
+  gap: 16px;
+}
+.login-feature {
+  padding: 14px 16px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.35);
+}
+.login-feature-title {
+  font-weight: 600;
+  color: #f8fafc;
+}
+.login-feature-desc {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #94a3b8;
+}
+.login-brand-foot {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: #64748b;
+}
+.login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+.login-card {
+  width: 100%;
+  max-width: 380px;
+}
+.login-help {
+  margin-top: 20px;
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.6;
+}
+@media (max-width: 900px) {
+  .login-page {
+    grid-template-columns: 1fr;
+  }
+  .login-brand {
+    display: none;
+  }
+}
+
+/* ---------- 顶栏用户区 ---------- */
+.header-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.header-user-btn.ant-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- 通用 ---------- */
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+.settings-pane {
+  padding: 4px 0 8px;
+}
+.settings-notes {
+  margin: 0;
+  padding-left: 18px;
+  color: #475569;
+  line-height: 1.9;
+}
+.cmd-block {
+  position: relative;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.node-card .node-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+}

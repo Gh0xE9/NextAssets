@@ -25,6 +25,7 @@ import {
   Popconfirm,
   Tooltip,
   Modal,
+  Input,
 } from "antd";
 import {
   ArrowLeftOutlined,
@@ -56,6 +57,24 @@ function AssetDetailPage() {
   const navigate = useNavigate();
 
   const [asset, setAsset] = useState<Asset | null>(null);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [noteSaving, setNoteSaving] = useState(false);
+
+  async function saveNote() {
+    if (!asset) return;
+    try {
+      setNoteSaving(true);
+      const res = await api.put<{ note: string }>(`/api/assets/${asset.id}/note`, { note: noteDraft.trim() });
+      setAsset({ ...asset, note: res.data.note });
+      setNoteOpen(false);
+      message.success("备注已保存");
+    } catch (e) {
+      reportError(e, "保存备注失败");
+    } finally {
+      setNoteSaving(false);
+    }
+  }
   const [changes, setChanges] = useState<ChangeLog[]>([]);
   const [snapshots, setSnapshots] = useState<AssetSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -259,6 +278,9 @@ function AssetDetailPage() {
             <Button type="link" icon={<ArrowLeftOutlined />}>返回列表</Button>
           </Link>
           <Button size="small" onClick={handleRescan}>重新扫描</Button>
+          <Button size="small" onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>
+            {asset.note ? "编辑备注" : "添加备注"}
+          </Button>
           <Popconfirm
             title="确认删除该资产？"
             okText="删除"
@@ -284,6 +306,11 @@ function AssetDetailPage() {
       >
         {!leftCollapsed ? (
         <div style={{ width: leftPanelWidth, minWidth: leftPanelWidth, maxWidth: leftPanelWidth, height: "100%", overflow: "auto", paddingRight: 12, flex: "0 0 auto" }}>
+          {asset.note && (
+            <Card size="small" title="备注" style={{ marginBottom: 16 }} extra={<a onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>编辑</a>}>
+              <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{asset.note}</div>
+            </Card>
+          )}
           {asset.screenshot_path && (
             <Card title="页面截图" style={{ marginBottom: 16 }}>
               <img
@@ -772,6 +799,7 @@ function AssetDetailPage() {
                   label: <>指纹 <Badge count={fingerprints.length} size="small" /></>,
                   children: (
                     <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                      {fingerprints.length === 0 && <Empty description="暂无指纹数据" />}
                       {fingerprints.map(fp => (
                         <Card key={fp.id} size="small" style={{ marginBottom: 8 }}>
                           <Tag color="purple">{fp.name}</Tag> {fp.product}
@@ -795,13 +823,25 @@ function AssetDetailPage() {
                     </div>
                   )
                 }
-              ]}
+              ].filter((t) => !((t.key === "directory" && directoryScans.length === 0) || (t.key === "changes" && changes.length === 0)))}
             />
           </Card>
         </Col>
                   </Row>
         </div>
       </div>
+      <Modal
+        title="资产备注"
+        open={noteOpen}
+        onCancel={() => setNoteOpen(false)}
+        onOk={() => void saveNote()}
+        confirmLoading={noteSaving}
+        okText="保存"
+        cancelText="取消"
+        destroyOnHidden
+      >
+        <Input.TextArea rows={6} value={noteDraft} onChange={(e) => setNoteDraft(e.target.value)} maxLength={2000} showCount placeholder="例如:负责人、用途、处置进度" autoFocus />
+      </Modal>
     </div>
   );
 }

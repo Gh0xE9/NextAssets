@@ -1,17 +1,20 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
+  Avatar,
   Button,
-  ConfigProvider,
   Drawer,
+  Dropdown,
   Grid,
   Layout,
   Menu,
+  Result,
   Skeleton,
   Typography,
 } from "antd";
 import type { MenuProps } from "antd";
-import zhCN from "antd/locale/zh_CN";
+import { useAuth } from "./auth/AuthProvider";
+import ChangePasswordModal from "./components/ChangePasswordModal";
 import {
   MenuOutlined,
   HomeOutlined,
@@ -28,6 +31,9 @@ import {
   InfoCircleOutlined,
   DeploymentUnitOutlined,
   ThunderboltOutlined,
+  UserOutlined,
+  LogoutOutlined,
+  KeyOutlined,
 } from "@ant-design/icons";
 import "./styles.css";
 const { Header, Content } = Layout;
@@ -49,6 +55,15 @@ function App() {
   const location = useLocation();
 
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const { session, logout, refresh } = useAuth();
+  const [pwOpen, setPwOpen] = useState(false);
+  const forcePw = session.must_change_password;
+
+  const userMenu: MenuProps["items"] = [
+    { key: "pw", icon: <KeyOutlined />, label: "修改密码", onClick: () => setPwOpen(true) },
+    { type: "divider" },
+    { key: "logout", icon: <LogoutOutlined />, label: "退出登录", danger: true, onClick: () => void logout() },
+  ];
 
   const selectedKey =
     location.pathname.startsWith("/projects")
@@ -59,7 +74,7 @@ function App() {
       ? "/notes"
       : location.pathname.startsWith("/nodes")
       ? "/nodes"
-      : location.pathname.startsWith("/scan-tasks")
+      : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
       ? "/scan-tasks"
       : location.pathname.startsWith("/about")
       ? "/about"
@@ -134,15 +149,7 @@ function App() {
   }, [location.pathname]);
 
   return (
-    <ConfigProvider
-      locale={zhCN}
-      theme={{
-        token: {
-          colorPrimary: "#1677ff",
-          borderRadius: 8,
-        },
-      }}
-    >
+    <>
       <Layout className="app-layout">
         <Header className="app-header">
           <div className="header-inner">
@@ -176,6 +183,14 @@ function App() {
                 onClick={() => setMobileNavOpen(true)}
               />
             )}
+            <div className="header-user">
+              <Dropdown menu={{ items: userMenu }} placement="bottomRight" trigger={["click"]}>
+                <Button type="text" className="header-user-btn">
+                  <Avatar size={26} icon={<UserOutlined />} style={{ background: "#1677ff" }} />
+                  {screens.md && <span>{session.username}</span>}
+                </Button>
+              </Dropdown>
+            </div>
           </div>
 
           {/* 移动端抽屉 */}
@@ -232,12 +247,32 @@ function App() {
                   path="/agent"
                   element={<Navigate to="/settings" replace />}
                 />
+                <Route
+                  path="*"
+                  element={
+                    <Result
+                      status="404"
+                      title="页面不存在"
+                      subTitle="您访问的页面不存在或已被移动。"
+                      extra={<Link to="/"><Button type="primary">返回首页</Button></Link>}
+                    />
+                  }
+                />
               </Routes>
             </Suspense>
           </div>
         </Content>
       </Layout>
-    </ConfigProvider>
+      <ChangePasswordModal
+        open={pwOpen || forcePw}
+        forced={forcePw}
+        onClose={() => setPwOpen(false)}
+        onChanged={() => {
+          setPwOpen(false);
+          void refresh();
+        }}
+      />
+    </>
   );
 }
 

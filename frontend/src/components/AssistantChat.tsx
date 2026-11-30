@@ -52,7 +52,7 @@ function AssistantMessageBubble({ message }: { message: AssistantChatMessage }) 
             color: isAssistant ? "#64748b" : "rgba(255,255,255,0.78)",
           }}
         >
-          {isAssistant ? "GATLING-AI" : "YOU"}
+          {isAssistant ? "NextAssets AI" : "我"}
         </Typography.Text>
         <div style={{ color: "inherit" }}>
           {isAssistant ? (
