@@ -111,7 +111,7 @@ func MigrateNodeTokens(db *gorm.DB) {
 			continue
 		}
 		if err := db.Model(&ScannerNode{}).Where("id = ?", n.ID).Update("token", HashToken(n.Token)).Error; err == nil {
-			log.Printf("节点 %d 的 token 已迁移为哈希存储", n.ID)
+			log.Printf("node %d token migrated to hashed storage", n.ID)
 		}
 	}
 }

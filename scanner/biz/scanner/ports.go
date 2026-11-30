@@ -23,7 +23,7 @@ func ParsePorts(spec string) ([]int, error) {
 			a, err1 := strconv.Atoi(strings.TrimSpace(lo))
 			b, err2 := strconv.Atoi(strings.TrimSpace(hi))
 			if err1 != nil || err2 != nil || a < 1 || b > 65535 || a > b {
-				return nil, fmt.Errorf("无效端口范围: %s", part)
+				return nil, fmt.Errorf("invalid port range: %s", part)
 			}
 			for p := a; p <= b; p++ {
 				seen[p] = true
@@ -32,15 +32,15 @@ func ParsePorts(spec string) ([]int, error) {
 		}
 		p, err := strconv.Atoi(part)
 		if err != nil || p < 1 || p > 65535 {
-			return nil, fmt.Errorf("无效端口: %s", part)
+			return nil, fmt.Errorf("invalid port: %s", part)
 		}
 		seen[p] = true
 	}
 	if len(seen) == 0 {
-		return nil, fmt.Errorf("端口列表为空")
+		return nil, fmt.Errorf("the port list is empty")
 	}
 	if len(seen) > MaxPortsPerHost {
-		return nil, fmt.Errorf("端口数量超过上限 %d", MaxPortsPerHost)
+		return nil, fmt.Errorf("too many ports (limit %d)", MaxPortsPerHost)
 	}
 	out := make([]int, 0, len(seen))
 	for p := range seen {

@@ -252,7 +252,7 @@ func Tokenize(input string) ([]Token, error) {
 				i = j + 1
 				continue
 			} else {
-				return nil, fmt.Errorf("字符串未闭合")
+				return nil, fmt.Errorf("unterminated string")
 			}
 		}
 		// 标识符/字段
@@ -277,7 +277,7 @@ func Tokenize(input string) ([]Token, error) {
 			i = j
 			continue
 		}
-		return nil, fmt.Errorf("无法识别的字符: %c", ch)
+		return nil, fmt.Errorf("unrecognized character: %c", ch)
 	}
 	tokens = append(tokens, Token{TokenEOF, ""})
 	return tokens, nil
@@ -307,7 +307,7 @@ func (p *parser) next() Token {
 func (p *parser) expect(tt TokenType) Token {
 	tok := p.next()
 	if tok.Type != tt {
-		panic("语法错误: 期望 " + tt.String() + ", 得到 " + tok.Value)
+		panic("syntax error: expected " + tt.String() + ", got " + tok.Value)
 	}
 	return tok
 }
@@ -323,12 +323,12 @@ func ParseExpr(tokens []Token) (expr Expr, err error) {
 		// 语法错误必须返回错误,不能退化成「无条件」导致返回全部资产
 		if r := recover(); r != nil {
 			expr = nil
-			err = QueryErrorf("查询语法错误: %v", r)
+			err = QueryErrorf("query syntax error: %v", r)
 		}
 	}()
 	expr = p.parseOr()
 	if t := p.peek(); t.Type != TokenEOF {
-		return nil, QueryErrorf("查询语法错误: 多余的内容 %q", t.Value)
+		return nil, QueryErrorf("query syntax error: unexpected trailing input %q", t.Value)
 	}
 	return expr, nil
 }
@@ -390,7 +390,7 @@ func (p *parser) parseCond() Expr {
 		for {
 			vt := p.next()
 			if vt.Type != TokenString && vt.Type != TokenNumber {
-				panic("IN 列表中期望字符串或数字,得到: " + vt.Value)
+				panic("expected a string or number in the IN list, got: " + vt.Value)
 			}
 			vals = append(vals, vt.Value)
 			if p.peek().Type == TokenComma {
@@ -419,14 +419,14 @@ func (p *parser) parseCond() Expr {
 		case TokenLte:
 			op = "<="
 		default:
-			panic("未知操作符: " + tok.Value)
+			panic("unknown operator: " + tok.Value)
 		}
 		// 支持字符串或数字
 		valTok := p.next()
 		if valTok.Type == TokenString || valTok.Type == TokenNumber {
 			val = valTok.Value
 		} else {
-			panic("期望值，得到: " + valTok.Value)
+			panic("expected a value, got: " + valTok.Value)
 		}
 	}
 	return &CondExpr{Field: field, Op: op, Value: val}

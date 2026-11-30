@@ -89,7 +89,7 @@ func runHosts(db *gorm.DB, jobs []hostJob, threads int, ports, tag string) {
 	for _, j := range jobs {
 		opt, err := cliOptions(ports, tag, j.domain)
 		if err != nil {
-			log.Printf("端口参数错误: %v", err)
+			log.Printf("invalid port parameter: %v", err)
 			return
 		}
 		wg.Add(1)
@@ -99,10 +99,10 @@ func runHosts(db *gorm.DB, jobs []hostJob, threads int, ports, tag string) {
 			defer func() { <-sem }()
 			r, err := ScanHost(context.Background(), sink, j.ip, opt)
 			if err != nil {
-				log.Printf("扫描 %s 失败: %v", j.ip, err)
+				log.Printf("scan of %s failed: %v", j.ip, err)
 				return
 			}
-			fmt.Printf("%s 完成: %d 个开放端口, %d 项资产\n", j.ip, r.OpenPorts, r.Assets)
+			fmt.Printf("%s done: %d open ports, %d assets\n", j.ip, r.OpenPorts, r.Assets)
 		}(j, opt)
 	}
 	wg.Wait()
@@ -121,7 +121,7 @@ func ScanMultipleCIDRsConcurrent(db *gorm.DB, hosts string, threads int, ports, 
 		if strings.Contains(h, "/") {
 			ips, err := utils.ExpandCIDR(h)
 			if err != nil {
-				log.Printf("CIDR 解析失败 %s: %v", h, err)
+				log.Printf("invalid CIDR %s: %v", h, err)
 				continue
 			}
 			for _, ip := range ips {
@@ -130,7 +130,7 @@ func ScanMultipleCIDRsConcurrent(db *gorm.DB, hosts string, threads int, ports, 
 			continue
 		}
 		if net.ParseIP(h) == nil {
-			log.Printf("跳过无效地址: %s", h)
+			log.Printf("skipping invalid address: %s", h)
 			continue
 		}
 		jobs = append(jobs, hostJob{ip: h})
@@ -167,7 +167,7 @@ func ScanDomainsWithBruteConcurrent(db *gorm.DB, domains string, threads int, po
 		}
 	}
 	if len(m) == 0 {
-		log.Println("没有可扫描的域名")
+		log.Println("no domains to scan")
 		return
 	}
 	ScanDomainsConcurrent(db, m, threads, ports, tag)

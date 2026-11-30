@@ -69,7 +69,7 @@ func LoadConfig(path string) *Config {
 	decoder := yaml.NewDecoder(file)
 	cfg = defaultConfig()
 	if err := decoder.Decode(cfg); err != nil {
-		log.Fatalf("无法解析配置文件: %v", err)
+		log.Fatalf("cannot parse the config file: %v", err)
 	}
 	applyEnvOverrides()
 	return cfg
@@ -88,7 +88,7 @@ func LoadConfigTolerant(path string) *Config {
 	decoder := yaml.NewDecoder(file)
 	cfg = defaultConfig()
 	if err := decoder.Decode(cfg); err != nil {
-		log.Printf("提示: 配置文件解析失败，使用默认配置: %v", err)
+		log.Printf("Notice: failed to parse the config file, using defaults: %v", err)
 	}
 	applyEnvOverrides()
 	return cfg

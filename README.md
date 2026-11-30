@@ -139,7 +139,7 @@ docker compose ps
 `ADMIN_PASSWORD` 留空时,初始密码只打印在后端首次启动的日志里:
 
 ```bash
-docker compose logs backend | grep -A2 "管理员账号已初始化"
+docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
 ![初始密码日志](./docs/images/lite-deploy/06-admin-password-log.png)
@@ -175,7 +175,7 @@ docker compose logs backend | grep -A2 "管理员账号已初始化"
    docker compose logs scanner | tail
    ```
 
-   日志出现「已连接 NATS」和「已订阅任务主题: scan.tasks.<ID>」即接入成功:
+   日志出现 `connected to NATS` 和 `subscribed to task subject: scan.tasks.<ID>` 即接入成功:
 
    ![启动本机节点](./docs/images/lite-deploy/12-scanner-up.png)
 
@@ -234,7 +234,7 @@ docker compose logs --tail 50 scanner                     # 节点日志
 ![排查命令](./docs/images/lite-deploy/22-troubleshooting.png)
 
 - **`docker compose` 提示「请在 .env 中设置 …」**:对应变量为空,回到第 2 步补齐。
-- **`backend` 反复重启,日志里是 `Redis 连接失败 … i/o timeout`(或 NATS 连接超时)**:容器之间网络不通,通常是宿主机防火墙拦截了 Docker 网桥的转发。用 `iptables -S FORWARD`(以及 `iptables-legacy -S FORWARD`)检查是否默认 DROP,放行 Docker 网桥(`br-*`)的转发后重启。
+- **`backend` 反复重启,日志里是 `Redis connection failed: … i/o timeout`(或 NATS 连接超时)**:容器之间网络不通,通常是宿主机防火墙拦截了 Docker 网桥的转发。用 `iptables -S FORWARD`(以及 `iptables-legacy -S FORWARD`)检查是否默认 DROP,放行 Docker 网桥(`br-*`)的转发后重启。
 - **构建在 `pnpm install` 阶段报 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`**:代码过旧,`git pull` 到最新版本后重新构建。
 - **节点一直「未接入」**:看 `docker compose logs scanner`。出现 `Authorization Violation` 说明 ID 或 Token 不对(Token 只显示一次,可在节点操作中重置后更新 `.env` 再 `docker compose --profile agent up -d scanner`);远程节点还要检查节点接入地址、`NATS_BIND` 和防火墙。
 - **找不到初始密码**:初始密码只在首次初始化的日志里出现一次。还没有数据时,可以 `docker compose down -v` 清空数据卷后重新 `up -d`(会删除全部数据)。

@@ -46,7 +46,7 @@ var notifyClient = &http.Client{
 func ValidateWebhookURL(v string) error {
 	u, err := url.Parse(v)
 	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
-		return fmt.Errorf("Webhook 地址必须是 http(s) URL,且不能包含账号密码")
+		return fmt.Errorf("The webhook URL must be an http(s) URL without credentials")
 	}
 	return nil
 }
@@ -89,7 +89,7 @@ func SendNotify(db *gorm.DB, channel string, msg NotifyMessage) []NotifyResult {
 		u := notifyURL(s, ch)
 		r := NotifyResult{Channel: ch}
 		if u == "" {
-			r.Error = "未配置"
+			r.Error = "not configured"
 		} else if err := ValidateWebhookURL(u); err != nil {
 			r.Error = err.Error()
 		} else {
@@ -104,7 +104,7 @@ func SendNotify(db *gorm.DB, channel string, msg NotifyMessage) []NotifyResult {
 			case "webhook":
 				err = sendWebhook(u, s["notify.webhook_secret"], msg)
 			default:
-				err = fmt.Errorf("未知渠道")
+				err = fmt.Errorf("Unknown channel")
 			}
 			if err != nil {
 				r.Error = err.Error()
@@ -130,7 +130,7 @@ func postJSON(u string, body any, headers map[string]string) ([]byte, error) {
 	}
 	resp, err := notifyClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("请求失败: %v", sanitizeURLErr(err, u))
+		return nil, fmt.Errorf("request failed: %v", sanitizeURLErr(err, u))
 	}
 	defer resp.Body.Close()
 	rb, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
@@ -202,10 +202,10 @@ func sendFeishu(u, secret string, msg NotifyMessage) error {
 	}
 	_ = json.Unmarshal(rb, &r)
 	if r.Code != nil && *r.Code != 0 {
-		return fmt.Errorf("飞书返回 %d: %s", *r.Code, r.Msg)
+		return fmt.Errorf("Feishu returned %d: %s", *r.Code, r.Msg)
 	}
 	if r.StatusCode != nil && *r.StatusCode != 0 {
-		return fmt.Errorf("飞书返回 StatusCode %d", *r.StatusCode)
+		return fmt.Errorf("Feishu returned StatusCode %d", *r.StatusCode)
 	}
 	return nil
 }
@@ -247,7 +247,7 @@ func checkErrcode(rb []byte, codeKey, msgKey string) error {
 		return nil
 	}
 	if c, ok := r[codeKey].(float64); ok && c != 0 {
-		return fmt.Errorf("返回 %s=%v: %v", codeKey, c, r[msgKey])
+		return fmt.Errorf("returned %s=%v: %v", codeKey, c, r[msgKey])
 	}
 	return nil
 }
@@ -273,41 +273,87 @@ func NotifyChanges(db *gorm.DB, t *ScanTask, changes []AssetChange) []NotifyResu
 	return SendNotify(db, "", BuildChangeMessage(db, t, picked))
 }
 
-// BuildChangeMessage 组装变化通知
+// NotifyLang returns the notification language setting (zh / en)
+func NotifyLang(db *gorm.DB) string {
+	if GetSetting(db, "notify.lang") == "en" {
+		return "en"
+	}
+	return "zh"
+}
+
+var notifyText = map[string]map[string]string{
+	"zh": {"no_project": "未归属项目", "title": "NextAssets 资产变化 · %s", "md_head": "### %s\n\n- 任务:#%d %s\n- 变化:%s\n- 时间:%s\n\n",
+		"txt_head": "任务:#%d %s\n变化:%s\n", "more_md": "\n… 共 %d 条,请在平台查看\n", "more_txt": "… 共 %d 条,请在平台查看\n",
+		"test_title": "NextAssets 通知测试", "test_body": "这是一条测试消息,收到说明机器人配置正确。", "time": "时间",
+		"offline_detail": "本次复扫未发现"},
+	"en": {"no_project": "No project", "title": "NextAssets asset changes · %s", "md_head": "### %s\n\n- Task: #%d %s\n- Changes: %s\n- Time: %s\n\n",
+		"txt_head": "Task: #%d %s\nChanges: %s\n", "more_md": "\n… %d changes in total; see the platform for details\n", "more_txt": "… %d changes in total; see the platform for details\n",
+		"test_title": "NextAssets notification test", "test_body": "This is a test message. If you received it, the bot is configured correctly.", "time": "Time",
+		"offline_detail": "not found in this rescan"},
+}
+
+// localizeValue translates stored change values (online / offline / not found) for the message language
+func localizeValue(lang, v string) string {
+	if lang != "zh" {
+		switch v {
+		case "在线":
+			return "online"
+		case "离线":
+			return "offline"
+		case "本次复扫未发现":
+			return notifyText["en"]["offline_detail"]
+		}
+		return v
+	}
+	switch v {
+	case "online":
+		return "在线"
+	case "offline":
+		return "离线"
+	case "not found in this rescan":
+		return notifyText["zh"]["offline_detail"]
+	}
+	return v
+}
+
+// BuildChangeMessage builds the change notification in the configured language
 func BuildChangeMessage(db *gorm.DB, t *ScanTask, changes []AssetChange) NotifyMessage {
-	project := "未归属项目"
+	lang := NotifyLang(db)
+	tx := notifyText[lang]
+	project := tx["no_project"]
 	if t.ProjectID != nil {
 		var p Project
 		if db.Select("name").First(&p, *t.ProjectID).Error == nil {
 			project = p.Name
 		}
 	}
-	title := fmt.Sprintf("NextAssets 资产变化 · %s", project)
+	title := fmt.Sprintf(tx["title"], project)
 	var md, txt strings.Builder
-	fmt.Fprintf(&md, "### %s\n\n- 任务:#%d %s\n- 变化:%s\n- 时间:%s\n\n", title, t.ID, t.Name, summarizeChanges(changes), time.Now().Format("2006-01-02 15:04:05"))
-	fmt.Fprintf(&txt, "任务:#%d %s\n变化:%s\n", t.ID, t.Name, summarizeChanges(changes))
+	fmt.Fprintf(&md, tx["md_head"], title, t.ID, t.Name, summarizeChanges(lang, changes), time.Now().Format("2006-01-02 15:04:05"))
+	fmt.Fprintf(&txt, tx["txt_head"], t.ID, t.Name, summarizeChanges(lang, changes))
 	items := make([]map[string]any, 0, len(changes))
 	for i, c := range changes {
 		addr := c.IP
 		if c.Port > 0 {
 			addr = fmt.Sprintf("%s:%d", c.IP, c.Port)
 		}
-		detail := c.NewValue
+		detail := localizeValue(lang, c.NewValue)
 		if c.ChangeType == "title_change" {
 			detail = fmt.Sprintf("%q → %q", c.OldValue, c.NewValue)
 		} else if c.ChangeType == "offline" {
 			detail = c.OldValue
 		}
+		label := ChangeLabel(lang, c.ChangeType)
 		if i < 20 {
-			fmt.Fprintf(&md, "- **%s** %s %s\n", ChangeTypeLabels[c.ChangeType], addr, detail)
-			fmt.Fprintf(&txt, "[%s] %s %s\n", ChangeTypeLabels[c.ChangeType], addr, detail)
+			fmt.Fprintf(&md, "- **%s** %s %s\n", label, addr, detail)
+			fmt.Fprintf(&txt, "[%s] %s %s\n", label, addr, detail)
 		}
-		items = append(items, map[string]any{"type": c.ChangeType, "label": ChangeTypeLabels[c.ChangeType], "ip": c.IP, "port": c.Port,
+		items = append(items, map[string]any{"type": c.ChangeType, "label": label, "ip": c.IP, "port": c.Port,
 			"domain": c.Domain, "old": c.OldValue, "new": c.NewValue, "asset_id": c.AssetID})
 	}
 	if len(changes) > 20 {
-		fmt.Fprintf(&md, "\n… 共 %d 条,请在平台查看\n", len(changes))
-		fmt.Fprintf(&txt, "… 共 %d 条,请在平台查看\n", len(changes))
+		fmt.Fprintf(&md, tx["more_md"], len(changes))
+		fmt.Fprintf(&txt, tx["more_txt"], len(changes))
 	}
 	return NotifyMessage{Title: title, Markdown: md.String(), Text: txt.String(), Payload: map[string]any{
 		"event": "asset_changes", "project": project, "project_id": t.ProjectID, "task_id": t.ID, "task_name": t.Name, "changes": items,
@@ -315,12 +361,16 @@ func BuildChangeMessage(db *gorm.DB, t *ScanTask, changes []AssetChange) NotifyM
 }
 
 // TestNotifyMessage 测试消息
-func TestNotifyMessage() NotifyMessage {
+func TestNotifyMessage(lang string) NotifyMessage {
 	now := time.Now().Format("2006-01-02 15:04:05")
+	tx, ok := notifyText[lang]
+	if !ok {
+		tx = notifyText["zh"]
+	}
 	return NotifyMessage{
-		Title:    "NextAssets 通知测试",
-		Markdown: "### NextAssets 通知测试\n\n这是一条测试消息,收到说明机器人配置正确。\n\n- 时间:" + now,
-		Text:     "这是一条测试消息,收到说明机器人配置正确。\n时间:" + now,
+		Title:    tx["test_title"],
+		Markdown: "### " + tx["test_title"] + "\n\n" + tx["test_body"] + "\n\n- " + tx["time"] + ": " + now,
+		Text:     tx["test_body"] + "\n" + tx["time"] + ": " + now,
 		Payload:  map[string]any{"event": "test", "time": now},
 	}
 }

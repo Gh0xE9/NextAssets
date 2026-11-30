@@ -52,10 +52,10 @@ func (s *AssetService) GetAssetsByDomain(domain string) ([]model.Asset, error) {
 // 分页参数校验工具
 func checkPageParam(page, size, offset int) error {
 	if page > 100 || size > 100 {
-		return errors.New("分页参数过大，page<=100, size<=100")
+		return errors.New("Pagination too large: page<=100, size<=100")
 	}
 	if offset > 5000 {
-		return errors.New("offset过大，建议使用游标分页")
+		return errors.New("offset too large; use cursor pagination")
 	}
 	return nil
 }
@@ -179,7 +179,7 @@ func (s *AssetService) GetFullStats() (*FullStats, error) {
 	go func() {
 		_ = s.refreshFullStats()
 	}()
-	return nil, errors.New("统计数据正在刷新，请稍后再试")
+	return nil, errors.New("Statistics are refreshing; try again shortly")
 }
 
 // 真正查库并写缓存
@@ -187,7 +187,7 @@ func (s *AssetService) refreshFullStats() error {
 	start := time.Now()
 	region, err := s.GetGeoStats()
 	if err != nil {
-		fmt.Printf("[FullStats] region统计失败: %v\n", err)
+		fmt.Printf("[FullStats] region stats failed: %v\n", err)
 		return err
 	}
 	var yearRows []struct {
@@ -200,7 +200,7 @@ func (s *AssetService) refreshFullStats() error {
 		Order("year DESC").
 		Scan(&yearRows).Error
 	if err != nil {
-		fmt.Printf("[FullStats] year统计失败: %v\n", err)
+		fmt.Printf("[FullStats] year stats failed: %v\n", err)
 		return err
 	}
 	var years []biz.YearStat
@@ -220,7 +220,7 @@ func (s *AssetService) refreshFullStats() error {
 		var assets []model.Asset
 		err := db.Select("context").Order("id").Offset(offset).Limit(batchSize).Find(&assets).Error
 		if err != nil {
-			fmt.Printf("[FullStats] context分批查询失败: %v\n", err)
+			fmt.Printf("[FullStats] context batch query failed: %v\n", err)
 			break
 		}
 		if len(assets) == 0 {
@@ -231,7 +231,7 @@ func (s *AssetService) refreshFullStats() error {
 				defer func() {
 					if r := recover(); r != nil {
 						skipCount++
-						fmt.Printf("[FullStats] context解析panic: %v, context=%s\n", r, asset.Context)
+						fmt.Printf("[FullStats] context parse panic: %v, context=%s\n", r, asset.Context)
 					}
 				}()
 				for _, p := range parseFieldFromContext(asset.Context, "ports") {
@@ -248,7 +248,7 @@ func (s *AssetService) refreshFullStats() error {
 		offset += batchSize
 	}
 	if skipCount > 0 {
-		fmt.Printf("[FullStats] context解析跳过异常条数: %d\n", skipCount)
+		fmt.Printf("[FullStats] context rows skipped: %d\n", skipCount)
 	}
 	var ports, protocols, components []biz.NameNumStat
 	for k, v := range portMap {
@@ -262,7 +262,7 @@ func (s *AssetService) refreshFullStats() error {
 	}
 	var ipCount int64
 	if err := s.repo.DB().Model(&model.Asset{}).Distinct("ip").Count(&ipCount).Error; err != nil {
-		fmt.Printf("[FullStats] ip统计失败: %v\n", err)
+		fmt.Printf("[FullStats] ip stats failed: %v\n", err)
 		return err
 	}
 	stats := FullStats{
@@ -275,18 +275,18 @@ func (s *AssetService) refreshFullStats() error {
 	}
 	b, err := json.Marshal(stats)
 	if err != nil {
-		fmt.Printf("[FullStats] 结果序列化失败: %v\n", err)
+		fmt.Printf("[FullStats] failed to serialize result: %v\n", err)
 		return err
 	}
 	redisCli := data.RedisClient()
 	if err := redisCli.Set(context.Background(), "assets:full_stats", b, 24*time.Hour).Err(); err != nil {
-		fmt.Printf("[FullStats] Redis写入失败: %v\n", err)
+		fmt.Printf("[FullStats] Redis write failed: %v\n", err)
 	}
 	cost := time.Since(start)
-	fmt.Printf("[FullStats] 统计完成，耗时: %v, 跳过异常: %d\n", cost, skipCount)
+	fmt.Printf("[FullStats] done in %v, skipped: %d\n", cost, skipCount)
 	// 结果为空兜底
 	if len(region) == 0 && len(years) == 0 && len(ports) == 0 && len(protocols) == 0 && len(components) == 0 && ipCount == 0 {
-		fmt.Printf("[FullStats] 统计结果为空，已兜底返回空结构体\n")
+		fmt.Printf("[FullStats] empty result; returning an empty structure\n")
 	}
 	return nil
 }
@@ -480,7 +480,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 		// 估算失败、为 -1(从未 ANALYZE)或表较小(估算不准)时,回退到 COUNT 精确查询
 		if err != nil || overview.TotalAssets < 200000 {
 			if err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Count(&overview.TotalAssets).Error; err != nil {
-				errChan <- fmt.Errorf("统计总资产数失败: %w", err)
+				errChan <- fmt.Errorf("failed to count assets: %w", err)
 			}
 		}
 	}()
@@ -500,7 +500,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			) AS unique_ips
 		`).Scan(&overview.UniqueIPs).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计唯一IP数失败: %w", err)
+			errChan <- fmt.Errorf("failed to count unique IPs: %w", err)
 		}
 	}()
 
@@ -518,7 +518,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			) AS unique_domains
 		`).Scan(&overview.UniqueDomains).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计唯一域名数失败: %w", err)
+			errChan <- fmt.Errorf("failed to count unique domains: %w", err)
 		}
 	}()
 
@@ -536,7 +536,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			) AS unique_countries
 		`).Scan(&overview.Countries).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计国家数失败: %w", err)
+			errChan <- fmt.Errorf("failed to count countries: %w", err)
 		}
 	}()
 
@@ -550,7 +550,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			WHERE status = 1
 		`).Scan(&overview.ActiveAssets).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计活跃资产数失败: %w", err)
+			errChan <- fmt.Errorf("failed to count active assets: %w", err)
 		}
 	}()
 
@@ -564,7 +564,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			WHERE status != 1
 		`).Scan(&overview.InactiveAssets).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计非活跃资产数失败: %w", err)
+			errChan <- fmt.Errorf("failed to count inactive assets: %w", err)
 		}
 	}()
 
@@ -580,7 +580,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			WHERE create_time >= ?
 		`, today).Scan(&overview.TodayAdded).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计今日新增失败: %w", err)
+			errChan <- fmt.Errorf("failed to count today's new assets: %w", err)
 		}
 	}()
 
@@ -596,7 +596,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			WHERE create_time >= ?
 		`, weekStart).Scan(&overview.WeekAdded).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计本周新增失败: %w", err)
+			errChan <- fmt.Errorf("failed to count this week's new assets: %w", err)
 		}
 	}()
 
@@ -612,7 +612,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 			WHERE create_time >= ?
 		`, monthStart).Scan(&overview.MonthAdded).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计本月新增失败: %w", err)
+			errChan <- fmt.Errorf("failed to count this month's new assets: %w", err)
 		}
 	}()
 
@@ -722,7 +722,7 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 			ORDER BY create_time::date
 		`).Scan(&dailyRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计每日趋势失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute the daily trend: %w", err)
 			return
 		}
 
@@ -750,7 +750,7 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 			ORDER BY month
 		`).Scan(&monthlyRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计每月趋势失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute the monthly trend: %w", err)
 			return
 		}
 
@@ -777,7 +777,7 @@ func (s *AssetService) GetDashboardTrends() (*DashboardTrends, error) {
 			ORDER BY year
 		`).Scan(&yearlyRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计每年趋势失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute the yearly trend: %w", err)
 			return
 		}
 
@@ -867,7 +867,7 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 			LIMIT 10
 		`).Scan(&countryRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计热门国家失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute top countries: %w", err)
 			return
 		}
 
@@ -906,7 +906,7 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 			LIMIT 10
 		`).Scan(&provinceRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计热门省份失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute top provinces: %w", err)
 			return
 		}
 
@@ -943,7 +943,7 @@ func (s *AssetService) GetDashboardGeographic() (*GeographicData, error) {
 			ORDER BY count DESC
 		`).Scan(&worldMapRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计世界地图数据失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute world map data: %w", err)
 			return
 		}
 
@@ -1033,7 +1033,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 			LIMIT 20
 		`).Scan(&portRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计端口失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute port stats: %w", err)
 			return
 		}
 
@@ -1069,7 +1069,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 			LIMIT 20
 		`).Scan(&protocolRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计协议失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute protocol stats: %w", err)
 			return
 		}
 
@@ -1104,7 +1104,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 			LIMIT 20
 		`).Scan(&componentRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计组件失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute component stats: %w", err)
 			return
 		}
 
@@ -1140,7 +1140,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 			LIMIT 20
 		`).Scan(&vulnRows).Error
 		if err != nil {
-			errChan <- fmt.Errorf("统计漏洞失败: %w", err)
+			errChan <- fmt.Errorf("failed to compute vulnerability stats: %w", err)
 			return
 		}
 
@@ -1186,12 +1186,12 @@ func (s *AssetService) GetDashboardRealtime() (*RealtimeData, error) {
 
 	// 在线资产数（status = 1）
 	if err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Where("status = ?", 1).Count(&realtimeData.OnlineAssets).Error; err != nil {
-		return nil, fmt.Errorf("统计在线资产数失败: %w", err)
+		return nil, fmt.Errorf("failed to count online assets: %w", err)
 	}
 
 	// 离线资产数（status != 1）
 	if err := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Where("status != ?", 1).Count(&realtimeData.OfflineAssets).Error; err != nil {
-		return nil, fmt.Errorf("统计离线资产数失败: %w", err)
+		return nil, fmt.Errorf("failed to count offline assets: %w", err)
 	}
 
 	// 最近活动（最近10条记录）
@@ -1202,7 +1202,7 @@ func (s *AssetService) GetDashboardRealtime() (*RealtimeData, error) {
 		Limit(10).
 		Find(&recentAssets).Error
 	if err != nil {
-		return nil, fmt.Errorf("获取最近活动失败: %w", err)
+		return nil, fmt.Errorf("failed to load recent activity: %w", err)
 	}
 
 	for _, asset := range recentAssets {
@@ -1284,7 +1284,7 @@ func (s *AssetService) GetDomainsByIP(ip string) ([]string, error) {
 func (s *AssetService) QueryAssets(query string, offset, limit int) ([]model.Asset, int64, error) {
 	tokens, err := biz.Tokenize(query)
 	if err != nil {
-		return nil, 0, biz.QueryErrorf("查询语法错误: %v", err)
+		return nil, 0, biz.QueryErrorf("query syntax error: %v", err)
 	}
 	expr, err := biz.ParseExpr(tokens)
 	if err != nil {
@@ -1302,7 +1302,7 @@ func (s *AssetService) ListAssetsSeek(lastID int64, limit int) ([]model.Asset, e
 func (s *AssetService) QueryAssetsSeek(query string, lastID int64, limit int) ([]model.Asset, error) {
 	tokens, err := biz.Tokenize(query)
 	if err != nil {
-		return nil, biz.QueryErrorf("查询语法错误: %v", err)
+		return nil, biz.QueryErrorf("query syntax error: %v", err)
 	}
 	expr, err := biz.ParseExpr(tokens)
 	if err != nil {
@@ -1325,7 +1325,7 @@ func (s *AssetService) GetAssetsByTag(tagName string, offset, limit int) ([]mode
 func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 	tokens, err := biz.Tokenize(query)
 	if err != nil {
-		return nil, biz.QueryErrorf("查询语法错误: %v", err)
+		return nil, biz.QueryErrorf("query syntax error: %v", err)
 	}
 	expr, err := biz.ParseExpr(tokens)
 	if err != nil {
@@ -1381,7 +1381,7 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		`, args...)
 
 		if err := geoQuery.Scan(&results).Error; err != nil {
-			errChan <- fmt.Errorf("地理统计失败: %w", err)
+			errChan <- fmt.Errorf("geographic stats failed: %w", err)
 			return
 		}
 
@@ -1453,7 +1453,7 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		`, args...)
 
 		if err := query.Scan(&years).Error; err != nil {
-			errChan <- fmt.Errorf("年份统计失败: %w", err)
+			errChan <- fmt.Errorf("yearly stats failed: %w", err)
 		}
 	}()
 
@@ -1469,7 +1469,7 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 		`, args...)
 
 		if err := query.Scan(&ipCount).Error; err != nil {
-			errChan <- fmt.Errorf("IP统计失败: %w", err)
+			errChan <- fmt.Errorf("IP stats failed: %w", err)
 		}
 	}()
 
@@ -1493,7 +1493,7 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 
 		rows, err := contextQuery.Rows()
 		if err != nil {
-			errChan <- fmt.Errorf("context查询失败: %w", err)
+			errChan <- fmt.Errorf("context query failed: %w", err)
 			return
 		}
 		defer rows.Close()
@@ -1545,7 +1545,7 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 	// 检查错误
 	for err := range errChan {
 		fmt.Printf("[GetFullStatsWithQuery] %v\n", err)
-		return nil, fmt.Errorf("统计任务失败: %w", err)
+		return nil, fmt.Errorf("failed to compute task stats: %w", err)
 	}
 
 	// 转换结果为最终格式

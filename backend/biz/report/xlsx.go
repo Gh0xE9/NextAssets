@@ -17,7 +17,7 @@ func WriteXLSX(r *Report, w io.Writer) error {
 	head, _ := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Color: "FFFFFF"}, Fill: excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{"1677FF"}},
 		Alignment: &excelize.Alignment{Vertical: "center"}})
 
-	sh := "概览"
+	sh := tr(r.Lang, "概览")
 	f.SetSheetName("Sheet1", sh)
 	f.SetCellValue(sh, "A1", r.Title)
 	f.SetCellStyle(sh, "A1", "A1", title)

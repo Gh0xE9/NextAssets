@@ -29,16 +29,16 @@ func InitDB() *gorm.DB {
 
 	db, err := gorm.Open(postgres.Open(dsn), gormConfig)
 	if err != nil {
-		log.Fatalf("数据库连接失败: %v", err)
+		log.Fatalf("database connection failed: %v", err)
 	}
 	if err != nil {
-		log.Fatalf("数据库连接池获取失败: %v", err)
+		log.Fatalf("failed to get the database pool: %v", err)
 	}
 
 	// 自动迁移表结构
 	err = db.AutoMigrate(&model.Assets{}, &model.Tags{}, &model.AssetsTags{})
 	if err != nil {
-		log.Printf("警告: 自动迁移失败: %v", err)
+		log.Printf("warning: auto-migration failed: %v", err)
 	}
 
 	// // 修复IP字段的inet_aton问题

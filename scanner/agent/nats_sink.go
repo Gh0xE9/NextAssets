@@ -59,7 +59,7 @@ func scanResultsSubject(nodeID, taskID int64) string {
 func (s *natsSink) enqueue(envType string, data any) {
 	payload, err := buildEnvelope(s.key, envType, s.taskID, s.nodeID, time.Now().UTC().Format(time.RFC3339Nano), s.attempt, data)
 	if err != nil {
-		log.Printf("[agent] 信封序列化失败(type=%s): %v", envType, err)
+		log.Printf("[agent] failed to serialize envelope (type=%s): %v", envType, err)
 		return
 	}
 	s.mu.Lock()
@@ -106,7 +106,7 @@ func (s *natsSink) flush() {
 	for _, payload := range batch {
 		// 异步发布；发布失败仅记录（平台可用心跳/重扫弥补）
 		if _, err := s.js.PublishAsync(s.subject, payload); err != nil {
-			log.Printf("[agent] 发布到 %s 失败: %v", s.subject, err)
+			log.Printf("[agent] publish to %s failed: %v", s.subject, err)
 		}
 	}
 }

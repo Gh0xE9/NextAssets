@@ -27,7 +27,7 @@ func TestNotifySignatures(t *testing.T) {
 		w.Write([]byte(`{"errcode":0,"code":0}`))
 	}))
 	defer srv.Close()
-	msg := TestNotifyMessage()
+	msg := TestNotifyMessage("zh")
 
 	if err := sendDingTalk(srv.URL+"/robot?access_token=x", "SECdemo", msg); err != nil {
 		t.Fatal(err)
@@ -65,7 +65,7 @@ func TestNotifyErrorsAndURL(t *testing.T) {
 		w.Write([]byte(`{"errcode":310000,"errmsg":"sign not match"}`))
 	}))
 	defer srv.Close()
-	if err := sendWeCom(srv.URL, TestNotifyMessage()); err == nil {
+	if err := sendWeCom(srv.URL, TestNotifyMessage("zh")); err == nil {
 		t.Fatal("expected errcode failure")
 	}
 	for _, bad := range []string{"file:///etc/passwd", "gopher://x", "http://user:pw@host/x", "notaurl"} {

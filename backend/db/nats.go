@@ -55,11 +55,11 @@ func connectNATS() {
 			nats.ReconnectWait(2 * time.Second),
 			nats.Timeout(5 * time.Second),
 			nats.ReconnectHandler(func(nc *nats.Conn) {
-				log.Printf("NATS 已重连: %s", nc.ConnectedUrl())
+				log.Printf("NATS reconnected: %s", nc.ConnectedUrl())
 				ensureStreams()
 			}),
 			nats.DisconnectErrHandler(func(nc *nats.Conn, err error) {
-				log.Printf("NATS 连接断开: %v", err)
+				log.Printf("NATS disconnected: %v", err)
 			}),
 		}
 		// NATS 认证:与 nats-server 的 --auth(token)或 --user/--pass 对应
@@ -76,7 +76,7 @@ func connectNATS() {
 		opts = append(opts, nats.Name("nextassets-platform"))
 		nc, err := nats.Connect(url, opts...)
 		if err != nil {
-			log.Printf("NATS 连接失败(%s): %v，5秒后重试", url, err)
+			log.Printf("NATS connection failed (%s): %v; retrying in 5s", url, err)
 			time.Sleep(5 * time.Second)
 			continue
 		}
@@ -85,12 +85,12 @@ func connectNATS() {
 		if js, jerr := jetstream.New(nc); jerr == nil {
 			natsJS = js
 		} else {
-			log.Printf("初始化 JetStream 句柄失败: %v", jerr)
+			log.Printf("failed to initialize the JetStream handle: %v", jerr)
 		}
 		natsMu.Unlock()
-		log.Printf("NATS 连接成功: %s", url)
+		log.Printf("connected to NATS: %s", url)
 		if err := ensureStreams(); err != nil {
-			log.Printf("初始化 JetStream 失败: %v", err)
+			log.Printf("failed to initialize JetStream: %v", err)
 		}
 		return
 	}
@@ -127,6 +127,6 @@ func ensureStreams() error {
 			return err
 		}
 	}
-	log.Println("JetStream 流检查完成 (SCAN_TASKS / SCAN_RESULTS / NODE_EVENTS)")
+	log.Println("JetStream streams ready (SCAN_TASKS / SCAN_RESULTS / NODE_EVENTS)")
 	return nil
 }

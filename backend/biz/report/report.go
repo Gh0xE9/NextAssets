@@ -4,6 +4,7 @@ package report
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -28,6 +29,7 @@ type Table struct {
 
 // Report 报告内容(xlsx 与 PDF 共用)
 type Report struct {
+	Lang        string // "zh" or "en"
 	Title       string
 	Subtitle    string
 	FileBase    string
@@ -94,9 +96,30 @@ var statusLabel = map[string]string{
 
 var vulnStatus = map[int8]string{0: "已验证", 1: "验证中", 2: "验证失败"}
 
+// riskLabel shows a stored risk level in the report language
+func riskLabel(lang, r string) string {
+	if lang != "en" {
+		return r
+	}
+	switch riskOrder(r) {
+	case 0:
+		return "Critical"
+	case 1:
+		return "High"
+	case 2:
+		return "Medium"
+	case 3:
+		return "Low"
+	}
+	if r == "未知" {
+		return "Unknown"
+	}
+	return r
+}
+
 func riskOrder(r string) int {
 	switch strings.ToLower(r) {
-	case "critical", "严重":
+	case "critical", "严重", "危急":
 		return 0
 	case "high", "高危", "高":
 		return 1
@@ -108,7 +131,7 @@ func riskOrder(r string) int {
 	return 4
 }
 
-func assetTable(db *gorm.DB, where string, arg any) (Table, map[string]int, int, int) {
+func assetTable(lang string, db *gorm.DB, where string, arg any) (Table, map[string]int, int, int) {
 	var assets []model.Asset
 	db.Table("assets").Distinct().Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
 		Where(where, arg).Order("assets.ip, assets.id").Limit(maxRows).Find(&assets)
@@ -130,14 +153,14 @@ func assetTable(db *gorm.DB, where string, arg any) (Table, map[string]int, int,
 	services := map[string]int{}
 	ips := map[string]bool{}
 	online := 0
-	t := Table{Title: "资产清单", Headers: []string{"IP", "端口", "域名", "服务", "标题", "URL", "指纹", "状态", "首次发现", "最近更新"},
+	t := Table{Title: tr(lang, "资产清单"), Headers: []string{"IP", tr(lang, "端口"), tr(lang, "域名"), tr(lang, "服务"), tr(lang, "标题"), "URL", tr(lang, "指纹"), tr(lang, "状态"), tr(lang, "首次发现"), tr(lang, "最近更新")},
 		Widths: []float64{1.0, 0.45, 1.1, 0.6, 1.6, 1.6, 1.3, 0.45, 1.25, 1.25}}
 	for _, a := range assets {
 		var c assetCtx
 		_ = json.Unmarshal([]byte(a.Context), &c)
-		st := "在线"
+		st := tr(lang, "在线")
 		if a.Status == 0 {
-			st = "离线"
+			st = tr(lang, "离线")
 		} else {
 			online++
 		}
@@ -152,20 +175,21 @@ func assetTable(db *gorm.DB, where string, arg any) (Table, map[string]int, int,
 	return t, services, len(ips), online
 }
 
-func vulnTable(db *gorm.DB, where string, arg any) (Table, map[string]int) {
+func vulnTable(lang string, db *gorm.DB, where string, arg any) (Table, map[string]int) {
 	var vulns []model.Vuln
 	db.Table("vuln").Distinct().Joins("JOIN vuln_tasks ON vuln_tasks.vuln_id = vuln.id").
 		Where(where, arg).Order("vuln.id").Limit(maxRows).Find(&vulns)
 	sort.SliceStable(vulns, func(i, j int) bool { return riskOrder(vulns[i].Risk) < riskOrder(vulns[j].Risk) })
 	risks := map[string]int{}
-	t := Table{Title: "漏洞清单", Headers: []string{"等级", "名称", "状态", "描述"}, Widths: []float64{0.6, 2.4, 0.7, 5}}
+	t := Table{Title: tr(lang, "漏洞清单"), Headers: []string{tr(lang, "等级"), tr(lang, "名称"), tr(lang, "状态"), tr(lang, "描述")}, Widths: []float64{0.6, 2.4, 0.7, 5}}
 	for _, v := range vulns {
 		r := v.Risk
 		if r == "" {
-			r = "未知"
+			r = tr(lang, "未知")
 		}
+		r = riskLabel(lang, r)
 		risks[r]++
-		t.Rows = append(t.Rows, []string{r, clip(v.Name, 200), vulnStatus[v.Status], clip(v.Description, 300)})
+		t.Rows = append(t.Rows, []string{r, clip(v.Name, 200), tr(lang, vulnStatus[v.Status]), clip(v.Description, 300)})
 	}
 	return t, risks
 }
@@ -193,18 +217,18 @@ func countsText(m map[string]int, limit int) string {
 	return strings.Join(parts, ", ")
 }
 
-func taskTargets(t *node.ScanTask) string {
+func taskTargets(lang string, t *node.ScanTask) string {
 	var l []string
 	_ = json.Unmarshal([]byte(t.Targets), &l)
 	if len(l) > 20 {
-		return strings.Join(l[:20], ", ") + fmt.Sprintf(" 等 %d 个", len(l))
+		return strings.Join(l[:20], ", ") + fmt.Sprintf(tr(lang, " 等 %d 个"), len(l))
 	}
 	return strings.Join(l, ", ")
 }
 
-func nodeName(db *gorm.DB, id *uint) string {
+func nodeName(lang string, db *gorm.DB, id *uint) string {
 	if id == nil {
-		return "自动分配"
+		return tr(lang, "自动分配")
 	}
 	var n node.ScannerNode
 	if db.Select("name").First(&n, *id).Error == nil {
@@ -219,79 +243,80 @@ func safeName(s string) string {
 }
 
 // ProjectReport 项目报告
-func ProjectReport(db *gorm.DB, projectID uint) (*Report, error) {
+func ProjectReport(db *gorm.DB, projectID uint, lang string) (*Report, error) {
 	var p node.Project
 	if err := db.First(&p, projectID).Error; err != nil {
-		return nil, fmt.Errorf("项目不存在")
+		return nil, errors.New(tr(lang, "项目不存在"))
 	}
 	now := time.Now()
-	at, services, ipCount, online := assetTable(db, "asset_tasks.project_id = ?", projectID)
-	vt, risks := vulnTable(db, "vuln_tasks.project_id = ?", projectID)
+	at, services, ipCount, online := assetTable(lang, db, "asset_tasks.project_id = ?", projectID)
+	vt, risks := vulnTable(lang, db, "vuln_tasks.project_id = ?", projectID)
 
 	var tasks []node.ScanTask
 	db.Where("project_id = ?", projectID).Order("id DESC").Limit(maxRows).Find(&tasks)
-	tt := Table{Title: "扫描任务", Headers: []string{"ID", "名称", "来源", "引擎", "状态", "节点", "目标", "创建时间", "完成时间", "结果"},
+	tt := Table{Title: tr(lang, "扫描任务"), Headers: []string{"ID", tr(lang, "名称"), tr(lang, "来源"), tr(lang, "引擎"), tr(lang, "状态"), tr(lang, "节点"), tr(lang, "目标"), tr(lang, "创建时间"), tr(lang, "完成时间"), tr(lang, "结果")},
 		Widths: []float64{0.35, 1.8, 0.65, 0.8, 0.6, 1, 1.6, 1.25, 1.25, 2}}
 	statusCount := map[string]int{}
-	srcLabel := map[string]string{"manual": "手动", "monitor": "定时复扫", "rescan": "重新扫描"}
+	srcLabel := map[string]string{"manual": tr(lang, "手动"), "monitor": tr(lang, "定时复扫"), "rescan": tr(lang, "重新扫描")}
 	for i := range tasks {
 		t := &tasks[i]
-		statusCount[statusLabel[t.Status]]++
+		statusCount[tr(lang, statusLabel[t.Status])]++
 		src := srcLabel[t.Source]
 		if src == "" {
 			src = t.Source
 		}
 		ct := t.CreatedAt
-		tt.Rows = append(tt.Rows, []string{strconv.Itoa(int(t.ID)), clip(t.Name, 80), src, t.Engine, statusLabel[t.Status], nodeName(db, t.NodeID),
-			clip(taskTargets(t), 200), fmtTime(&ct), fmtTime(t.FinishedAt), clip(t.ResultSummary, 160)})
+		tt.Rows = append(tt.Rows, []string{strconv.Itoa(int(t.ID)), clip(t.Name, 80), src, t.Engine, tr(lang, statusLabel[t.Status]), nodeName(lang, db, t.NodeID),
+			clip(taskTargets(lang, t), 200), fmtTime(&ct), fmtTime(t.FinishedAt), clip(t.ResultSummary, 160)})
 	}
 
 	var changes []node.AssetChange
 	db.Where("project_id = ?", projectID).Order("id DESC").Limit(maxRows).Find(&changes)
-	ch := Table{Title: "资产变化记录", Headers: []string{"时间", "类型", "资产", "原值", "新值", "任务"}, Widths: []float64{1.25, 0.7, 1.3, 2.2, 2.2, 0.5}}
+	ch := Table{Title: tr(lang, "资产变化记录"), Headers: []string{tr(lang, "时间"), tr(lang, "类型"), tr(lang, "资产"), tr(lang, "原值"), tr(lang, "新值"), tr(lang, "任务")}, Widths: []float64{1.25, 0.7, 1.3, 2.2, 2.2, 0.5}}
 	chCount := map[string]int{}
 	for _, c := range changes {
 		addr := c.IP
 		if c.Port > 0 {
 			addr = fmt.Sprintf("%s:%d", c.IP, c.Port)
 		}
-		label := node.ChangeTypeLabels[c.ChangeType]
+		label := node.ChangeLabel(lang, c.ChangeType)
 		chCount[label]++
 		ct := c.CreatedAt
 		ch.Rows = append(ch.Rows, []string{fmtTime(&ct), label, addr, clip(c.OldValue, 120), clip(c.NewValue, 120), "#" + strconv.Itoa(int(c.TaskID))})
 	}
 
-	monitor := "未开启"
+	monitor := tr(lang, "未开启")
 	if p.MonitorEnabled {
-		monitor = fmt.Sprintf("每 %d 分钟,端口 %s,下次 %s", p.MonitorIntervalMin, p.MonitorPorts, fmtTime(p.MonitorNextRun))
+		monitor = fmt.Sprintf(tr(lang, "每 %d 分钟,端口 %s,下次 %s"), p.MonitorIntervalMin, p.MonitorPorts, fmtTime(p.MonitorNextRun))
 	}
 	ct := p.CreatedAt
 	r := &Report{
-		Title:       "项目扫描报告 · " + p.Name,
+		Lang:        lang,
+		Title:       tr(lang, "项目扫描报告 · ") + p.Name,
 		Subtitle:    clip(p.Description, 200),
-		FileBase:    fmt.Sprintf("NextAssets_项目_%s_%s", safeName(p.Name), now.Format("20060102_1504")),
+		FileBase:    fmt.Sprintf(tr(lang, "NextAssets_项目_%s_%s"), safeName(p.Name), now.Format("20060102_1504")),
 		GeneratedAt: now,
-		Meta: []KV{{"项目", p.Name}, {"项目 ID", strconv.Itoa(int(p.ID))}, {"创建时间", fmtTime(&ct)}, {"定时复扫", monitor},
-			{"生成时间", now.Format("2006-01-02 15:04:05 MST")}},
-		Stats: []KV{{"任务", fmt.Sprintf("%d(%s)", len(tasks), countsText(statusCount, 6))},
-			{"资产", fmt.Sprintf("%d(在线 %d,离线 %d)", len(at.Rows), online, len(at.Rows)-online)},
-			{"IP", strconv.Itoa(ipCount)}, {"服务分布", countsText(services, 8)},
-			{"漏洞", fmt.Sprintf("%d(%s)", len(vt.Rows), countsText(risks, 5))},
-			{"资产变化", fmt.Sprintf("%d(%s)", len(ch.Rows), countsText(chCount, 4))}},
+		Meta: []KV{{tr(lang, "项目"), p.Name}, {tr(lang, "项目 ID"), strconv.Itoa(int(p.ID))}, {tr(lang, "创建时间"), fmtTime(&ct)}, {tr(lang, "定时复扫"), monitor},
+			{tr(lang, "生成时间"), now.Format("2006-01-02 15:04:05 MST")}},
+		Stats: []KV{{tr(lang, "任务"), fmt.Sprintf("%d(%s)", len(tasks), countsText(statusCount, 6))},
+			{tr(lang, "资产"), fmt.Sprintf(tr(lang, "%d(在线 %d,离线 %d)"), len(at.Rows), online, len(at.Rows)-online)},
+			{"IP", strconv.Itoa(ipCount)}, {tr(lang, "服务分布"), countsText(services, 8)},
+			{tr(lang, "漏洞"), fmt.Sprintf("%d(%s)", len(vt.Rows), countsText(risks, 5))},
+			{tr(lang, "资产变化"), fmt.Sprintf("%d(%s)", len(ch.Rows), countsText(chCount, 4))}},
 		Tables: []Table{at, vt, ch, tt},
 	}
 	return r, nil
 }
 
 // TaskReport 任务报告
-func TaskReport(db *gorm.DB, taskID uint) (*Report, error) {
+func TaskReport(db *gorm.DB, taskID uint, lang string) (*Report, error) {
 	var t node.ScanTask
 	if err := db.First(&t, taskID).Error; err != nil {
-		return nil, fmt.Errorf("任务不存在")
+		return nil, errors.New(tr(lang, "任务不存在"))
 	}
 	now := time.Now()
-	at, services, ipCount, online := assetTable(db, "asset_tasks.task_id = ?", taskID)
-	vt, risks := vulnTable(db, "vuln_tasks.task_id = ?", taskID)
+	at, services, ipCount, online := assetTable(lang, db, "asset_tasks.task_id = ?", taskID)
+	vt, risks := vulnTable(lang, db, "vuln_tasks.task_id = ?", taskID)
 	project := "-"
 	if t.ProjectID != nil {
 		var p node.Project
@@ -303,7 +328,7 @@ func TaskReport(db *gorm.DB, taskID uint) (*Report, error) {
 	_ = json.Unmarshal([]byte(t.Params), &params)
 	ports := anyStr(params["ports"])
 	if ports == "" {
-		ports = "默认"
+		ports = tr(lang, "默认")
 	}
 	dur := "-"
 	if t.StartedAt != nil && t.FinishedAt != nil {
@@ -311,14 +336,14 @@ func TaskReport(db *gorm.DB, taskID uint) (*Report, error) {
 	}
 	var changes []node.AssetChange
 	db.Where("task_id = ?", taskID).Order("id").Limit(maxRows).Find(&changes)
-	ch := Table{Title: "本次发现的资产变化", Headers: []string{"时间", "类型", "资产", "原值", "新值"}, Widths: []float64{1.25, 0.7, 1.3, 2.4, 2.4}}
+	ch := Table{Title: tr(lang, "本次发现的资产变化"), Headers: []string{tr(lang, "时间"), tr(lang, "类型"), tr(lang, "资产"), tr(lang, "原值"), tr(lang, "新值")}, Widths: []float64{1.25, 0.7, 1.3, 2.4, 2.4}}
 	for _, c := range changes {
 		addr := c.IP
 		if c.Port > 0 {
 			addr = fmt.Sprintf("%s:%d", c.IP, c.Port)
 		}
 		ct := c.CreatedAt
-		ch.Rows = append(ch.Rows, []string{fmtTime(&ct), node.ChangeTypeLabels[c.ChangeType], addr, clip(c.OldValue, 120), clip(c.NewValue, 120)})
+		ch.Rows = append(ch.Rows, []string{fmtTime(&ct), node.ChangeLabel(lang, c.ChangeType), addr, clip(c.OldValue, 120), clip(c.NewValue, 120)})
 	}
 	ct := t.CreatedAt
 	tables := []Table{at, vt}
@@ -326,18 +351,19 @@ func TaskReport(db *gorm.DB, taskID uint) (*Report, error) {
 		tables = append(tables, ch)
 	}
 	return &Report{
-		Title:       fmt.Sprintf("任务扫描报告 · #%d %s", t.ID, t.Name),
-		Subtitle:    "所属项目:" + project,
-		FileBase:    fmt.Sprintf("NextAssets_任务%d_%s", t.ID, now.Format("20060102_1504")),
+		Lang:        lang,
+		Title:       fmt.Sprintf(tr(lang, "任务扫描报告 · #%d %s"), t.ID, t.Name),
+		Subtitle:    tr(lang, "所属项目:") + project,
+		FileBase:    fmt.Sprintf(tr(lang, "NextAssets_任务%d_%s"), t.ID, now.Format("20060102_1504")),
 		GeneratedAt: now,
-		Meta: []KV{{"任务", fmt.Sprintf("#%d %s", t.ID, t.Name)}, {"所属项目", project}, {"状态", statusLabel[t.Status]},
-			{"引擎", t.Engine}, {"节点", nodeName(db, t.NodeID)}, {"目标", taskTargets(&t)}, {"端口", ports},
-			{"执行次数", strconv.Itoa(t.Attempt)}, {"创建时间", fmtTime(&ct)}, {"开始时间", fmtTime(t.StartedAt)},
-			{"完成时间", fmtTime(t.FinishedAt)}, {"耗时", dur}, {"结果摘要", clip(t.ResultSummary, 300)},
-			{"生成时间", now.Format("2006-01-02 15:04:05 MST")}},
-		Stats: []KV{{"资产", fmt.Sprintf("%d(在线 %d)", len(at.Rows), online)}, {"IP", strconv.Itoa(ipCount)},
-			{"服务分布", countsText(services, 8)}, {"漏洞", fmt.Sprintf("%d(%s)", len(vt.Rows), countsText(risks, 5))},
-			{"资产变化", strconv.Itoa(len(ch.Rows))}},
+		Meta: []KV{{tr(lang, "任务"), fmt.Sprintf("#%d %s", t.ID, t.Name)}, {tr(lang, "所属项目"), project}, {tr(lang, "状态"), tr(lang, statusLabel[t.Status])},
+			{tr(lang, "引擎"), t.Engine}, {tr(lang, "节点"), nodeName(lang, db, t.NodeID)}, {tr(lang, "目标"), taskTargets(lang, &t)}, {tr(lang, "端口"), ports},
+			{tr(lang, "执行次数"), strconv.Itoa(t.Attempt)}, {tr(lang, "创建时间"), fmtTime(&ct)}, {tr(lang, "开始时间"), fmtTime(t.StartedAt)},
+			{tr(lang, "完成时间"), fmtTime(t.FinishedAt)}, {tr(lang, "耗时"), dur}, {tr(lang, "结果摘要"), clip(t.ResultSummary, 300)},
+			{tr(lang, "生成时间"), now.Format("2006-01-02 15:04:05 MST")}},
+		Stats: []KV{{tr(lang, "资产"), fmt.Sprintf(tr(lang, "%d(在线 %d)"), len(at.Rows), online)}, {"IP", strconv.Itoa(ipCount)},
+			{tr(lang, "服务分布"), countsText(services, 8)}, {tr(lang, "漏洞"), fmt.Sprintf("%d(%s)", len(vt.Rows), countsText(risks, 5))},
+			{tr(lang, "资产变化"), strconv.Itoa(len(ch.Rows))}},
 		Tables: tables,
 	}, nil
 }

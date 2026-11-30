@@ -1,39 +1,39 @@
 #!/bin/bash
 
-# Ubuntu Server Chrome安装脚本
-# 用于支持headless截图功能
+# Chrome installer for Ubuntu Server
+# needed for headless screenshots
 
-echo "开始安装Chrome for Ubuntu Server..."
+echo "Installing Chrome for Ubuntu Server..."
 
-# 更新包列表
+# update package lists
 sudo apt-get update
 
-# 安装依赖
+# install dependencies
 sudo apt-get install -y wget gnupg2 ca-certificates
 
-# 添加Google Chrome仓库
+# add the Google Chrome repository
 wget -q -O - https://dl.google.com/linux/linux_signing_key.pub | sudo apt-key add -
 echo "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main" | sudo tee /etc/apt/sources.list.d/google-chrome.list
 
-# 更新包列表
+# update package lists
 sudo apt-get update
 
-# 安装Google Chrome
+# install Google Chrome
 sudo apt-get install -y google-chrome-stable
 
-# 验证安装
-echo "Chrome版本信息："
+# verify
+echo "Chrome version:"
 google-chrome --version
 
-# 测试headless模式
-echo "测试headless模式..."
+# test headless mode
+echo "Testing headless mode..."
 google-chrome --headless --disable-gpu --no-sandbox --screenshot=/tmp/test.png https://www.google.com
 
 if [ -f /tmp/test.png ]; then
-    echo "✅ Chrome headless模式测试成功！"
+    echo "Chrome headless mode works."
     rm /tmp/test.png
 else
-    echo "❌ Chrome headless模式测试失败"
+    echo "Chrome headless mode test failed"
 fi
 
-echo "安装完成！" 
+echo "Done." 

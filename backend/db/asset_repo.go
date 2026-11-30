@@ -144,7 +144,7 @@ func (r *AssetRepo) GetByTag(tag string, offset, limit int) ([]model.Asset, int6
 
 func (r *AssetRepo) QueryByConds(conds []biz.QueryCond, offset, limit int) ([]model.Asset, int64, error) {
 	if !biz.IsSafeQuery(conds) {
-		return nil, 0, fmt.Errorf("不安全的查询条件，已拒绝执行")
+		return nil, 0, fmt.Errorf("unsafe query condition rejected")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -184,7 +184,7 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 	// 递归提取所有条件，做安全检查
 	conds := extractCondsFromExpr(expr)
 	if !biz.IsSafeQuery(conds) {
-		return nil, 0, biz.QueryErrorf("查询包含不支持的字段")
+		return nil, 0, biz.QueryErrorf("the query contains an unsupported field")
 	}
 
 	// 检查查询范围，避免过大范围查询
@@ -220,10 +220,10 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 	var total int64
 	var assets []model.Asset
 	if err = db.Count(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("统计总数失败: %w", err)
+		return nil, 0, fmt.Errorf("failed to count: %w", err)
 	}
 	if err = db.Order("create_time DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
-		return nil, 0, fmt.Errorf("查询数据失败: %w", err)
+		return nil, 0, fmt.Errorf("failed to query data: %w", err)
 	}
 	return assets, total, nil
 }
@@ -232,7 +232,7 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 func checkQueryScope(expr biz.Expr, limit int) error {
 	// 检查是否包含context字段查询
 	if containsContextQuery(expr) && limit > 50 {
-		return fmt.Errorf("包含context字段查询时，分页量不能超过50")
+		return fmt.Errorf("page size cannot exceed 50 when querying context fields")
 	}
 
 	// 移除模糊查询前缀匹配限制，现在支持包含查询
@@ -314,7 +314,7 @@ func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{
 
 	var total int64
 	if err := r.db.WithContext(ctx).Raw(countSQL, args...).Scan(&total).Error; err != nil {
-		return nil, 0, fmt.Errorf("统计总数失败: %w", err)
+		return nil, 0, fmt.Errorf("failed to count: %w", err)
 	}
 
 	// 查询数据
@@ -328,7 +328,7 @@ func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{
 
 	var assets []model.Asset
 	if err := r.db.WithContext(ctx).Raw(querySQL, args...).Scan(&assets).Error; err != nil {
-		return nil, 0, fmt.Errorf("查询数据失败: %w", err)
+		return nil, 0, fmt.Errorf("failed to query data: %w", err)
 	}
 
 	return assets, total, nil
@@ -351,14 +351,14 @@ func (r *AssetRepo) ListSeek(lastID int64, limit int) ([]model.Asset, error) {
 func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]model.Asset, error) {
 	conds := extractCondsFromExpr(expr)
 	if !biz.IsSafeQuery(conds) {
-		return nil, fmt.Errorf("不安全的查询表达式，已拒绝执行")
+		return nil, fmt.Errorf("unsafe query expression rejected")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var err error
 	sqlWhere, args, err := BuildSQLFromExpr(expr)
 	if err != nil {
-		return nil, fmt.Errorf("构建SQL失败: %w", err)
+		return nil, fmt.Errorf("failed to build SQL: %w", err)
 	}
 
 	// 如果sqlWhere为空，使用默认条件避免SQL语法错误
@@ -437,7 +437,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				cidrStr = strings.Trim(cidrStr, "\"") // 去除前后引号
 				start, end := parseCIDR(cidrStr)
 				if start == "" || end == "" {
-					return "", []interface{}{}, fmt.Errorf("CIDR 解析失败: %v", e.Value)
+					return "", []interface{}{}, fmt.Errorf("invalid CIDR: %v", e.Value)
 				}
 				// 使用ip_int生成列优化CIDR查询
 				sql = "ip_int BETWEEN (?::inet - '0.0.0.0'::inet) AND (?::inet - '0.0.0.0'::inet)"
@@ -660,7 +660,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 					val = val + "%"
 				}
 				if !contextFieldRe.MatchString(field) {
-					return "", nil, fmt.Errorf("不支持的查询字段: %s", field)
+					return "", nil, fmt.Errorf("unsupported query field: %s", field)
 				}
 				// 字段名也走参数占位符,不拼进 SQL
 				sql = "context::jsonb->>? LIKE ?"
@@ -670,11 +670,11 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				// 去除可能的引号
 				val = strings.Trim(val, "\"")
 				if !contextFieldRe.MatchString(field) {
-					return "", nil, fmt.Errorf("不支持的查询字段: %s", field)
+					return "", nil, fmt.Errorf("unsupported query field: %s", field)
 				}
 				sqlOp, ok := allowedCompareOps[op]
 				if !ok {
-					return "", nil, fmt.Errorf("不支持的运算符: %s", op)
+					return "", nil, fmt.Errorf("unsupported operator: %s", op)
 				}
 				sql = "context::jsonb->>? " + sqlOp + " ?"
 				args = append(args, field, val)

@@ -24,19 +24,19 @@ func (h *ReportHandler) RegisterRoutes(api gin.IRoutes) {
 func (h *ReportHandler) export(c *gin.Context, project bool) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil || id == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "无效 ID"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ID"})
 		return
 	}
 	format := c.DefaultQuery("format", "xlsx")
 	if format != "xlsx" && format != "pdf" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "format 只能是 xlsx 或 pdf"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "format must be xlsx or pdf"})
 		return
 	}
 	var r *report.Report
 	if project {
-		r, err = report.ProjectReport(h.db, uint(id))
+		r, err = report.ProjectReport(h.db, uint(id), reqLang(c))
 	} else {
-		r, err = report.TaskReport(h.db, uint(id))
+		r, err = report.TaskReport(h.db, uint(id), reqLang(c))
 	}
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
@@ -51,7 +51,7 @@ func (h *ReportHandler) export(c *gin.Context, project bool) {
 		err = report.WriteXLSX(r, &buf)
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "生成报告失败: " + err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate the report: " + err.Error()})
 		return
 	}
 	name := r.FileBase + "." + format

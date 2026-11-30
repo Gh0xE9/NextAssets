@@ -261,18 +261,18 @@ func (r *deepRunner) cors() []CORSCheck {
 			// no CORS for this origin: nothing to record beyond the check
 		case c.AllowOrigin == "null" && origin == "null" && creds:
 			c.Misconfigured, c.Severity = true, "中"
-			c.Reason = "服务端接受 Origin: null 并允许携带凭据,沙箱化 iframe 或本地文件页面可读取已登录用户的响应。"
+			c.Reason = "The server accepts Origin: null with credentials allowed; sandboxed iframes or local file pages can read signed-in users' responses."
 		case c.AllowOrigin == origin && creds:
 			c.Misconfigured, c.Severity = true, "中"
-			c.Reason = "服务端原样回显任意 Origin 且允许携带凭据(Access-Control-Allow-Credentials: true),第三方页面可读取已登录用户的响应。"
+			c.Reason = "The server reflects any Origin with credentials allowed (Access-Control-Allow-Credentials: true); third-party pages can read signed-in users' responses."
 		case c.AllowOrigin == origin:
 			c.Misconfigured, c.Severity = true, "低"
-			c.Reason = "服务端原样回显任意 Origin(未允许凭据),非公开接口应改为白名单。"
+			c.Reason = "The server reflects any Origin (credentials not allowed); non-public APIs should use an allowlist."
 		case c.AllowOrigin == "*" && creds:
 			c.Misconfigured, c.Severity = true, "低"
-			c.Reason = "Allow-Origin 为 * 同时声明允许凭据,配置不一致(浏览器会拒绝),建议改为明确白名单。"
+			c.Reason = "Allow-Origin is * while credentials are allowed, which is inconsistent (browsers reject it); use an explicit allowlist."
 		case c.AllowOrigin == "*":
-			c.Reason = "Allow-Origin 为 *,任何站点可读取匿名响应;仅适合公开资源。"
+			c.Reason = "Allow-Origin is *, so any site can read anonymous responses; suitable only for public resources."
 		}
 		out = append(out, c)
 	}
@@ -389,9 +389,9 @@ func partialSources(b []byte) []string {
 
 // SensitivePaths are wordlist entries whose plain accessibility is a finding.
 var SensitivePaths = map[string]string{
-	".git/HEAD": "Git 仓库元数据", ".svn/entries": "SVN 元数据", ".DS_Store": "macOS 目录索引文件",
-	".env": "环境变量文件", "WEB-INF/web.xml": "Java Web 部署描述符", "phpinfo.php": "phpinfo 页面",
-	"server-status": "Apache server-status", "actuator": "Spring Boot Actuator 端点列表",
+	".git/HEAD": "Git repository metadata", ".svn/entries": "SVN metadata", ".DS_Store": "macOS directory index file",
+	".env": "Environment file", "WEB-INF/web.xml": "Java web deployment descriptor", "phpinfo.php": "phpinfo page",
+	"server-status": "Apache server-status", "actuator": "Spring Boot Actuator endpoint list",
 }
 
 func isStaticAsset(p string) bool {

@@ -38,13 +38,13 @@ func (h *TasksHandler) control(fn func(uint) (*node.ScanTask, error)) gin.Handle
 	return func(c *gin.Context) {
 		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 		if err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 			return
 		}
 		task, err := fn(uint(id))
 		if err != nil {
 			code := http.StatusBadRequest
-			if task == nil && err.Error() == "任务不存在" {
+			if task == nil && err.Error() == "Task not found" {
 				code = http.StatusNotFound
 			}
 			c.JSON(code, gin.H{"error": err.Error()})
@@ -58,7 +58,7 @@ func (h *TasksHandler) control(fn func(uint) (*node.ScanTask, error)) gin.Handle
 func (h *TasksHandler) Create(c *gin.Context) {
 	var req node.TaskRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: targets 必填"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: targets is required"})
 		return
 	}
 	// slice=true:目标切片轮询分配给所有在线节点,多引擎并行
@@ -92,7 +92,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 		if ps := c.Query("project_id"); ps != "" {
 			pid, err := strconv.ParseUint(ps, 10, 64)
 			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误: project_id 无效"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: invalid project_id"})
 				return nil
 			}
 			q = q.Where("project_id = ?", pid)
@@ -111,7 +111,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 	}
 	var tasks []node.ScanTask
 	if err := findQuery.Order("id DESC").Offset(offset).Limit(limit).Find(&tasks).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询任务失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query tasks"})
 		return
 	}
 	// 附加节点名
@@ -170,12 +170,12 @@ func (h *TasksHandler) List(c *gin.Context) {
 func (h *TasksHandler) Get(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
 	var task node.ScanTask
 	if err := h.db.First(&task, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "任务不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
 		return
 	}
 	// 日志以数据库为准(全量持久化),Redis 仅作实时尾读补充
@@ -235,7 +235,7 @@ func extractLogMessage(line string) string {
 func (h *TasksHandler) Cancel(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
 	task, err := h.pub.CancelTask(uint(id))

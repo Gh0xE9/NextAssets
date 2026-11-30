@@ -20,6 +20,7 @@ const (
 type pdfw struct {
 	pdf  *gopdf.GoPdf
 	page int
+	lang string
 }
 
 func (p *pdfw) font(size float64) { _ = p.pdf.SetFont("cjk", "", size) }
@@ -124,7 +125,7 @@ func (p *pdfw) table(t Table) {
 	if len(t.Rows) == 0 {
 		p.font(fontSz)
 		p.pdf.SetTextColor(107, 114, 128)
-		p.text(margin+3, p.pdf.GetY()+4, "无数据")
+		p.text(margin+3, p.pdf.GetY()+4, tr(p.lang, "无数据"))
 		p.pdf.SetY(p.pdf.GetY() + 20)
 		return
 	}
@@ -176,9 +177,9 @@ func WritePDF(r *Report, w io.Writer) error {
 	pdf.Start(gopdf.Config{PageSize: gopdf.Rect{W: pageW, H: pageH}, Unit: gopdf.UnitPT})
 	pdf.SetInfo(gopdf.PdfInfo{Title: r.Title, Creator: "NextAssets", Producer: "NextAssets", CreationDate: r.GeneratedAt})
 	if err := pdf.AddTTFFontData("cjk", font); err != nil {
-		return fmt.Errorf("加载字体失败: %v", err)
+		return fmt.Errorf("failed to load the font: %v", err)
 	}
-	p := &pdfw{pdf: pdf}
+	p := &pdfw{pdf: pdf, lang: r.Lang}
 	p.newPage()
 	p.font(18)
 	pdf.SetTextColor(17, 24, 39)
@@ -199,7 +200,7 @@ func WritePDF(r *Report, w io.Writer) error {
 	pdf.SetY(pdf.GetY() + 12)
 	p.font(12)
 	pdf.SetTextColor(17, 24, 39)
-	p.text(margin, pdf.GetY(), "统计概览")
+	p.text(margin, pdf.GetY(), tr(r.Lang, "统计概览"))
 	pdf.SetY(pdf.GetY() + 20)
 	p.kvBlock(r.Stats)
 	pdf.SetY(pdf.GetY() + 16)
@@ -214,7 +215,7 @@ func WritePDF(r *Report, w io.Writer) error {
 		_ = pdf.SetFont("cjk", "", 7)
 		pdf.SetTextColor(156, 163, 175)
 		pdf.SetXY(margin, pageH-margin+6)
-		_ = pdf.Cell(nil, fmt.Sprintf("NextAssets · %s · 生成于 %s · 第 %d / %d 页", r.Title, r.GeneratedAt.Format("2006-01-02 15:04"), i, p.page))
+		_ = pdf.Cell(nil, fmt.Sprintf(tr(r.Lang, "NextAssets · %s · 生成于 %s · 第 %d / %d 页"), r.Title, r.GeneratedAt.Format("2006-01-02 15:04"), i, p.page))
 	}
 	_, err = pdf.WriteTo(w)
 	return err

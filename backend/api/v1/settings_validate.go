@@ -37,7 +37,7 @@ func ValidateNATSURL(v string) bool {
 func ValidateAIBase(v string) error {
 	u, err := url.Parse(v)
 	if err != nil || u.Host == "" || u.User != nil {
-		return fmt.Errorf("AI API Base 不是有效的 URL")
+		return fmt.Errorf("The AI API Base is not a valid URL")
 	}
 	switch u.Scheme {
 	case "https":
@@ -50,23 +50,23 @@ func ValidateAIBase(v string) error {
 		if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
 			return nil
 		}
-		return fmt.Errorf("AI API Base 必须使用 https(仅本机 localhost 允许 http)")
+		return fmt.Errorf("The AI API Base must use https (http is allowed only for localhost)")
 	}
-	return fmt.Errorf("AI API Base 必须以 https:// 开头")
+	return fmt.Errorf("The AI API Base must start with https://")
 }
 
 func validateSetting(k, v string) string {
 	if len(v) > 4096 {
-		return k + " 过长"
+		return k + " is too long"
 	}
 	switch k {
 	case "scanner.image":
 		if v != "" && !ValidateImageRef(v) {
-			return "扫描节点镜像格式不正确,例如 nextassets-scanner:latest 或 registry.example.com/team/scanner:1.0"
+			return "Invalid scanner image, e.g. nextassets-scanner:latest or registry.example.com/team/scanner:1.0"
 		}
 	case "platform.public_nats_url":
 		if v != "" && !ValidateNATSURL(v) {
-			return "NATS 地址格式不正确,例如 nats://203.0.113.10:14222(不要在地址里写账号密码)"
+			return "Invalid NATS address, e.g. nats://203.0.113.10:14222 (do not put credentials in the address)"
 		}
 	case "ai.api_base":
 		if err := ValidateAIBase(v); err != nil {
@@ -74,15 +74,15 @@ func validateSetting(k, v string) string {
 		}
 	case "ai.model":
 		if v != "" && !modelRe.MatchString(v) {
-			return "模型名称包含非法字符"
+			return "The model name contains invalid characters"
 		}
 	case "scan.retry_max":
 		if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 10 {
-			return "失败重试次数需在 0-10 之间"
+			return "The retry count must be between 0 and 10"
 		}
 	case "scan.retry_backoff_sec":
 		if n, err := strconv.Atoi(v); err != nil || n < 5 || n > 3600 {
-			return "重试退避需在 5-3600 秒之间"
+			return "The retry backoff must be between 5 and 3600 seconds"
 		}
 	case "notify.dingtalk_webhook", "notify.feishu_webhook", "notify.wecom_webhook", "notify.webhook_url":
 		if v != "" {
@@ -92,29 +92,33 @@ func validateSetting(k, v string) string {
 		}
 	case "notify.events":
 		for _, e := range strings.Split(v, ",") {
-			if _, ok := node.ChangeTypeLabels[strings.TrimSpace(e)]; !ok && strings.TrimSpace(e) != "" {
-				return "通知事件只能是 new_port / offline / online / title_change"
+			if _, ok := node.ChangeTypeLabels["en"][strings.TrimSpace(e)]; !ok && strings.TrimSpace(e) != "" {
+				return "Notification events must be new_port / offline / online / title_change"
 			}
+		}
+	case "notify.lang":
+		if v != "zh" && v != "en" {
+			return "notify.lang must be zh or en"
 		}
 	case "ai.enabled", "scan.default_screenshot", "scan.auto_resume", "notify.enabled":
 		if v != "true" && v != "false" {
-			return k + " 只能是 true 或 false"
+			return k + " must be true or false"
 		}
 	case "cloud.region", "cloud.instance_type", "cloud.image_id", "cloud.vpc_id", "cloud.security_group_id":
 		if !cloudIDRe.MatchString(v) {
-			return k + " 只能包含字母、数字、点、下划线和短横线"
+			return k + " may only contain letters, digits, dots, underscores and hyphens"
 		}
 	case "scan.default_ports":
 		if v != "" && !portSpecRe.MatchString(strings.ReplaceAll(v, " ", "")) {
-			return "默认端口格式不正确,例如 80,443,8000-9000"
+			return "Invalid default ports, e.g. 80,443,8000-9000"
 		}
 	case "scan.default_threads":
 		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 2000 {
-			return "默认并发线程需在 1-2000 之间"
+			return "Default concurrency must be between 1 and 2000"
 		}
 	case "scan.default_timeout":
 		if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 7*24*3600 {
-			return "默认超时需在 0-604800 秒之间(0 表示不限)"
+			return "Default timeout must be between 0 and 604800 seconds (0 = unlimited)"
 		}
 	}
 	return ""

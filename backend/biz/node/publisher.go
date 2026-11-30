@@ -78,15 +78,15 @@ func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
 	var n ScannerNode
 	if nodeID != nil {
 		if err := p.db.First(&n, *nodeID).Error; err != nil {
-			return nil, fmt.Errorf("节点不存在: %v", err)
+			return nil, fmt.Errorf("node not found: %v", err)
 		}
 		if n.Status != "online" {
-			return nil, fmt.Errorf("节点 %s 当前不在线", n.Name)
+			return nil, fmt.Errorf("node %s is offline", n.Name)
 		}
 		return &n, nil
 	}
 	if err := p.db.Where("status = ?", "online").Order("id ASC").First(&n).Error; err != nil {
-		return nil, fmt.Errorf("没有在线节点可用")
+		return nil, fmt.Errorf("no online node available")
 	}
 	return &n, nil
 }
@@ -106,7 +106,7 @@ func incIP(ip net.IP) {
 func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	var nodes []ScannerNode
 	if err := p.db.Where("status = ?", "online").Order("id ASC").Find(&nodes).Error; err != nil || len(nodes) == 0 {
-		return nil, fmt.Errorf("没有在线节点可用")
+		return nil, fmt.Errorf("no online node available")
 	}
 	if req.Engine == "" {
 		req.Engine = "nextassets"
@@ -158,10 +158,10 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 		sub := *req
 		sub.Targets = shards[i]
 		sub.NodeID = &nodes[i].ID
-		sub.Name = fmt.Sprintf("%s [分片 %d/%d @%s]", req.Name, idx, shardCount, n.Name)
+		sub.Name = fmt.Sprintf("%s [shard %d/%d @%s]", req.Name, idx, shardCount, n.Name)
 		t, err := p.CreateTask(&sub)
 		if err != nil {
-			return created, fmt.Errorf("分片 %d 下发失败: %v", idx, err)
+			return created, fmt.Errorf("shard %d dispatch failed: %v", idx, err)
 		}
 		created = append(created, t)
 	}
@@ -179,7 +179,7 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 	if req.ProjectID != nil {
 		var cnt int64
 		if err := p.db.Model(&Project{}).Where("id = ?", *req.ProjectID).Count(&cnt).Error; err != nil || cnt == 0 {
-			return nil, fmt.Errorf("项目不存在")
+			return nil, fmt.Errorf("Project not found")
 		}
 	}
 
@@ -213,7 +213,7 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		Status:    "pending",
 	}
 	if err := p.db.Create(task).Error; err != nil {
-		return nil, fmt.Errorf("创建任务失败: %v", err)
+		return nil, fmt.Errorf("failed to create task: %v", err)
 	}
 
 	payload := taskPayload{
@@ -237,16 +237,16 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 
 	js := p.jetstreamJS()
 	if js == nil {
-		return nil, fmt.Errorf("NATS 未连接，任务 %d 保持 pending 状态", task.ID)
+		return nil, fmt.Errorf("NATS is not connected; task %d stays pending", task.ID)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := js.Publish(ctx, fmt.Sprintf("scan.tasks.%d", node.ID), data); err != nil {
-		return nil, fmt.Errorf("下发任务到节点失败: %v", err)
+		return nil, fmt.Errorf("failed to dispatch task to node: %v", err)
 	}
 
 	if err := p.db.Model(task).Update("status", "dispatched").Error; err != nil {
-		log.Printf("更新任务 %d 状态为 dispatched 失败: %v", task.ID, err)
+		log.Printf("failed to mark task %d as dispatched: %v", task.ID, err)
 	}
 	task.Status = "dispatched"
 	return task, nil
@@ -256,19 +256,19 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 	var task ScanTask
 	if err := p.db.First(&task, id).Error; err != nil {
-		return nil, fmt.Errorf("任务不存在")
+		return nil, fmt.Errorf("Task not found")
 	}
 	if task.Status == "completed" || task.Status == "cancelled" {
-		return &task, fmt.Errorf("任务已处于终态 %s", task.Status)
+		return &task, fmt.Errorf("task is already in final state %s", task.Status)
 	}
 	// scan.cancel.* 无 JetStream 流,必须走普通 NATS 发布(此前用 JetStream Publish
 	// 会因 no-responders 10 秒超时导致 500,取消功能实际不可用)
 	nc := data.NATSConn()
 	if nc == nil {
-		return nil, fmt.Errorf("NATS 未连接")
+		return nil, fmt.Errorf("NATS is not connected")
 	}
 	if err := nc.Publish(CancelSubject(task.NodeID, task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
-		return nil, fmt.Errorf("发布取消消息失败: %v", err)
+		return nil, fmt.Errorf("failed to publish cancel message: %v", err)
 	}
 	if err := p.db.Model(&task).Updates(map[string]interface{}{"status": "cancelled"}).Error; err != nil {
 		return nil, err

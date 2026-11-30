@@ -53,7 +53,7 @@ func Auth(svc *auth.Service, public ...string) gin.HandlerFunc {
 		}
 		tok, fromCookie := tokenFromRequest(c)
 		if tok == "" {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "未登录", "code": "unauthenticated"})
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Not signed in", "code": "unauthenticated"})
 			return
 		}
 		claims, err := svc.Verify(tok)
@@ -62,7 +62,7 @@ func Auth(svc *auth.Service, public ...string) gin.HandlerFunc {
 			return
 		}
 		if fromCookie && c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && !sameOrigin(c) {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "跨站请求被拒绝"})
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "Cross-site request rejected"})
 			return
 		}
 		c.Set("username", claims.Username)

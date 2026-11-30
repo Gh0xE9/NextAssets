@@ -56,13 +56,13 @@ func getAEAD() cipher.AEAD {
 	aeadOnce.Do(func() {
 		k := os.Getenv("NEXTASSETS_SECRET_KEY")
 		if k == "" {
-			log.Printf("提示: 未设置 NEXTASSETS_SECRET_KEY,云凭证 / AI Key 将以明文存入数据库;生产环境建议设置")
+			log.Printf("Notice: NEXTASSETS_SECRET_KEY is not set; cloud credentials and the AI key are stored in plaintext. Set it in production.")
 			return
 		}
 		sum := sha256.Sum256([]byte(k))
 		block, err := aes.NewCipher(sum[:])
 		if err != nil {
-			log.Printf("初始化配置加密失败: %v", err)
+			log.Printf("failed to initialize settings encryption: %v", err)
 			return
 		}
 		aead, _ = cipher.NewGCM(block)
@@ -92,7 +92,7 @@ func decryptValue(key, v string) string {
 	}
 	a := getAEAD()
 	if a == nil {
-		log.Printf("配置项 %s 已加密,但未设置 NEXTASSETS_SECRET_KEY,无法解密", key)
+		log.Printf("setting %s is encrypted but NEXTASSETS_SECRET_KEY is not set; cannot decrypt", key)
 		return ""
 	}
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(v, encPrefix))
@@ -101,7 +101,7 @@ func decryptValue(key, v string) string {
 	}
 	pt, err := a.Open(nil, raw[:a.NonceSize()], raw[a.NonceSize():], []byte(key))
 	if err != nil {
-		log.Printf("配置项 %s 解密失败(主密钥是否变更?)", key)
+		log.Printf("failed to decrypt setting %s (was the master key changed?)", key)
 		return ""
 	}
 	return string(pt)

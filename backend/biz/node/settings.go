@@ -46,6 +46,7 @@ var settingDefaults = map[string]string{
 	// 资产变化通知
 	"notify.enabled":          "false",
 	"notify.events":           "new_port,offline,title_change,online",
+	"notify.lang":             "zh",
 	"notify.dingtalk_webhook": "",
 	"notify.dingtalk_secret":  "",
 	"notify.feishu_webhook":   "",

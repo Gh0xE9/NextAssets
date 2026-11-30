@@ -110,15 +110,15 @@ func Run() error {
 
 	nodeIDStr := os.Getenv("NEXTASSETS_NODE_ID")
 	if nodeIDStr == "" {
-		return fmt.Errorf("agent模式必须设置 NEXTASSETS_NODE_ID 环境变量")
+		return fmt.Errorf("agent mode requires the NEXTASSETS_NODE_ID environment variable")
 	}
 	id, err := strconv.ParseInt(nodeIDStr, 10, 64)
 	if err != nil {
-		return fmt.Errorf("NEXTASSETS_NODE_ID 必须是数字: %w", err)
+		return fmt.Errorf("NEXTASSETS_NODE_ID must be a number: %w", err)
 	}
 	a.nodeID = id
 	if a.nodeToken == "" {
-		return fmt.Errorf("agent模式必须设置 NEXTASSETS_NODE_TOKEN 环境变量")
+		return fmt.Errorf("agent mode requires the NEXTASSETS_NODE_TOKEN environment variable")
 	}
 	a.signKey = signingKey(a.nodeToken)
 	a.outboundIP = outboundIP()
@@ -134,7 +134,7 @@ func Run() error {
 		nats.ReconnectWait(2 * time.Second),
 		nats.ReconnectJitter(1*time.Second, 5*time.Second),
 		nats.ReconnectErrHandler(func(c *nats.Conn, e error) {
-			log.Printf("[agent] NATS重连中: %v", e)
+			log.Printf("[agent] NATS reconnecting: %v", e)
 		}),
 	}
 	// NATS 认证:
@@ -156,7 +156,7 @@ func Run() error {
 			a.nc = nc
 			break
 		}
-		log.Printf("[agent] 连接NATS失败 (%v)，%v后重试", err, backoff)
+		log.Printf("[agent] NATS connection failed (%v); retrying in %v", err, backoff)
 		if attempt%3 == 0 {
 			backoff *= 2
 			if backoff > 30*time.Second {
@@ -165,11 +165,11 @@ func Run() error {
 		}
 		time.Sleep(backoff)
 	}
-	log.Printf("[agent] 已连接 NATS: %s (node_id=%d)", url, a.nodeID)
+	log.Printf("[agent] connected to NATS: %s (node_id=%d)", url, a.nodeID)
 
 	js, err := a.nc.JetStream()
 	if err != nil {
-		return fmt.Errorf("创建JetStream上下文失败: %w", err)
+		return fmt.Errorf("failed to create the JetStream context: %w", err)
 	}
 	a.js = js
 
@@ -204,12 +204,12 @@ func Run() error {
 		a.cancelMu.Lock()
 		if reg, ok := a.cancelRegs[taskID]; ok && reg.attempt <= upTo {
 			if reg.stop(ctl.Action) {
-				log.Printf("[agent] 任务 %d (attempt %d) 收到 %s 通知", taskID, reg.attempt, ctl.Action)
+				log.Printf("[agent] task %d (attempt %d) received %s", taskID, reg.attempt, ctl.Action)
 			}
 		}
 		a.cancelMu.Unlock()
 	}); err != nil {
-		return fmt.Errorf("订阅取消主题失败: %w", err)
+		return fmt.Errorf("failed to subscribe to the cancel subject: %w", err)
 	}
 
 	// 订阅任务（JetStream durable consumer）
@@ -218,7 +218,7 @@ func Run() error {
 	// 启动时重建 durable 消费者:上次中断未 ack 的任务立即重投
 	// (WorkQueue retention 下,已完成的任务消息早已随 ack 删除,不会重跑)
 	if err := js.DeleteConsumer("SCAN_TASKS", durable); err == nil {
-		log.Printf("[agent] 已重建 durable 消费者: %s(未完成任务将重新投递)", durable)
+		log.Printf("[agent] recreated durable consumer %s (unfinished tasks will be redelivered)", durable)
 	}
 	maxTasks := defaultMaxConcurrentTasks
 	if v := os.Getenv("NEXTASSETS_MAX_TASKS"); v != "" {
@@ -239,18 +239,18 @@ func Run() error {
 				probe.Attempt = 1
 			}
 			if a.isStopped(probe.TaskID, probe.Attempt) {
-				log.Printf("[agent] 任务 %d (attempt %d) 已取消/暂停,跳过", probe.TaskID, probe.Attempt)
+				log.Printf("[agent] task %d (attempt %d) cancelled or paused; skipping", probe.TaskID, probe.Attempt)
 				_ = m.Ack()
 				return
 			}
-			log.Printf("[agent] 收到任务 %d (待空闲槽位)", probe.TaskID)
+			log.Printf("[agent] received task %d (waiting for a free slot)", probe.TaskID)
 		}
 		// 并发槽获取:等待期间轮询取消表(后端每 15s 心跳重发已取消任务),
 		// 被取消的任务立即 ack 释放槽位,僵尸阻塞不再可能
 		acquired := false
 		for !acquired {
 			if a.isStopped(probe.TaskID, probe.Attempt) {
-				log.Printf("[agent] 任务 %d 已取消/暂停(等待槽位期间),跳过", probe.TaskID)
+				log.Printf("[agent] task %d cancelled or paused while waiting for a slot; skipping", probe.TaskID)
 				_ = m.Ack()
 				return
 			}
@@ -262,13 +262,13 @@ func Run() error {
 		}
 		defer func() { <-sem }()
 		if r := recover(); r != nil {
-			log.Printf("[agent] 任务处理panic: %v", r)
+			log.Printf("[agent] task handler panic: %v", r)
 		}
 		a.handleTaskMessage(m)
 	}, nats.Durable(durable), nats.ManualAck(), nats.AckWait(30*time.Minute)); err != nil {
-		return fmt.Errorf("订阅任务主题 %s 失败: %w", taskSubj, err)
+		return fmt.Errorf("failed to subscribe to task subject %s: %w", taskSubj, err)
 	}
-	log.Printf("[agent] 已订阅任务主题: %s (durable=%s)", taskSubj, durable)
+	log.Printf("[agent] subscribed to task subject: %s (durable=%s)", taskSubj, durable)
 
 	// 心跳
 	go a.heartbeatLoop()
@@ -322,7 +322,7 @@ func (a *Agent) publishHeartbeat() {
 	payload, _ := json.Marshal(hb)
 	subj := fmt.Sprintf("nodes.heartbeat.%d", a.nodeID)
 	if _, err := a.js.PublishAsync(subj, payload); err != nil {
-		log.Printf("[agent] 心跳发布失败: %v", err)
+		log.Printf("[agent] heartbeat publish failed: %v", err)
 	}
 }
 
@@ -332,7 +332,7 @@ func (a *Agent) handleTaskMessage(m *nats.Msg) {
 	_ = m.Ack()
 	var t Task
 	if err := json.Unmarshal(m.Data, &t); err != nil {
-		log.Printf("[agent] 任务解析失败: %v", err)
+		log.Printf("[agent] failed to parse task: %v", err)
 		return
 	}
 	// 节点ID以本机env为准，防止误派发
@@ -343,7 +343,7 @@ func (a *Agent) handleTaskMessage(m *nats.Msg) {
 		t.Attempt = 1
 	}
 
-	log.Printf("[agent] 收到任务 %d (attempt=%d targets=%v skip=%d engine=%s)", t.TaskID, t.Attempt, t.Targets, len(t.Skip), t.Engine)
+	log.Printf("[agent] received task %d (attempt=%d targets=%v skip=%d engine=%s)", t.TaskID, t.Attempt, t.Targets, len(t.Skip), t.Engine)
 
 	reg := &taskCtl{ch: make(chan struct{}), attempt: t.Attempt}
 	a.cancelMu.Lock()
@@ -367,13 +367,13 @@ func (a *Agent) handleTaskMessage(m *nats.Msg) {
 
 	switch reg.reason() {
 	case "pause":
-		log.Printf("[agent] 任务 %d 已暂停", t.TaskID)
-		a.publishEnvelope(t.TaskID, "paused", map[string]any{"message": "任务已暂停,已完成的目标已记录断点"})
+		log.Printf("[agent] task %d paused", t.TaskID)
+		a.publishEnvelope(t.TaskID, "paused", map[string]any{"message": "Task paused; completed targets saved to the checkpoint"})
 	case "supersede":
-		log.Printf("[agent] 任务 %d attempt %d 已被新的执行取代,停止", t.TaskID, t.Attempt)
+		log.Printf("[agent] task %d attempt %d superseded by a newer attempt; stopping", t.TaskID, t.Attempt)
 	default:
 		if execErr != nil {
-			log.Printf("[agent] 任务 %d 失败: %v", t.TaskID, execErr)
+			log.Printf("[agent] task %d failed: %v", t.TaskID, execErr)
 			a.publishEnvelope(t.TaskID, "error", map[string]any{"message": execErr.Error()})
 		}
 	}

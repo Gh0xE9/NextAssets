@@ -147,7 +147,7 @@ The platform consists of 4 services: PostgreSQL 16, Redis 7, NATS 2 (JetStream +
 With `ADMIN_PASSWORD` empty, the initial password is printed only in the backend log of the first start:
 
 ```bash
-docker compose logs backend | grep -A2 "管理员账号已初始化"
+docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
 ![Initial password in the log](./docs/images/lite-deploy/06-admin-password-log.png)
@@ -242,7 +242,7 @@ docker compose logs --tail 50 scanner                     # node log
 ![Troubleshooting](./docs/images/lite-deploy/22-troubleshooting.png)
 
 - **`docker compose` says a variable must be set in `.env`**: that variable is empty; go back to step 2.
-- **`backend` keeps restarting with `Redis 连接失败 … i/o timeout` (or a NATS timeout)**: containers cannot reach each other, usually because the host firewall blocks forwarding on the Docker bridge. Check `iptables -S FORWARD` (and `iptables-legacy -S FORWARD`) for a default DROP policy, allow forwarding for the Docker bridges (`br-*`) and restart.
+- **`backend` keeps restarting with `Redis connection failed: … i/o timeout` (or a NATS timeout)**: containers cannot reach each other, usually because the host firewall blocks forwarding on the Docker bridge. Check `iptables -S FORWARD` (and `iptables-legacy -S FORWARD`) for a default DROP policy, allow forwarding for the Docker bridges (`br-*`) and restart.
 - **The build fails at `pnpm install` with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`**: the checkout is outdated; `git pull` and rebuild.
 - **A node stays "not connected"**: check `docker compose logs scanner`. `Authorization Violation` means the ID or token is wrong (the token is shown once; reset it from the node actions, update `.env` and run `docker compose --profile agent up -d scanner`). For remote nodes also check the connect address, `NATS_BIND` and the firewall.
 - **Lost the initial password**: it appears only once in the log of the first initialization. If there is no data yet, `docker compose down -v` removes the volumes and `up -d` initializes again (this deletes all data).

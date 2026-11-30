@@ -88,7 +88,7 @@ func storeWebResults(db *gorm.DB, assetID int64, taskID uint, parts map[string][
 		return nil
 	})
 	if err != nil {
-		log.Printf("写入 Web 检查结果失败(asset=%d): %v", assetID, err)
+		log.Printf("failed to store web check results (asset=%d): %v", assetID, err)
 	}
 }
 

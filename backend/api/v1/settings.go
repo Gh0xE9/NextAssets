@@ -59,13 +59,13 @@ type updateSettingsReq struct {
 func (h *SettingsHandler) Update(c *gin.Context) {
 	var req updateSettingsReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
 	kv := make(map[string]string, len(req.Settings))
 	for k, v := range req.Settings {
 		if reservedKey(k) {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "不允许修改保留配置项: " + k})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Reserved setting cannot be changed: " + k})
 			return
 		}
 		v = strings.TrimSpace(v)
@@ -84,7 +84,7 @@ func (h *SettingsHandler) Update(c *gin.Context) {
 		}
 	}
 	if err := node.SaveSettings(h.db, kv); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Save failed"})
 		return
 	}
 	c.JSON(http.StatusOK, publicSettings(h.db))

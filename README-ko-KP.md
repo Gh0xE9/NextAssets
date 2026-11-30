@@ -147,7 +147,7 @@ docker compose ps
 `ADMIN_PASSWORD` 를 비워 두면 초기 비밀번호는 백엔드 최초 시작 로그에만 출력됩니다.
 
 ```bash
-docker compose logs backend | grep -A2 "管理员账号已初始化"
+docker compose logs backend | grep -A2 "admin account initialized"
 ```
 
 ![초기 비밀번호 로그](./docs/images/lite-deploy/06-admin-password-log.png)
@@ -242,7 +242,7 @@ docker compose logs --tail 50 scanner                     # 노드 로그
 ![문제 해결](./docs/images/lite-deploy/22-troubleshooting.png)
 
 - **`docker compose` 가 `.env` 에 변수를 설정하라고 함**: 해당 변수가 비어 있습니다. 2단계로 돌아가 채우세요.
-- **`backend` 가 계속 재시작되고 로그에 `Redis 连接失败 … i/o timeout`(또는 NATS 타임아웃)**: 컨테이너끼리 통신이 안 되는 경우로, 보통 호스트 방화벽이 Docker 브리지 포워딩을 막고 있습니다. `iptables -S FORWARD`(및 `iptables-legacy -S FORWARD`)에서 기본 정책이 DROP 인지 확인하고 Docker 브리지(`br-*`) 포워딩을 허용한 뒤 재시작하세요.
+- **`backend` 가 계속 재시작되고 로그에 `Redis connection failed: … i/o timeout`(또는 NATS 타임아웃)**: 컨테이너끼리 통신이 안 되는 경우로, 보통 호스트 방화벽이 Docker 브리지 포워딩을 막고 있습니다. `iptables -S FORWARD`(및 `iptables-legacy -S FORWARD`)에서 기본 정책이 DROP 인지 확인하고 Docker 브리지(`br-*`) 포워딩을 허용한 뒤 재시작하세요.
 - **빌드가 `pnpm install` 단계에서 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 실패**: 코드가 오래된 것입니다. `git pull` 후 다시 빌드하세요.
 - **노드가 계속 "미연결"**: `docker compose logs scanner` 를 확인하세요. `Authorization Violation` 은 ID 나 토큰이 틀렸다는 뜻입니다(토큰은 한 번만 표시되므로 노드 작업에서 재설정한 뒤 `.env` 를 고치고 `docker compose --profile agent up -d scanner`). 원격 노드는 연결 주소, `NATS_BIND`, 방화벽도 확인하세요.
 - **초기 비밀번호를 잃어버림**: 최초 초기화 로그에 한 번만 나옵니다. 아직 데이터가 없다면 `docker compose down -v` 로 볼륨을 지우고 `up -d` 로 다시 초기화할 수 있습니다(모든 데이터 삭제).

@@ -51,7 +51,7 @@ func (h *DashboardHandler) ClearCache(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":      fmt.Sprintf("成功清理 %d 个缓存", clearedCount),
+		"message":      fmt.Sprintf("Cleared %d cache entries", clearedCount),
 		"cleared_keys": cacheKeys,
 	})
 }
@@ -87,7 +87,7 @@ func (h *DashboardHandler) GetOverview(c *gin.Context) {
 	// 缓存失效，查询数据库
 	overview, err := h.svc.GetDashboardOverview()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取概览数据失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load the overview"})
 		return
 	}
 
@@ -139,7 +139,7 @@ func (h *DashboardHandler) GetTrends(c *gin.Context) {
 	// 缓存失效，查询数据库
 	trends, err := h.svc.GetDashboardTrends()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取趋势数据失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load trend data"})
 		return
 	}
 
@@ -195,7 +195,7 @@ func (h *DashboardHandler) GetGeographic(c *gin.Context) {
 	// 缓存失效，查询数据库
 	geoData, err := h.svc.GetDashboardGeographic()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取地理分布数据失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load geographic data"})
 		return
 	}
 
@@ -256,7 +256,7 @@ func (h *DashboardHandler) GetSecurity(c *gin.Context) {
 	// 缓存失效，查询数据库
 	securityData, err := h.svc.GetDashboardSecurity()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取安全数据失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load security data"})
 		return
 	}
 
@@ -288,7 +288,7 @@ func (h *DashboardHandler) GetRealtime(c *gin.Context) {
 	// 实时数据不缓存，直接获取
 	realtimeData, err := h.svc.GetDashboardRealtime()
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "获取实时数据失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load live data"})
 		return
 	}
 

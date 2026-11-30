@@ -1,13 +1,14 @@
 name: nextassets
 
-# 业务配置存放在数据库 system_settings 表中,通过前端「系统设置」页管理。
-# 基础设施口令放在同目录的 .env 中(从 .env.example 复制并修改),不要使用默认值上线。
+# Business settings live in the system_settings table and are managed on the System Settings page.
+# Infrastructure passwords live in .env next to this file (copy .env.example); never go live with defaults.
+# 业务配置存放在数据库 system_settings 表中;基础设施口令放在同目录的 .env 中。
 #
 #   cp .env.example .env && vi .env
 #   docker compose up -d --build
-#   docker compose logs backend | grep -A3 "管理员账号"   # 首次启动时查看初始密码
+#   docker compose logs backend | grep -A3 "admin account initialized"   # initial password on first start
 #
-# 镜像在本地从源码构建(nextassets-platform / nextassets-scanner),不依赖 Docker Hub。
+# Images are built locally from source (nextassets-platform / nextassets-scanner); no Docker Hub images needed.
 
 services:
   postgres:
@@ -15,7 +16,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: nextassets
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: nextassets
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -29,7 +30,7 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?请在 .env 中设置 REDIS_PASSWORD}"]
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -46,9 +47,9 @@ services:
     # JetStream + 节点级认证(auth callout,见 deploy/nats/nats.conf);监控端口只在容器网络内可用
     command: ["-c", "/etc/nats/nats.conf"]
     environment:
-      NATS_TOKEN: ${NATS_TOKEN:?请在 .env 中设置 NATS_TOKEN}
-      NATS_SYS_PASSWORD: ${NATS_SYS_PASSWORD:?请在 .env 中设置 NATS_SYS_PASSWORD}
-      NATS_CALLOUT_ISSUER: ${NATS_CALLOUT_ISSUER:?请在 .env 中设置 NATS_CALLOUT_ISSUER(见 README 生成方法)}
+      NATS_TOKEN: ${NATS_TOKEN:?set NATS_TOKEN in .env}
+      NATS_SYS_PASSWORD: ${NATS_SYS_PASSWORD:?set NATS_SYS_PASSWORD in .env}
+      NATS_CALLOUT_ISSUER: ${NATS_CALLOUT_ISSUER:?set NATS_CALLOUT_ISSUER in .env (see README)}
     volumes:
       - nats_data:/data
       - ./deploy/nats/nats.conf:/etc/nats/nats.conf:ro
@@ -93,7 +94,7 @@ services:
       # 平台以 platform 用户登录 NATS,并用账户种子为每个节点签发只限本节点主题的凭据
       NEXTASSETS_NATS_USER: platform
       NEXTASSETS_NATS_PASSWORD: ${NATS_TOKEN}
-      NEXTASSETS_NATS_CALLOUT_SEED: ${NATS_CALLOUT_SEED:?请在 .env 中设置 NATS_CALLOUT_SEED(见 README 生成方法)}
+      NEXTASSETS_NATS_CALLOUT_SEED: ${NATS_CALLOUT_SEED:?set NATS_CALLOUT_SEED in .env (see README)}
       NEXTASSETS_NATS_SYS_PASSWORD: ${NATS_SYS_PASSWORD}
       NEXTASSETS_ADMIN_USER: ${ADMIN_USER:-admin}
       NEXTASSETS_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

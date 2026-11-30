@@ -32,7 +32,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 
 	fcfg, err := buildFscanConfig(t)
 	if err != nil {
-		return fmt.Errorf("fscan 初始化失败: %w", err)
+		return fmt.Errorf("fscan initialization failed: %w", err)
 	}
 
 	var assetsFound, vulnsFound int
@@ -42,7 +42,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		a.publishStatus(t, done, total)
 	}
 
-	log.Printf("[agent] 任务 %d 使用 fscan 引擎，目标数: %d", t.TaskID, total)
+	log.Printf("[agent] task %d using the fscan engine, targets: %d", t.TaskID, total)
 	a.publishEnvelope(t.TaskID, "log", map[string]any{
 		"message": fmt.Sprintf("engine=fscan, targets=%d, ports=%s, threads=%d", total, t.Ports, t.Threads),
 	})
@@ -52,7 +52,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 			if isCancelled(cancelCh) {
 				return fmt.Errorf("cancelled")
 			}
-			return fmt.Errorf("任务超时: %w", err)
+			return fmt.Errorf("task timed out: %w", err)
 		}
 
 		target := fscan.Target{Host: tgt.ip}
@@ -60,7 +60,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		portInts, err := parsePortList(t.Ports)
 		if err != nil {
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
-				"message": fmt.Sprintf("端口解析失败(%s): %v，使用fscan默认端口", t.Ports, err),
+				"message": fmt.Sprintf("Failed to parse ports (%s): %v; using fscan default ports", t.Ports, err),
 			})
 		}
 		target.Ports = portInts
@@ -120,14 +120,14 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		}
 		if skipped {
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
-				"message": fmt.Sprintf("fscan 目标 %s 超时(%s),已跳过", tgt.ip, perTargetTimeout),
+				"message": fmt.Sprintf("fscan target %s timed out (%s); skipped", tgt.ip, perTargetTimeout),
 			})
 		} else if scanFail != nil {
 			if ctx.Err() != nil && isCancelled(cancelCh) {
 				return fmt.Errorf("cancelled")
 			}
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
-				"message": fmt.Sprintf("fscan 扫描目标 %s 失败: %v", tgt.ip, scanFail),
+				"message": fmt.Sprintf("fscan scan of %s failed: %v", tgt.ip, scanFail),
 			})
 		}
 		statusTick()
@@ -236,7 +236,7 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 		case "target_timeout":
 			// 由 fscanTargetTimeout 读取
 		default:
-			log.Printf("[agent] 忽略未知fscan_opts键: %s", k)
+			log.Printf("[agent] ignoring unknown fscan_opts key: %s", k)
 		}
 	}
 	return cfg, nil
@@ -268,12 +268,12 @@ func parsePortList(ports string) ([]int, error) {
 		if strings.Contains(part, "-") {
 			bounds := splitAndTrim(part, "-")
 			if len(bounds) != 2 {
-				return nil, fmt.Errorf("无效端口范围: %s", part)
+				return nil, fmt.Errorf("invalid port range: %s", part)
 			}
 			lo, err1 := strconv.Atoi(bounds[0])
 			hi, err2 := strconv.Atoi(bounds[1])
 			if err1 != nil || err2 != nil || lo < 1 || hi > 65535 || lo > hi {
-				return nil, fmt.Errorf("无效端口范围: %s", part)
+				return nil, fmt.Errorf("invalid port range: %s", part)
 			}
 			for p := lo; p <= hi; p++ {
 				out = append(out, p)
@@ -281,7 +281,7 @@ func parsePortList(ports string) ([]int, error) {
 		} else {
 			p, err := strconv.Atoi(part)
 			if err != nil || p < 1 || p > 65535 {
-				return nil, fmt.Errorf("无效端口: %s", part)
+				return nil, fmt.Errorf("invalid port: %s", part)
 			}
 			out = append(out, p)
 		}
@@ -368,16 +368,16 @@ func mapFscanToVuln(r fscan.Result) *model.Vuln {
 		if !ok {
 			return nil
 		}
-		name = fmt.Sprintf("%s 弱口令", cred.Service)
+		name = fmt.Sprintf("%s weak credentials", cred.Service)
 		// 口令只保留首尾字符,完整值不出扫描节点
-		desc = fmt.Sprintf("目标 %s 发现弱口令: 用户名 %s, 口令 %s", cred.Target, cred.Username, maskPassword(cred.Password))
+		desc = fmt.Sprintf("Weak credentials found on %s: username %s, password %s", cred.Target, cred.Username, maskPassword(cred.Password))
 	default:
 		vul, ok := r.AsVulnerability()
 		if !ok {
 			return nil
 		}
 		name = vul.Vulnerability
-		desc = fmt.Sprintf("目标 %s (%s) 命中漏洞: %s", vul.Target, vul.Service, vul.Vulnerability)
+		desc = fmt.Sprintf("Target %s (%s) matched vulnerability: %s", vul.Target, vul.Service, vul.Vulnerability)
 	}
 	risk := fscanRisk(name, r.IsCredential())
 	return &model.Vuln{
@@ -446,7 +446,7 @@ func fscanRisk(name string, credential bool) string {
 func maskPassword(p string) string {
 	switch n := len([]rune(p)); {
 	case n == 0:
-		return "(空)"
+		return "(empty)"
 	case n <= 2:
 		return strings.Repeat("*", n)
 	default:

@@ -70,10 +70,10 @@ func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResul
 	opt.normalise()
 	var res HostResult
 	if net.ParseIP(ip) == nil {
-		return res, fmt.Errorf("无效 IP: %s", ip)
+		return res, fmt.Errorf("invalid IP: %s", ip)
 	}
 	if len(opt.Ports) == 0 {
-		return res, fmt.Errorf("未指定端口")
+		return res, fmt.Errorf("no ports specified")
 	}
 
 	open := discoverPorts(ctx, ip, opt.Ports, opt.Threads, opt.DialTimeout)
@@ -81,7 +81,7 @@ func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResul
 		return res, err
 	}
 	res.OpenPorts = len(open)
-	_ = sink.Log(fmt.Sprintf("%s: %d/%d 个端口开放 %s", ip, len(open), len(opt.Ports), portsSummary(open)))
+	_ = sink.Log(fmt.Sprintf("%s: %d/%d ports open %s", ip, len(open), len(opt.Ports), portsSummary(open)))
 	if len(open) == 0 {
 		return res, nil
 	}
@@ -261,24 +261,24 @@ func describePort(ctx context.Context, ip string, port int, opt Options, geo *ut
 			}
 			if w.DirListing {
 				vulns = append(vulns, model.Vuln{
-					Name:        "目录列表暴露 (Directory Listing)",
-					Description: fmt.Sprintf("目标 %s 的 Web 服务开启了目录浏览,页面标题: %s。建议关闭 autoindex / 目录浏览。", w.URL, w.Title),
+					Name:        "Directory listing exposed",
+					Description: fmt.Sprintf("The web service on %s has directory browsing enabled (page title: %s). Disable autoindex / directory browsing.", w.URL, w.Title),
 					Status:      1,
 					Risk:        "低",
 				})
 			}
 			if w.ESOpen {
 				vulns = append(vulns, model.Vuln{
-					Name:        "Elasticsearch 未授权访问",
-					Description: fmt.Sprintf("目标 %s 的 Elasticsearch 接口无需认证即可读取集群信息。建议启用 X-Pack 安全认证并限制来源。", w.URL),
+					Name:        "Elasticsearch unauthenticated access",
+					Description: fmt.Sprintf("The Elasticsearch API on %s returns cluster information without authentication. Enable X-Pack security and restrict sources.", w.URL),
 					Status:      1,
 					Risk:        "高",
 				})
 			}
 			if len(w.Secrets) > 0 {
 				vulns = append(vulns, model.Vuln{
-					Name:        "页面中疑似泄露敏感凭据",
-					Description: fmt.Sprintf("目标 %s 的首页内容中匹配到 %d 处疑似凭据(已脱敏): %s", w.URL, len(w.Secrets), strings.Join(w.Secrets, "; ")),
+					Name:        "Possible credentials exposed in page content",
+					Description: fmt.Sprintf("The home page of %s contains %d possible credentials (masked): %s", w.URL, len(w.Secrets), strings.Join(w.Secrets, "; ")),
 					Status:      1,
 					Risk:        "中",
 				})
@@ -287,8 +287,8 @@ func describePort(ctx context.Context, ip string, port int, opt Options, geo *ut
 	}
 	if si.Unauth && si.Service == "redis" {
 		vulns = append(vulns, model.Vuln{
-			Name:        "Redis 未授权访问",
-			Description: fmt.Sprintf("目标 %s 的 Redis 服务未设置访问密码(PING 无需认证即返回 PONG)。建议配置 requirepass / ACL 并只监听内网地址。", target),
+			Name:        "Redis unauthenticated access",
+			Description: fmt.Sprintf("The Redis service on %s has no password (PING returns PONG without authentication). Configure requirepass / ACL and listen on internal addresses only.", target),
 			Status:      1,
 			Risk:        "高",
 		})
@@ -348,8 +348,8 @@ func deepVulns(d *WebDeepResult) []model.Vuln {
 	for _, c := range d.CORS {
 		if c.Misconfigured && c.Severity != "" {
 			out = append(out, model.Vuln{
-				Name:        "CORS 配置不当",
-				Description: fmt.Sprintf("%s 对 Origin %q 返回 Access-Control-Allow-Origin: %s, Allow-Credentials: %s。%s", c.URL, c.Origin, c.AllowOrigin, c.AllowCredentials, c.Reason),
+				Name:        "CORS misconfiguration",
+				Description: fmt.Sprintf("%s returned Access-Control-Allow-Origin: %[3]s, Allow-Credentials: %[4]s for Origin %[2]q. %[5]s", c.URL, c.Origin, c.AllowOrigin, c.AllowCredentials, c.Reason),
 				Status:      1,
 				Risk:        c.Severity,
 			})
@@ -362,8 +362,8 @@ func deepVulns(d *WebDeepResult) []model.Vuln {
 			urls = append(urls, m.URL)
 		}
 		out = append(out, model.Vuln{
-			Name:        "JavaScript Source Map 文件可公开访问",
-			Description: fmt.Sprintf("发现 %d 个可访问的 Source Map: %s。生产环境建议不发布 .map 文件或限制访问。", len(urls), strings.Join(urls, ", ")),
+			Name:        "JavaScript source maps publicly accessible",
+			Description: fmt.Sprintf("Found %d accessible source maps: %s. Do not publish .map files in production, or restrict access to them.", len(urls), strings.Join(urls, ", ")),
 			Status:      1,
 			Risk:        "低",
 		})
@@ -375,8 +375,8 @@ func deepVulns(d *WebDeepResult) []model.Vuln {
 		for p, label := range SensitivePaths {
 			if strings.HasSuffix(h.URL, "/"+p) {
 				out = append(out, model.Vuln{
-					Name:        "敏感路径可访问: " + label,
-					Description: fmt.Sprintf("%s 返回 200(长度 %d)。建议禁止对外访问该路径。", h.URL, h.Length),
+					Name:        "Sensitive path accessible: " + label,
+					Description: fmt.Sprintf("%s returned 200 (length %d). Block external access to this path.", h.URL, h.Length),
 					Status:      1,
 					Risk:        "中",
 				})

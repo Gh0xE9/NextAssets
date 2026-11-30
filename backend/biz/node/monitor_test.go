@@ -33,7 +33,7 @@ func TestTargetSetCovers(t *testing.T) {
 }
 
 func TestSummarizeChanges(t *testing.T) {
-	s := summarizeChanges([]AssetChange{{ChangeType: "new_port"}, {ChangeType: "new_port"}, {ChangeType: "offline"}})
+	s := summarizeChanges("zh", []AssetChange{{ChangeType: "new_port"}, {ChangeType: "new_port"}, {ChangeType: "offline"}})
 	if s == "" {
 		t.Fatal("empty summary")
 	}

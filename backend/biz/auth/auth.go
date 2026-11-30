@@ -38,8 +38,8 @@ const (
 )
 
 var (
-	ErrBadCredentials = errors.New("用户名或密码错误")
-	ErrLocked         = errors.New("登录失败次数过多,请稍后再试")
+	ErrBadCredentials = errors.New("Incorrect username or password")
+	ErrLocked         = errors.New("Too many failed sign-in attempts; try again later")
 )
 
 // Service holds the cached auth state.
@@ -86,11 +86,11 @@ func Init(db *gorm.DB) (*Service, error) {
 	if secret == "" {
 		secret = randomHex(32)
 		if err := node.SaveSettings(db, map[string]string{keySecret: secret}); err != nil {
-			return nil, fmt.Errorf("保存签名密钥失败: %w", err)
+			return nil, fmt.Errorf("failed to save the signing key: %w", err)
 		}
 	}
 	if len(secret) < 32 {
-		return nil, fmt.Errorf("NEXTASSETS_JWT_SECRET 至少需要 32 个字符")
+		return nil, fmt.Errorf("NEXTASSETS_JWT_SECRET must be at least 32 characters")
 	}
 	s.secret = []byte(secret)
 	s.version, _ = strconv.Atoi(node.GetSetting(db, keyVersion))
@@ -112,7 +112,7 @@ func Init(db *gorm.DB) (*Service, error) {
 			generated = true
 		}
 		if len(pass) < MinPassword {
-			return nil, fmt.Errorf("NEXTASSETS_ADMIN_PASSWORD 至少需要 %d 个字符", MinPassword)
+			return nil, fmt.Errorf("NEXTASSETS_ADMIN_PASSWORD must be at least %d characters", MinPassword)
 		}
 		h, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost)
 		if err != nil {
@@ -125,18 +125,18 @@ func Init(db *gorm.DB) (*Service, error) {
 			keyMustChange: strconv.FormatBool(generated),
 		}
 		if err := node.SaveSettings(db, kv); err != nil {
-			return nil, fmt.Errorf("初始化管理员失败: %w", err)
+			return nil, fmt.Errorf("failed to initialize the admin account: %w", err)
 		}
 		s.version++
 		if generated {
 			log.Printf("================================================================")
-			log.Printf(" NextAssets 管理员账号已初始化")
-			log.Printf("   用户名: %s", user)
-			log.Printf("   初始密码: %s", pass)
-			log.Printf(" 该密码只在本次日志中显示,首次登录后请立即修改。")
+			log.Printf(" NextAssets admin account initialized")
+			log.Printf("   Username: %s", user)
+			log.Printf("   Initial password: %s", pass)
+			log.Printf(" This password is shown only in this log. Change it right after the first sign-in.")
 			log.Printf("================================================================")
 		} else {
-			log.Printf("NextAssets 管理员账号已初始化 (用户名: %s,密码来自 NEXTASSETS_ADMIN_PASSWORD)", user)
+			log.Printf("NextAssets admin account initialized (username: %s, password from NEXTASSETS_ADMIN_PASSWORD)", user)
 		}
 	}
 	s.username = node.GetSetting(db, keyUsername)
@@ -204,10 +204,10 @@ func (s *Service) Verify(token string) (*Claims, error) {
 		return secret, nil
 	})
 	if err != nil || !parsed.Valid {
-		return nil, errors.New("会话无效或已过期")
+		return nil, errors.New("The session is invalid or has expired")
 	}
 	if claims.Version != ver || claims.Username != user {
-		return nil, errors.New("会话已失效,请重新登录")
+		return nil, errors.New("The session has ended; sign in again")
 	}
 	return claims, nil
 }
@@ -216,14 +216,14 @@ func (s *Service) Verify(token string) (*Claims, error) {
 // every existing session. It returns a fresh token for the caller.
 func (s *Service) ChangePassword(oldPw, newPw string) (string, time.Time, error) {
 	if len(newPw) < MinPassword {
-		return "", time.Time{}, fmt.Errorf("新密码至少 %d 个字符", MinPassword)
+		return "", time.Time{}, fmt.Errorf("The new password must be at least %d characters", MinPassword)
 	}
 	if oldPw == newPw {
-		return "", time.Time{}, errors.New("新密码不能与旧密码相同")
+		return "", time.Time{}, errors.New("The new password must differ from the current one")
 	}
 	hash := node.GetSetting(s.db, keyHash)
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(oldPw)) != nil {
-		return "", time.Time{}, errors.New("当前密码不正确")
+		return "", time.Time{}, errors.New("The current password is incorrect")
 	}
 	h, err := bcrypt.GenerateFromPassword([]byte(newPw), bcrypt.DefaultCost)
 	if err != nil {

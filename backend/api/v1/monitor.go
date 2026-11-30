@@ -34,12 +34,12 @@ func (h *MonitorHandler) RegisterRoutes(api gin.IRoutes) {
 func (h *MonitorHandler) loadProject(c *gin.Context) (*node.Project, bool) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return nil, false
 	}
 	var p node.Project
 	if err := h.db.First(&p, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "项目不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Project not found"})
 		return nil, false
 	}
 	return &p, true
@@ -78,7 +78,7 @@ func (h *MonitorHandler) UpdateMonitor(c *gin.Context) {
 	}
 	var req monitorReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
 	targets := make([]string, 0, len(req.Targets))
@@ -90,20 +90,20 @@ func (h *MonitorHandler) UpdateMonitor(c *gin.Context) {
 	ports := strings.ReplaceAll(strings.TrimSpace(req.Ports), " ", "")
 	if req.Enabled {
 		if len(targets) == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "请填写监控目标"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Enter the monitor targets"})
 			return
 		}
 		if ports == "" || !portSpecRe.MatchString(ports) || len(node.ParsePortSpec(ports)) == 0 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "端口格式不正确,例如 80,443,8000-9000(下线检测需要明确的端口范围)"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ports, e.g. 80,443,8000-9000 (offline detection needs an explicit port range)"})
 			return
 		}
 		if req.IntervalMin < 5 || req.IntervalMin > 30*24*60 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "复扫间隔需在 5 分钟到 30 天之间"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "The rescan interval must be between 5 minutes and 30 days"})
 			return
 		}
 	}
 	if len(targets) > 1000 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "监控目标最多 1000 条"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "At most 1000 monitor targets"})
 		return
 	}
 	tj, _ := json.Marshal(targets)
@@ -121,7 +121,7 @@ func (h *MonitorHandler) UpdateMonitor(c *gin.Context) {
 		upd["monitor_next_run"] = nil
 	}
 	if err := h.db.Model(&node.Project{}).Where("id = ?", p.ID).Updates(upd).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "保存失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Save failed"})
 		return
 	}
 	h.db.First(p, p.ID)
@@ -149,15 +149,15 @@ func (h *MonitorHandler) ListChanges(c *gin.Context) {
 		if v := c.Query(k); v != "" {
 			n, err := strconv.ParseUint(v, 10, 64)
 			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": k + " 参数错误"})
+				c.JSON(http.StatusBadRequest, gin.H{"error": k + " is invalid"})
 				return
 			}
 			q = q.Where(k+" = ?", n)
 		}
 	}
 	if t := c.Query("type"); t != "" {
-		if _, ok := node.ChangeTypeLabels[t]; !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "type 参数错误"})
+		if _, ok := node.ChangeTypeLabels["en"][t]; !ok {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid type parameter"})
 			return
 		}
 		q = q.Where("change_type = ?", t)
@@ -204,12 +204,12 @@ func (h *MonitorHandler) TestNotify(c *gin.Context) {
 	}
 	_ = c.ShouldBindJSON(&req)
 	if req.Channel != "" && !map[string]bool{"dingtalk": true, "feishu": true, "wecom": true, "webhook": true}[req.Channel] {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "未知渠道"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown channel"})
 		return
 	}
-	res := node.SendNotify(h.db, req.Channel, node.TestNotifyMessage())
+	res := node.SendNotify(h.db, req.Channel, node.TestNotifyMessage(node.NotifyLang(h.db)))
 	if len(res) == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "尚未配置任何通知渠道"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "No notification channel is configured"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"results": res})

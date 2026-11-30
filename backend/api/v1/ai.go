@@ -46,7 +46,7 @@ type AIHandler struct {
 
 func NewAIHandler(db *gorm.DB) *AIHandler {
 	if err := db.AutoMigrate(&AIChatSession{}, &AIChatMessage{}); err != nil {
-		log.Printf("[ai] 迁移会话表失败: %v", err)
+		log.Printf("[ai] failed to migrate session tables: %v", err)
 	}
 	return &AIHandler{db: db}
 }
@@ -61,9 +61,9 @@ func (h *AIHandler) RegisterRoutes(r gin.IRouter) {
 	r.DELETE("/chat/sessions/:key", h.deleteSession)
 }
 
-const aiSystemPrompt = "你是 NextAssets 资产测绘平台的助手。回答使用简体中文,简洁准确。" +
-	"你可以帮助用户理解资产、端口、服务指纹与风险项,规划扫描任务的目标与参数,并解释平台功能。" +
-	"只讨论用户已授权管理的资产;不要提供漏洞利用代码、攻击载荷或绕过防护的方法。"
+const aiSystemPrompt = "You are the assistant of the NextAssets asset discovery platform. Reply in the same language the user writes in, concisely and accurately." +
+	"You help users understand assets, ports, service fingerprints and risk findings, plan scan targets and parameters, and explain platform features." +
+	"Only discuss assets the user is authorized to manage; never provide exploit code, attack payloads or ways to bypass protections."
 
 // status AI 是否可用(前端用来提示配置)
 func (h *AIHandler) status(c *gin.Context) {
@@ -78,7 +78,7 @@ func (h *AIHandler) test(c *gin.Context) {
 	key := node.GetSetting(h.db, "ai.api_key")
 	model := node.GetSetting(h.db, "ai.model")
 	if base == "" || key == "" || model == "" {
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "请先保存 API Base、API Key 和模型"})
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "Save the API Base, API Key and model first"})
 		return
 	}
 	if err := ValidateAIBase(base); err != nil {
@@ -92,24 +92,24 @@ func (h *AIHandler) test(c *gin.Context) {
 	start := time.Now()
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
-		log.Printf("[ai] 连接测试失败: %v", err)
-		c.JSON(http.StatusOK, gin.H{"success": false, "message": "无法连接 API Base"})
+		log.Printf("[ai] connection test failed: %v", err)
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "Cannot reach the API Base"})
 		return
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
 	if resp.StatusCode != http.StatusOK {
-		msg := fmt.Sprintf("接口返回 HTTP %d", resp.StatusCode)
+		msg := fmt.Sprintf("The API returned HTTP %d", resp.StatusCode)
 		switch resp.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden:
-			msg += ",API Key 无效或无权限"
+			msg += "; the API key is invalid or lacks permission"
 		case http.StatusNotFound:
-			msg += ",请检查 API Base 与模型名称"
+			msg += "; check the API Base and model name"
 		}
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": msg})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("连接成功,耗时 %d ms", time.Since(start).Milliseconds())})
+	c.JSON(http.StatusOK, gin.H{"success": true, "message": fmt.Sprintf("Connected in %d ms", time.Since(start).Milliseconds())})
 }
 
 func newSessionKey() string {
@@ -126,7 +126,7 @@ func (h *AIHandler) createSession(c *gin.Context) {
 	_ = c.ShouldBindJSON(&req)
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
-		title = "新会话"
+		title = "New chat"
 	}
 	scope := strings.TrimSpace(req.Scope)
 	if scope == "" {
@@ -134,7 +134,7 @@ func (h *AIHandler) createSession(c *gin.Context) {
 	}
 	s := AIChatSession{SessionKey: newSessionKey(), Title: truncateRunes(title, 50), Scope: truncateRunes(scope, 32)}
 	if err := h.db.Create(&s).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建会话失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create the chat"})
 		return
 	}
 	c.JSON(http.StatusOK, s)
@@ -150,7 +150,7 @@ func (h *AIHandler) listSessions(c *gin.Context) {
 func (h *AIHandler) getSession(c *gin.Context) {
 	var s AIChatSession
 	if err := h.db.Where("session_key = ?", c.Param("key")).First(&s).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "会话不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Chat not found"})
 		return
 	}
 	var msgs []AIChatMessage
@@ -162,10 +162,10 @@ func (h *AIHandler) deleteSession(c *gin.Context) {
 	key := c.Param("key")
 	h.db.Where("session_key = ?", key).Delete(&AIChatMessage{})
 	if res := h.db.Where("session_key = ?", key).Delete(&AIChatSession{}); res.RowsAffected == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "会话不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Chat not found"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"message": "已删除"})
+	c.JSON(http.StatusOK, gin.H{"message": "Deleted"})
 }
 
 type chatMessage struct {
@@ -198,7 +198,7 @@ func (h *AIHandler) Chat(c *gin.Context) {
 
 	var req chatRequest
 	if err := c.ShouldBindJSON(&req); err != nil || len(req.Messages) == 0 {
-		sseWrite(c, "请求格式错误")
+		sseWrite(c, "Malformed request")
 		sseDone(c)
 		return
 	}
@@ -214,7 +214,7 @@ func (h *AIHandler) Chat(c *gin.Context) {
 		msgs = append(msgs, m)
 	}
 	if len(msgs) == 0 {
-		sseWrite(c, "请输入内容")
+		sseWrite(c, "Enter a message")
 		sseDone(c)
 		return
 	}
@@ -231,7 +231,7 @@ func (h *AIHandler) Chat(c *gin.Context) {
 // complete 调用上游并把增量写给前端,返回完整回复(用于持久化)
 func (h *AIHandler) complete(c *gin.Context, msgs []chatMessage) string {
 	if node.GetSetting(h.db, "ai.enabled") != "true" {
-		text := "AI 助手未启用:请在「系统设置 → AI 助手」中填写 API Base / API Key / 模型并开启开关。"
+		text := "The AI assistant is disabled. Fill in the API Base, API Key and model under System Settings > AI Assistant and turn it on."
 		sseWrite(c, text)
 		return text
 	}
@@ -239,7 +239,7 @@ func (h *AIHandler) complete(c *gin.Context, msgs []chatMessage) string {
 	key := node.GetSetting(h.db, "ai.api_key")
 	model := node.GetSetting(h.db, "ai.model")
 	if base == "" || key == "" || model == "" {
-		text := "AI 配置不完整:请检查 API Base / API Key / 模型。"
+		text := "The AI configuration is incomplete. Check the API Base, API Key and model."
 		sseWrite(c, text)
 		return text
 	}
@@ -255,7 +255,7 @@ func (h *AIHandler) complete(c *gin.Context, msgs []chatMessage) string {
 
 	req2, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, base+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
-		sseWrite(c, "构造上游请求失败")
+		sseWrite(c, "Failed to build the upstream request")
 		return ""
 	}
 	req2.Header.Set("Content-Type", "application/json")
@@ -264,24 +264,24 @@ func (h *AIHandler) complete(c *gin.Context, msgs []chatMessage) string {
 	client := &http.Client{Timeout: 120 * time.Second}
 	resp, err := client.Do(req2)
 	if err != nil {
-		log.Printf("[ai] 调用上游失败: %v", err)
-		sseWrite(c, "调用模型失败,请检查 API Base 是否可达")
+		log.Printf("[ai] upstream call failed: %v", err)
+		sseWrite(c, "Model call failed; check that the API Base is reachable")
 		return ""
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		log.Printf("[ai] 上游返回 %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		log.Printf("[ai] upstream returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 		hint := ""
 		switch resp.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden:
-			hint = "(API Key 无效或无权限)"
+			hint = " (the API key is invalid or lacks permission)"
 		case http.StatusNotFound:
-			hint = "(请检查 API Base 与模型名称)"
+			hint = " (check the API Base and model name)"
 		case http.StatusTooManyRequests:
-			hint = "(请求过于频繁或额度不足)"
+			hint = " (rate limited or quota exhausted)"
 		}
-		sseWrite(c, fmt.Sprintf("模型接口返回 HTTP %d%s", resp.StatusCode, hint))
+		sseWrite(c, fmt.Sprintf("The model API returned HTTP %d%s", resp.StatusCode, hint))
 		return ""
 	}
 
@@ -331,7 +331,7 @@ func (h *AIHandler) persist(key string, user chatMessage, reply string) {
 	}
 	h.db.Create(&rows)
 	updates := map[string]any{"last_message_at": now}
-	if s.Title == "" || s.Title == "新会话" {
+	if s.Title == "" || s.Title == "New chat" {
 		updates["title"] = truncateRunes(strings.Join(strings.Fields(user.Content), " "), 30)
 	}
 	h.db.Model(&AIChatSession{}).Where("id = ?", s.ID).Updates(updates)

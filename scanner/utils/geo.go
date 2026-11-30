@@ -39,7 +39,7 @@ func getGeoDB() (*geoip2.Reader, error) {
 		geoDB, err = geoip2.Open(geoCityPath())
 		if err != nil {
 			// 如果数据库文件不存在或损坏，记录错误但不panic
-			fmt.Printf("警告: 无法打开GeoIP城市数据库: %v\n", err)
+			fmt.Printf("Warning: cannot open the GeoIP city database: %v\n", err)
 			geoDB = nil
 		}
 	})
@@ -52,7 +52,7 @@ func getASNDB() (*geoip2.Reader, error) {
 		asnDB, err = geoip2.Open(geoASNPath())
 		if err != nil {
 			// 如果数据库文件不存在或损坏，记录错误但不panic
-			fmt.Printf("警告: 无法打开GeoIP ASN数据库: %v\n", err)
+			fmt.Printf("Warning: cannot open the GeoIP ASN database: %v\n", err)
 			asnDB = nil
 		}
 	})

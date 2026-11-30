@@ -55,7 +55,7 @@ func (h *AssetHandler) Create(c *gin.Context) {
 		ProjectID *uint `json:"project_id"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
 	asset := req.Asset
@@ -64,7 +64,7 @@ func (h *AssetHandler) Create(c *gin.Context) {
 		asset.Hash = fmt.Sprintf("%x", md5.Sum([]byte(asset.IP+"|"+asset.Domain)))
 	}
 	if err := h.svc.CreateAsset(&asset); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "创建失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Create failed"})
 		return
 	}
 	// 手工创建的资产直接挂到当前项目(无扫描任务来源)
@@ -82,7 +82,7 @@ func (h *AssetHandler) Get(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	asset, err := h.svc.GetAssetByID(id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 		return
 	}
 	c.JSON(http.StatusOK, asset)
@@ -92,7 +92,7 @@ func (h *AssetHandler) GetByHash(c *gin.Context) {
 	hash := c.Param("hash")
 	asset, err := h.svc.GetAssetByHash(hash)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 		return
 	}
 	c.JSON(http.StatusOK, asset)
@@ -102,7 +102,7 @@ func (h *AssetHandler) GetByIP(c *gin.Context) {
 	ip := c.Param("ip")
 	assets, err := h.svc.GetAssetsByIP(ip)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Query failed"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"total": len(assets), "list": assets})
@@ -112,7 +112,7 @@ func (h *AssetHandler) GetByDomain(c *gin.Context) {
 	domain := c.Param("domain")
 	assets, err := h.svc.GetAssetsByDomain(domain)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Query failed"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"total": len(assets), "list": assets})
@@ -143,7 +143,7 @@ func (h *AssetHandler) ListByStatus(c *gin.Context) {
 	}
 	assets, total, err := h.svc.ListAssetsByStatus(int8(status), offset, size)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "查询失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Query failed"})
 		return
 	}
 	resp := gin.H{"total": total, "list": assets}
@@ -160,12 +160,12 @@ func (h *AssetHandler) Update(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	var req model.Asset
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
 	req.ID = id
 	if err := h.svc.UpdateAsset(&req); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "更新失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Update failed"})
 		return
 	}
 	c.JSON(http.StatusOK, req)
@@ -174,25 +174,25 @@ func (h *AssetHandler) Update(c *gin.Context) {
 func (h *AssetHandler) Delete(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err := h.svc.DeleteAsset(id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "删除失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Delete failed"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"msg": "删除成功"})
+	c.JSON(http.StatusOK, gin.H{"msg": "Deleted"})
 }
 
 func (h *AssetHandler) Scan(c *gin.Context) {
 	id, _ := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err := h.svc.ScanAsset(id); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "扫描失败"})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Scan failed"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"msg": "扫描已启动"})
+	c.JSON(http.StatusOK, gin.H{"msg": "Scan started"})
 }
 
 func (h *AssetHandler) Stats(c *gin.Context) {
 	stats, err := h.svc.GetStats()
 	if err != nil {
-		c.JSON(500, gin.H{"error": "统计失败"})
+		c.JSON(500, gin.H{"error": "Statistics failed"})
 		return
 	}
 	c.JSON(200, stats)
@@ -219,7 +219,7 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 		}
 		stats, err := h.svc.GetFullStatsWithQuery(req.Query)
 		if err != nil {
-			c.JSON(500, gin.H{"error": "统计失败"})
+			c.JSON(500, gin.H{"error": "Statistics failed"})
 			return
 		}
 		if b, err := json.Marshal(stats); err == nil {
@@ -230,7 +230,7 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 		// 没有 query 参数时直接查询，不使用缓存
 		stats, err := h.svc.GetFullStats()
 		if err != nil {
-			c.JSON(500, gin.H{"error": "统计失败"})
+			c.JSON(500, gin.H{"error": "Statistics failed"})
 			return
 		}
 		c.JSON(200, stats)
@@ -239,10 +239,10 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 
 func checkPageParam(page, size, offset int) error {
 	if page > 100 || size > 100 {
-		return fmt.Errorf("分页参数过大，page<=100, size<=100")
+		return fmt.Errorf("Pagination too large: page<=100, size<=100")
 	}
 	if offset > 5000 {
-		return fmt.Errorf("offset过大(%d)，建议使用游标分页(last_id参数)或缩小查询范围", offset)
+		return fmt.Errorf("Offset too large (%d); use cursor pagination (last_id) or narrow the query", offset)
 	}
 	return nil
 }
@@ -265,7 +265,7 @@ func (h *AssetHandler) ListDomains(c *gin.Context) {
 
 	domains, total, err := h.svc.ListDomainsPaged(query, offset, size)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "查询域名失败"})
+		c.JSON(500, gin.H{"error": "Failed to query domains"})
 		return
 	}
 	c.JSON(200, gin.H{"total": total, "list": domains})
@@ -286,7 +286,7 @@ func (h *AssetHandler) GetDomainsByIP(c *gin.Context) {
 	}
 	domains, err := h.svc.GetDomainsByIP(ip)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "查询失败"})
+		c.JSON(500, gin.H{"error": "Query failed"})
 		return
 	}
 	resp := gin.H{"total": len(domains), "list": domains}
@@ -311,12 +311,12 @@ func (h *AssetHandler) GetIPsByDomain(c *gin.Context) {
 	}
 	ips, err := h.svc.GetIPsByDomain(domain)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "查询失败"})
+		c.JSON(500, gin.H{"error": "Query failed"})
 		return
 	}
 	count, err := h.svc.CountIPsByDomain(domain)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "统计失败"})
+		c.JSON(500, gin.H{"error": "Statistics failed"})
 		return
 	}
 	resp := gin.H{"total": count, "list": ips}
@@ -333,7 +333,7 @@ func (h *AssetHandler) ListTags(c *gin.Context) {
 		// 查询所有标签及数量
 		tags, err := h.svc.GetTags()
 		if err != nil {
-			c.JSON(500, gin.H{"error": "获取标签失败"})
+			c.JSON(500, gin.H{"error": "Failed to load tags"})
 			return
 		}
 		c.JSON(200, gin.H{"tags": tags})
@@ -347,7 +347,7 @@ func (h *AssetHandler) ListTags(c *gin.Context) {
 
 	assets, total, err := h.svc.GetAssetsByTag(query, offset, size)
 	if err != nil {
-		c.JSON(500, gin.H{"error": "查询失败"})
+		c.JSON(500, gin.H{"error": "Query failed"})
 		return
 	}
 	c.JSON(200, gin.H{
@@ -381,7 +381,7 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	if req.LastID > 0 {
 		assets, err := h.svc.QueryAssetsSeek(req.Query, req.LastID, req.Size)
 		if err != nil {
-			c.JSON(500, gin.H{"error": "查询失败"})
+			c.JSON(500, gin.H{"error": "Query failed"})
 			return
 		}
 		nextLastID := int64(0)
@@ -411,8 +411,8 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": qe.Msg})
 			return
 		}
-		log.Printf("[asset] 查询失败: %v", err)
-		c.JSON(500, gin.H{"error": "查询失败"})
+		log.Printf("[asset] query failed: %v", err)
+		c.JSON(500, gin.H{"error": "Query failed"})
 		return
 	}
 

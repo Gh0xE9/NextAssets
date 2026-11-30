@@ -49,7 +49,7 @@ func setSession(c *gin.Context, token string, exp time.Time) {
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req loginReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "请输入用户名和密码"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Enter the username and password"})
 		return
 	}
 	token, exp, err := h.svc.Login(c.ClientIP(), req.Username, req.Password)
@@ -73,7 +73,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 // POST /api/v1/auth/logout
 func (h *AuthHandler) Logout(c *gin.Context) {
 	http.SetCookie(c.Writer, &http.Cookie{Name: auth.CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(http.StatusOK, gin.H{"message": "已退出登录"})
+	c.JSON(http.StatusOK, gin.H{"message": "Signed out"})
 }
 
 // GET /api/v1/auth/me
@@ -93,7 +93,7 @@ type changePwReq struct {
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	var req changePwReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
 	token, exp, err := h.svc.ChangePassword(req.OldPassword, req.NewPassword)
@@ -102,5 +102,5 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 		return
 	}
 	setSession(c, token, exp)
-	c.JSON(http.StatusOK, gin.H{"message": "密码已修改,其他会话已失效", "token": token, "expires_at": exp.Format(time.RFC3339)})
+	c.JSON(http.StatusOK, gin.H{"message": "Password changed; other sessions have been signed out", "token": token, "expires_at": exp.Format(time.RFC3339)})
 }

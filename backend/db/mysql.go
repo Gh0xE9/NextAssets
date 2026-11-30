@@ -41,13 +41,13 @@ func InitMySQL() (*gorm.DB, error) {
 	})
 
 	if err != nil {
-		return nil, fmt.Errorf("连接PostgreSQL失败: %v", err)
+		return nil, fmt.Errorf("failed to connect to PostgreSQL: %v", err)
 	}
 
 	// 获取底层的sql.DB对象
 	sqlDB, err := db.DB()
 	if err != nil {
-		return nil, fmt.Errorf("获取数据库实例失败: %v", err)
+		return nil, fmt.Errorf("failed to get the database handle: %v", err)
 	}
 
 	// 优化连接池配置
@@ -58,10 +58,10 @@ func InitMySQL() (*gorm.DB, error) {
 
 	// 测试连接
 	if err := sqlDB.Ping(); err != nil {
-		return nil, fmt.Errorf("数据库连接测试失败: %v", err)
+		return nil, fmt.Errorf("database connection test failed: %v", err)
 	}
 
-	log.Println("PostgreSQL连接成功")
+	log.Println("connected to PostgreSQL")
 	DB = db
 	return db, nil
 }

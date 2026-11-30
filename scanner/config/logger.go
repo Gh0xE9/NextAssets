@@ -21,7 +21,7 @@ func NewLogger(level gormLogger.LogLevel, logFile string) gormLogger.Interface {
 		var err error
 		output, err = os.OpenFile(logFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666)
 		if err != nil {
-			panic(fmt.Sprintf("无法打开日志文件: %v", err))
+			panic(fmt.Sprintf("cannot open the log file: %v", err))
 		}
 	} else {
 		output = os.Stdout

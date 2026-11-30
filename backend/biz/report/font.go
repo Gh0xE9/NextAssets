@@ -53,7 +53,7 @@ func LoadCJKFont() ([]byte, string, error) {
 			fontData, fontPath = ttf, p
 			return
 		}
-		msg := "未找到可用的中文 TrueType 字体,请安装 wqy-zenhei 或设置 NEXTASSETS_PDF_FONT 指向 .ttf/.ttc 文件"
+		msg := "no usable CJK TrueType font found; install wqy-zenhei or point NEXTASSETS_PDF_FONT to a .ttf/.ttc file"
 		if len(tried) > 0 {
 			msg += "(" + strings.Join(tried, "; ") + ")"
 		}
@@ -65,21 +65,21 @@ func LoadCJKFont() ([]byte, string, error) {
 // toTTF 校验 TrueType 轮廓;TTC 抽取第 0 个字体为独立 TTF
 func toTTF(b []byte) ([]byte, error) {
 	if len(b) < 12 {
-		return nil, errors.New("文件过小")
+		return nil, errors.New("file too small")
 	}
 	off := uint32(0)
 	if string(b[:4]) == "ttcf" {
 		if binary.BigEndian.Uint32(b[8:12]) == 0 || len(b) < 16 {
-			return nil, errors.New("TTC 为空")
+			return nil, errors.New("empty TTC")
 		}
 		off = binary.BigEndian.Uint32(b[12:16])
 	}
 	if int(off)+12 > len(b) {
-		return nil, errors.New("字体头越界")
+		return nil, errors.New("font header out of range")
 	}
 	ver := binary.BigEndian.Uint32(b[off : off+4])
 	if ver != 0x00010000 && string(b[off:off+4]) != "true" {
-		return nil, errors.New("不是 TrueType 轮廓(可能是 CFF/OTF)")
+		return nil, errors.New("not TrueType outlines (probably CFF/OTF)")
 	}
 	n := int(binary.BigEndian.Uint16(b[off+4 : off+6]))
 	type rec struct {
@@ -91,11 +91,11 @@ func toTTF(b []byte) ([]byte, error) {
 	for i := 0; i < n; i++ {
 		p := int(off) + 12 + i*16
 		if p+16 > len(b) {
-			return nil, errors.New("表目录越界")
+			return nil, errors.New("table directory out of range")
 		}
 		r := rec{string(b[p : p+4]), binary.BigEndian.Uint32(b[p+4:]), binary.BigEndian.Uint32(b[p+8:]), binary.BigEndian.Uint32(b[p+12:])}
 		if int(r.pos)+int(r.size) > len(b) {
-			return nil, fmt.Errorf("表 %s 越界", r.tag)
+			return nil, fmt.Errorf("table %s out of range", r.tag)
 		}
 		if r.tag == "glyf" {
 			hasGlyf = true
@@ -103,7 +103,7 @@ func toTTF(b []byte) ([]byte, error) {
 		recs = append(recs, r)
 	}
 	if !hasGlyf {
-		return nil, errors.New("缺少 glyf 表")
+		return nil, errors.New("missing glyf table")
 	}
 	if off == 0 {
 		return b, nil

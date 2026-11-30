@@ -38,12 +38,23 @@ type AssetChange struct {
 
 func (AssetChange) TableName() string { return "asset_changes" }
 
-// ChangeTypeLabels 变化类型中文名
-var ChangeTypeLabels = map[string]string{
-	"new_port":     "新增端口",
-	"offline":      "资产下线",
-	"online":       "资产恢复",
-	"title_change": "标题变化",
+// ChangeTypeLabels change type labels per language (zh / en)
+var ChangeTypeLabels = map[string]map[string]string{
+	"zh": {"new_port": "新增端口", "offline": "资产下线", "online": "资产恢复", "title_change": "标题变化"},
+	"en": {"new_port": "New port", "offline": "Asset offline", "online": "Asset back online", "title_change": "Title changed"},
+}
+
+// changeLabel returns the label of a change type in the given language (falls back to English)
+func ChangeLabel(lang, k string) string {
+	if m, ok := ChangeTypeLabels[lang]; ok {
+		if v, ok := m[k]; ok {
+			return v
+		}
+	}
+	if v, ok := ChangeTypeLabels["en"][k]; ok {
+		return v
+	}
+	return k
 }
 
 type assetCtx struct {
@@ -85,7 +96,7 @@ func recordIngestChanges(db *gorm.DB, taskID uint, existing *model.Asset, asset 
 		oc := parseAssetCtx(existing.Context)
 		if existing.Status == 0 && asset.Status != 0 {
 			c := base
-			c.ChangeType, c.OldValue, c.NewValue = "online", "离线", "在线"
+			c.ChangeType, c.OldValue, c.NewValue = "online", "offline", "online"
 			db.Create(&c)
 		}
 		if strings.TrimSpace(oc.Title) != strings.TrimSpace(nc.Title) && (oc.Title != "" || nc.Title != "") {
@@ -208,7 +219,7 @@ func detectOffline(db *gorm.DB, taskID uint) int {
 		}
 		db.Model(&model.Asset{}).Where("id = ?", a.ID).UpdateColumn("status", 0)
 		db.Create(&AssetChange{ProjectID: t.ProjectID, TaskID: taskID, AssetID: a.ID, IP: a.IP, Port: c.port(), Domain: a.Domain,
-			ChangeType: "offline", OldValue: strings.TrimSpace(c.Service + " " + c.Title), NewValue: "本次复扫未发现"})
+			ChangeType: "offline", OldValue: strings.TrimSpace(c.Service + " " + c.Title), NewValue: "not found in this rescan"})
 		n++
 	}
 	return n
@@ -224,23 +235,23 @@ func onTaskCompleted(db *gorm.DB, taskID uint) {
 	}
 	var t ScanTask
 	db.Select("id", "name", "project_id").First(&t, taskID)
-	taskLog(db, taskID, fmt.Sprintf("资产变化:%s", summarizeChanges(changes)))
+	taskLog(db, taskID, fmt.Sprintf("Asset changes: %s", summarizeChanges("en", changes)))
 	go func() {
 		if res := NotifyChanges(db, &t, changes); len(res) > 0 {
 			parts := []string{}
 			for _, r := range res {
-				s := r.Channel + " 成功"
+				s := r.Channel + " ok"
 				if r.Error != "" {
-					s = r.Channel + " 失败(" + r.Error + ")"
+					s = r.Channel + " failed (" + r.Error + ")"
 				}
 				parts = append(parts, s)
 			}
-			taskLog(db, taskID, "变化通知:"+strings.Join(parts, ","))
+			taskLog(db, taskID, "Notifications: "+strings.Join(parts, ", "))
 		}
 	}()
 }
 
-func summarizeChanges(changes []AssetChange) string {
+func summarizeChanges(lang string, changes []AssetChange) string {
 	cnt := map[string]int{}
 	for _, c := range changes {
 		cnt[c.ChangeType]++
@@ -248,10 +259,14 @@ func summarizeChanges(changes []AssetChange) string {
 	parts := []string{}
 	for _, k := range []string{"new_port", "offline", "online", "title_change"} {
 		if cnt[k] > 0 {
-			parts = append(parts, fmt.Sprintf("%s %d", ChangeTypeLabels[k], cnt[k]))
+			parts = append(parts, fmt.Sprintf("%s %d", ChangeLabel(lang, k), cnt[k]))
 		}
 	}
-	return strings.Join(parts, ",")
+	sep := ", "
+	if lang == "zh" {
+		sep = ","
+	}
+	return strings.Join(parts, sep)
 }
 
 // ---------- 定时复扫 ----------
@@ -267,16 +282,16 @@ func (p *Project) Targets() []string {
 func (pub *Publisher) RunProjectMonitor(projectID uint) ([]*ScanTask, error) {
 	var p Project
 	if err := pub.db.First(&p, projectID).Error; err != nil {
-		return nil, fmt.Errorf("项目不存在")
+		return nil, fmt.Errorf("Project not found")
 	}
 	targets := p.Targets()
 	if len(targets) == 0 || strings.TrimSpace(p.MonitorPorts) == "" {
-		return nil, fmt.Errorf("请先配置监控目标与端口")
+		return nil, fmt.Errorf("configure monitor targets and ports first")
 	}
 	threads, _ := strconv.Atoi(GetSetting(pub.db, "scan.default_threads"))
 	timeout, _ := strconv.Atoi(GetSetting(pub.db, "scan.default_timeout"))
 	req := &TaskRequest{
-		Name:       fmt.Sprintf("定时复扫 · %s · %s", p.Name, time.Now().Format("01-02 15:04")),
+		Name:       fmt.Sprintf("Scheduled rescan · %s · %s", p.Name, time.Now().Format("01-02 15:04")),
 		Slice:      p.MonitorSlice,
 		Targets:    targets,
 		Ports:      p.MonitorPorts,
@@ -323,7 +338,7 @@ func runMonitors(db *gorm.DB, pub *Publisher) {
 			continue
 		}
 		if _, err := pub.RunProjectMonitor(p.ID); err != nil {
-			log.Printf("项目 %d 定时复扫下发失败: %v", p.ID, err)
+			log.Printf("project %d scheduled rescan dispatch failed: %v", p.ID, err)
 			next := time.Now().Add(5 * time.Minute)
 			db.Model(&Project{}).Where("id = ?", p.ID).Update("monitor_next_run", &next)
 		}

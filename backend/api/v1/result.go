@@ -30,7 +30,7 @@ func (h *ResultHandler) RegisterRoutes(r gin.IRouter) {
 func idParam(c *gin.Context) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil || id <= 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "无效 ID"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ID"})
 		return 0, false
 	}
 	return id, true

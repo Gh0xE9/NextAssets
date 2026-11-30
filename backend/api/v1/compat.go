@@ -152,7 +152,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		id := c.Param("id")
 		var asset model.Asset
 		if err := h.db.First(&asset, id).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
 		}
 		ctx := map[string]any{}
@@ -184,12 +184,12 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		shot, _ := ctx["screenshot"].(string)
 		meta, b64, ok := strings.Cut(shot, ",")
 		if !ok || !strings.HasPrefix(meta, "data:image/") || !strings.HasSuffix(meta, ";base64") {
-			c.JSON(http.StatusNotFound, gin.H{"error": "该资产没有截图"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "This asset has no screenshot"})
 			return
 		}
 		img, err := base64.StdEncoding.DecodeString(b64)
 		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "截图数据损坏"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "The screenshot data is corrupted"})
 			return
 		}
 		mime := strings.TrimSuffix(strings.TrimPrefix(meta, "data:"), ";base64")
@@ -206,7 +206,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			Note *string `json:"note"`
 		}
 		if err := c.ShouldBindJSON(&req); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 			return
 		}
 		note := ""
@@ -214,15 +214,15 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			note = strings.TrimSpace(*req.Note)
 		}
 		if len([]rune(note)) > 2000 {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "备注不能超过 2000 字"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Notes cannot exceed 2000 characters"})
 			return
 		}
 		res := h.db.Model(&model.Asset{}).Where("id = ?", c.Param("id")).UpdateColumn("note", note)
 		if res.Error != nil || res.RowsAffected == 0 {
-			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"message": "备注已保存", "note": note})
+		c.JSON(http.StatusOK, gin.H{"message": "Note saved", "note": note})
 	})
 	a.GET("/:id/changes", func(c *gin.Context) {
 		var rows []node.AssetChange
@@ -238,7 +238,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			case "offline", "online":
 				diff["status"] = gin.H{"old": r.OldValue, "new": r.NewValue}
 			}
-			out = append(out, gin.H{"id": r.ID, "asset_id": r.AssetID, "change_type": r.ChangeType, "label": node.ChangeTypeLabels[r.ChangeType],
+			out = append(out, gin.H{"id": r.ID, "asset_id": r.AssetID, "change_type": r.ChangeType, "label": node.ChangeLabel(reqLang(c), r.ChangeType),
 				"task_id": r.TaskID, "project_id": r.ProjectID, "ip": r.IP, "port": r.Port, "diff": diff, "created_at": r.CreatedAt})
 		}
 		c.JSON(http.StatusOK, out)
@@ -276,25 +276,25 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		id := c.Param("id")
 		var asset model.Asset
 		if err := h.db.First(&asset, id).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
 		}
 		h.db.Delete(&asset)
 		h.db.Exec("DELETE FROM asset_tasks WHERE asset_id = ?", id)
 		h.db.Exec("DELETE FROM asset_web_results WHERE asset_id = ?", id)
-		c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
+		c.JSON(http.StatusOK, gin.H{"message": "Deleted"})
 	})
 	// 重新扫描:为该资产当前哈希创建一个分布式扫描任务(目标=IP),走既有 NATS 下发链路
 	a.POST("/:id/rescan", func(c *gin.Context) {
 		id := c.Param("id")
 		var asset model.Asset
 		if err := h.db.First(&asset, id).Error; err != nil {
-			c.JSON(http.StatusNotFound, gin.H{"error": "资产不存在"})
+			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
 		}
 		var online node.ScannerNode
 		if err := h.db.Where("status = ?", "online").Order("id ASC").First(&online).Error; err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "没有在线扫描节点,请先在「分布式节点」添加并启动节点"})
+			c.JSON(http.StatusBadRequest, gin.H{"error": "No scanner node is online; add and start a node on the Nodes page first"})
 			return
 		}
 		var taskID uint
@@ -313,7 +313,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			}
 		}
 		task := node.ScanTask{
-			Name:      "资产重扫 " + asset.IP,
+			Name:      "Asset rescan " + asset.IP,
 			NodeID:    &online.ID,
 			ProjectID: projectID,
 			Engine:    "nextassets",
@@ -322,7 +322,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			Status:    "pending",
 		}
 		if err := h.db.Create(&task).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "创建任务失败"})
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create the task"})
 			return
 		}
 		if js := data.JS(); js != nil {
@@ -337,10 +337,10 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 				h.db.Model(&task).Update("status", "dispatched")
 			}
 		}
-		c.JSON(http.StatusOK, gin.H{"message": "重扫任务已下发", "task_id": task.ID})
+		c.JSON(http.StatusOK, gin.H{"message": "Rescan task dispatched", "task_id": task.ID})
 	})
-	a.POST("/batch-screenshot", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
-	a.POST("/cleanup/orphans", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	a.POST("/batch-screenshot", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
+	a.POST("/cleanup/orphans", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
 
 	// 未实现模块的空数据兜底
 	// 真实项目数据(遗留前端形状 {id,name,description,token_usage})
@@ -359,7 +359,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, out)
 	})
-	r.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	r.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
 	// 真实扫描任务映射为遗留 Task 形状
 	r.GET("/tasks", func(c *gin.Context) {
 		var tasks []node.ScanTask
@@ -374,7 +374,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, out)
 	})
-	r.POST("/tasks", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	r.POST("/tasks", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
 	r.GET("/tasks/logs", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/tasks/logs/latest", func(c *gin.Context) { c.JSON(200, gin.H{}) })
 	r.GET("/tasks/next-runs", func(c *gin.Context) { emptyArray(c) })
@@ -411,6 +411,9 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		nodes := []gnode{}
 		edges := []gedge{}
 		statusText := map[string]string{"pending": "待执行", "dispatched": "已下发", "running": "运行中", "completed": "已完成", "failed": "失败", "cancelled": "已取消", "paused": "已暂停", "interrupted": "已中断", "retry_wait": "等待重试"}
+		if reqLang(c) == "en" {
+			statusText = map[string]string{"pending": "pending", "dispatched": "dispatched", "running": "running", "completed": "completed", "failed": "failed", "cancelled": "cancelled", "paused": "paused", "interrupted": "interrupted", "retry_wait": "waiting to retry"}
+		}
 		taskIDs := []uint{}
 		for _, t := range tasks {
 			nodes = append(nodes, gnode{ID: fmt.Sprintf("task_%d", t.ID), Type: "task", Label: t.Name + " (" + statusText[t.Status] + ")", TaskID: t.ID, ProjectID: t.ProjectID})
@@ -491,7 +494,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	r.POST("/tasks/scheduler/start", func(c *gin.Context) { c.JSON(200, gin.H{"status": "stopped"}) })
 	r.POST("/tasks/scheduler/stop", func(c *gin.Context) { c.JSON(200, gin.H{"status": "stopped"}) })
 	r.GET("/fingerprints", func(c *gin.Context) { emptyArray(c) })
-	r.POST("/fingerprints/import", func(c *gin.Context) { c.JSON(200, gin.H{"message": "功能未启用"}) })
+	r.POST("/fingerprints/import", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
 	r.GET("/agents", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/agent/overview", func(c *gin.Context) { c.JSON(200, gin.H{}) })
 	r.GET("/agent/project-overview", func(c *gin.Context) { c.JSON(200, gin.H{}) })
@@ -503,7 +506,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/asset-groups", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/redteam-commands", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/system/settings", func(c *gin.Context) { c.JSON(200, gin.H{}) })
-	r.POST("/system/settings/feishu/test", func(c *gin.Context) { c.JSON(200, gin.H{"success": false, "message": "功能未启用"}) })
+	r.POST("/system/settings/feishu/test", func(c *gin.Context) { c.JSON(200, gin.H{"success": false, "message": "Feature not enabled"}) })
 }
 
 func emptyList(c *gin.Context) {

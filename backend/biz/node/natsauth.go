@@ -83,16 +83,16 @@ var (
 func StartNATSAuthCallout(db *gorm.DB) {
 	seed := os.Getenv("NEXTASSETS_NATS_CALLOUT_SEED")
 	if seed == "" {
-		log.Println("NATS: 未配置 NEXTASSETS_NATS_CALLOUT_SEED,节点使用共享 token 模式")
+		log.Println("NATS: NEXTASSETS_NATS_CALLOUT_SEED is not set; nodes use the shared token mode")
 		return
 	}
 	kp, err := nkeys.FromSeed([]byte(seed))
 	if err != nil {
-		log.Printf("NATS: NEXTASSETS_NATS_CALLOUT_SEED 无效: %v", err)
+		log.Printf("NATS: invalid NEXTASSETS_NATS_CALLOUT_SEED: %v", err)
 		return
 	}
 	if pub, _ := kp.PublicKey(); !strings.HasPrefix(pub, "A") {
-		log.Printf("NATS: NEXTASSETS_NATS_CALLOUT_SEED 必须是账户种子(SA 开头)")
+		log.Printf("NATS: NEXTASSETS_NATS_CALLOUT_SEED must be an account seed (starting with SA)")
 		return
 	}
 	calloutOnce.Do(func() {
@@ -106,12 +106,12 @@ func StartNATSAuthCallout(db *gorm.DB) {
 				if _, err := nc.QueueSubscribe("$SYS.REQ.USER.AUTH", "nextassets-auth", func(m *nats.Msg) {
 					handleAuthRequest(db, kp, m)
 				}); err != nil {
-					log.Printf("NATS: 注册认证回调失败: %v,5 秒后重试", err)
+					log.Printf("NATS: failed to register the auth callout: %v; retrying in 5s", err)
 					time.Sleep(5 * time.Second)
 					continue
 				}
 				pub, _ := kp.PublicKey()
-				log.Printf("NATS: 节点级认证回调已启用 (issuer=%s, account=%s)", pub, NATSAccount())
+				log.Printf("NATS: per-node auth callout enabled (issuer=%s, account=%s)", pub, NATSAccount())
 				return
 			}
 		}()
@@ -121,7 +121,7 @@ func StartNATSAuthCallout(db *gorm.DB) {
 func handleAuthRequest(db *gorm.DB, kp nkeys.KeyPair, m *nats.Msg) {
 	rc, err := jwt.DecodeAuthorizationRequestClaims(string(m.Data))
 	if err != nil {
-		log.Printf("NATS: 认证请求解析失败: %v", err)
+		log.Printf("NATS: failed to parse auth request: %v", err)
 		return
 	}
 	respond := func(userJWT, errMsg string) {
@@ -131,7 +131,7 @@ func handleAuthRequest(db *gorm.DB, kp nkeys.KeyPair, m *nats.Msg) {
 		resp.Error = errMsg
 		tok, err := resp.Encode(kp)
 		if err != nil {
-			log.Printf("NATS: 认证响应签名失败: %v", err)
+			log.Printf("NATS: failed to sign auth response: %v", err)
 			return
 		}
 		_ = m.Respond([]byte(tok))
@@ -139,19 +139,19 @@ func handleAuthRequest(db *gorm.DB, kp nkeys.KeyPair, m *nats.Msg) {
 	user := rc.ConnectOptions.Username
 	id, ok := parseNodeUser(user)
 	if !ok {
-		log.Printf("NATS: 拒绝未知用户 %q 连接(来源 %s)", user, rc.ClientInformation.Host)
+		log.Printf("NATS: rejected unknown user %q (from %s)", user, rc.ClientInformation.Host)
 		respond("", "unknown user")
 		return
 	}
 	var n ScannerNode
 	if err := db.Select("id", "token").First(&n, id).Error; err != nil {
-		log.Printf("NATS: 拒绝 %s 连接(节点不存在, 来源 %s)", user, rc.ClientInformation.Host)
+		log.Printf("NATS: rejected %s (node does not exist, from %s)", user, rc.ClientInformation.Host)
 		respond("", "node not found")
 		return
 	}
 	sum := sha256.Sum256([]byte(rc.ConnectOptions.Password))
 	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(sum[:])), []byte(n.Token)) != 1 {
-		log.Printf("NATS: 拒绝 %s 连接(Token 不匹配, 来源 %s)", user, rc.ClientInformation.Host)
+		log.Printf("NATS: rejected %s (token mismatch, from %s)", user, rc.ClientInformation.Host)
 		respond("", "bad credentials")
 		return
 	}
@@ -196,7 +196,7 @@ func sysNATS() *nats.Conn {
 	}
 	nc, err := nats.Connect(data.NATSURL(), nats.UserInfo(user, pass), nats.Name("nextassets-sys"), nats.MaxReconnects(-1))
 	if err != nil {
-		log.Printf("NATS: 系统账户连接失败: %v", err)
+		log.Printf("NATS: system account connection failed: %v", err)
 		return nil
 	}
 	sysConn = nc
@@ -255,7 +255,7 @@ func KickNodeConnections(id uint) int {
 			}
 		}
 	}
-	log.Printf("NATS: 已断开节点 %s 的 %d 个连接", user, kicked)
+	log.Printf("NATS: disconnected %[2]d connection(s) of node %[1]s", user, kicked)
 	return kicked
 }
 

@@ -29,7 +29,7 @@ var frontendFS embed.FS
 func serveFrontendIndex(c *gin.Context, fsys *embed.FS) {
 	content, err := fsys.ReadFile("dict/index.html")
 	if err != nil {
-		c.JSON(500, gin.H{"error": "无法读取前端文件"})
+		c.JSON(500, gin.H{"error": "Cannot read the frontend files"})
 		return
 	}
 	c.Header("Content-Type", "text/html; charset=utf-8")
@@ -64,26 +64,26 @@ func main() {
 
 	config.Init()
 	if err := data.PingRedis(); err != nil {
-		panic("Redis 连接失败: " + err.Error())
+		panic("Redis connection failed: " + err.Error())
 	}
 	db, err := data.InitMySQL()
 	if err != nil {
-		panic("数据库连接失败: " + err.Error())
+		panic("Database connection failed: " + err.Error())
 	}
 
 	// 检查数据库连接
 	if err := data.CheckDatabaseConnection(db); err != nil {
-		panic("数据库连接检查失败: " + err.Error())
+		panic("Database connection check failed: " + err.Error())
 	}
 
 	// 初始化数据库表结构
 	if err := data.InitDatabase(db); err != nil {
-		panic("数据库初始化失败: " + err.Error())
+		panic("Database initialization failed: " + err.Error())
 	}
 
 	// 分布式扫描：节点/任务表迁移（biz/node 模型，避免 db 包导入环）
 	if err := node.EnsureNodeTables(db); err != nil {
-		panic("扫描节点表初始化失败: " + err.Error())
+		panic("Scanner node table initialization failed: " + err.Error())
 	}
 
 	// NATS 连接（后台重试，失败不 panic）
@@ -100,7 +100,7 @@ func main() {
 	// 管理员账号与会话签名密钥
 	authSvc, err := auth.Init(db)
 	if err != nil {
-		panic("登录模块初始化失败: " + err.Error())
+		panic("Auth module initialization failed: " + err.Error())
 	}
 
 	if os.Getenv("GIN_MODE") == "" {
@@ -181,18 +181,18 @@ func main() {
 	// 为assets目录创建子文件系统
 	assetsFS, err := fs.Sub(frontendFS, "dict/assets")
 	if err != nil {
-		panic("无法加载assets文件: " + err.Error())
+		panic("Cannot load the assets files: " + err.Error())
 	}
 
 	imgFS, err := fs.Sub(frontendFS, "dict/img")
 	if err != nil {
-		panic("无法加载assets文件: " + err.Error())
+		panic("Cannot load the assets files: " + err.Error())
 	}
 
 	// 为flags目录创建子文件系统
 	flagsFS, err := fs.Sub(frontendFS, "dict/flags")
 	if err != nil {
-		panic("无法加载flags文件: " + err.Error())
+		panic("Cannot load the flags files: " + err.Error())
 	}
 
 	r.StaticFS("/img", http.FS(imgFS))
@@ -222,7 +222,7 @@ func main() {
 	r.GET("/", func(c *gin.Context) {
 		content, err := frontendFS.ReadFile("dict/index.html")
 		if err != nil {
-			c.JSON(500, gin.H{"error": "无法读取前端文件"})
+			c.JSON(500, gin.H{"error": "Cannot read the frontend files"})
 			return
 		}
 		c.Header("Content-Type", "text/html; charset=utf-8")
@@ -242,7 +242,7 @@ func main() {
 		// 其他所有路径都返回前端页面（支持前端路由）
 		content, err := frontendFS.ReadFile("dict/index.html")
 		if err != nil {
-			c.JSON(500, gin.H{"error": "无法读取前端文件"})
+			c.JSON(500, gin.H{"error": "Cannot read the frontend files"})
 			return
 		}
 		c.Header("Content-Type", "text/html; charset=utf-8")
@@ -251,12 +251,12 @@ func main() {
 
 	host := config.Get().Server.Host
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	log.Printf("服务器监听: http://%s (NEXTASSETS_SERVER_HOST / NEXTASSETS_SERVER_PORT 可修改)", addr)
+	log.Printf("Server listening on http://%s (change with NEXTASSETS_SERVER_HOST / NEXTASSETS_SERVER_PORT)", addr)
 	if host == "0.0.0.0" || host == "::" || host == "" {
-		log.Printf("提示: 平台监听所有网卡,请确认防火墙只放行可信来源")
+		log.Printf("Notice: the platform listens on all interfaces; make sure the firewall only allows trusted sources")
 	}
 	if err := r.Run(addr); err != nil {
-		log.Fatalf("服务启动失败: %v", err)
+		log.Fatalf("server failed to start: %v", err)
 	}
 }
 

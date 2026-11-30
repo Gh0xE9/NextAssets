@@ -31,7 +31,7 @@ func BruteSubdomains(domain string, subDict []string) (map[string]string, error)
 		if err == nil && len(ips) > 0 {
 			result[subdomain] = ips[0]
 			// 打印爆破成功的数据
-			println("爆破成功:", subdomain, "->", ips[0])
+			println("Credential check succeeded:", subdomain, "->", ips[0])
 		}
 	}
 	return result, nil
@@ -54,9 +54,9 @@ func BruteSubdomainsConcurrent(domain string, subDict []string, concurrency int)
 				mu.Lock()
 				result[subdomain] = ips[0]
 				mu.Unlock()
-				println("爆破成功:", subdomain, "->", ips[0])
+				println("Credential check succeeded:", subdomain, "->", ips[0])
 			} else {
-				println("爆破失败:", subdomain)
+				println("Credential check failed:", subdomain)
 			}
 			<-sem // 释放并发槽
 		}(sub)

@@ -1,23 +1,23 @@
 #!/bin/bash
 
-echo "🚀 启动 NextAssets 后端服务..."
+echo "Starting the NextAssets backend..."
 
-# 检查前端文件是否存在
+# check that the frontend files exist
 if [ ! -f "./dict/index.html" ]; then
-    echo "❌ 错误：前端文件不存在！"
-    echo "请确保 dict/index.html 文件存在"
+    echo "Error: frontend files not found."
+    echo "Make sure dict/index.html exists."
     exit 1
 fi
 
 if [ ! -d "./dict/assets" ]; then
-    echo "❌ 错误：前端资源目录不存在！"
-    echo "请确保 dict/assets 目录存在"
+    echo "Error: frontend asset directory not found."
+    echo "Make sure the dict/assets directory exists."
     exit 1
 fi
 
-echo "✅ 前端文件检查通过"
-echo "📁 前端文件目录: ./dict/"
-echo "🌐 服务器将在 http://localhost:8080 启动"
+echo "Frontend files OK"
+echo "Frontend directory: ./dict/"
+echo "The server will start on http://localhost:8080"
 
-# 启动后端服务
+# start the backend
 go run main.go 

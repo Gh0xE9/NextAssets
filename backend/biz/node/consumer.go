@@ -69,7 +69,7 @@ func StartConsumers(db *gorm.DB) {
 				continue
 			}
 			if err := startResultConsumer(db, js); err != nil {
-				log.Printf("启动结果消费者失败: %v，5秒后重试", err)
+				log.Printf("failed to start the result consumer: %v; retrying in 5s", err)
 				time.Sleep(5 * time.Second)
 				continue
 			}
@@ -84,7 +84,7 @@ func StartConsumers(db *gorm.DB) {
 				continue
 			}
 			if err := startHeartbeatConsumer(db, js); err != nil {
-				log.Printf("启动心跳消费者失败: %v，5秒后重试", err)
+				log.Printf("failed to start the heartbeat consumer: %v; retrying in 5s", err)
 				time.Sleep(5 * time.Second)
 				continue
 			}
@@ -112,14 +112,14 @@ func startResultConsumer(db *gorm.DB, js jetstream.JetStream) error {
 	if err != nil {
 		return err
 	}
-	log.Println("scan.results 消费者已启动")
+	log.Println("scan.results consumer started")
 	return nil
 }
 
 func handleResult(db *gorm.DB, msg jetstream.Msg) {
 	var env resultEnvelope
 	if err := json.Unmarshal(msg.Data(), &env); err != nil {
-		log.Printf("解析结果信封失败: %v", err)
+		log.Printf("failed to parse result envelope: %v", err)
 		_ = msg.Ack()
 		return
 	}
@@ -130,12 +130,12 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		Attempt int
 	}
 	if err := db.Model(&ScanTask{}).Select("status", "node_id", "attempt").Where("id = ?", env.TaskID).Take(&task).Error; err != nil {
-		log.Printf("丢弃结果:任务 %d 不存在 (node=%d)", env.TaskID, env.NodeID)
+		log.Printf("dropped result: task %d does not exist (node=%d)", env.TaskID, env.NodeID)
 		_ = msg.Ack()
 		return
 	}
 	if task.NodeID == nil || *task.NodeID != env.NodeID {
-		log.Printf("丢弃结果:任务 %d 不属于节点 %d", env.TaskID, env.NodeID)
+		log.Printf("dropped result: task %d does not belong to node %d", env.TaskID, env.NodeID)
 		_ = msg.Ack()
 		return
 	}
@@ -143,17 +143,17 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 	// 节点级凭据模式下拒绝旧格式主题
 	if sn, ok := subjectNode(msg.Subject()); ok {
 		if sn != env.NodeID {
-			log.Printf("丢弃结果:主题 %s 与信封节点 %d 不一致", msg.Subject(), env.NodeID)
+			log.Printf("dropped result: subject %s does not match envelope node %d", msg.Subject(), env.NodeID)
 			_ = msg.Ack()
 			return
 		}
 	} else if PerNodeNATS() {
-		log.Printf("丢弃结果:节点级凭据模式下不接受旧主题 %s", msg.Subject())
+		log.Printf("dropped result: legacy subject %s is not accepted in per-node credential mode", msg.Subject())
 		_ = msg.Ack()
 		return
 	}
 	if !validSig(nodeKeyHash(db, env.NodeID), envelopeSigningString(env.Type, env.TaskID, env.NodeID, env.Ts, env.Attempt, env.Data), env.Sig) {
-		log.Printf("丢弃结果:任务 %d 的信封签名校验失败 (node=%d, type=%s)", env.TaskID, env.NodeID, env.Type)
+		log.Printf("dropped result: envelope signature check failed for task %d (node=%d, type=%s)", env.TaskID, env.NodeID, env.Type)
 		_ = msg.Ack()
 		return
 	}
@@ -191,7 +191,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		if err := json.Unmarshal(env.Data, &vuln); err == nil {
 			vuln.ID = 0
 			if err := db.Create(&vuln).Error; err != nil {
-				log.Printf("写入漏洞失败(task=%d): %v", env.TaskID, err)
+				log.Printf("failed to store vulnerability (task=%d): %v", env.TaskID, err)
 			} else {
 				linkVulnTask(db, vuln.ID, env.TaskID)
 			}
@@ -215,8 +215,8 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 			addCheckpoint(db, env.TaskID, cp.Key)
 		}
 	case "paused":
-		db.Model(&ScanTask{}).Where("id = ? AND status = ?", env.TaskID, "paused").Update("result_summary", "已暂停,可从断点继续")
-		taskLog(db, env.TaskID, "节点已停止执行,断点已保存")
+		db.Model(&ScanTask{}).Where("id = ? AND status = ?", env.TaskID, "paused").Update("result_summary", "Paused; can resume from the checkpoint")
+		taskLog(db, env.TaskID, "The node stopped execution; checkpoint saved")
 	case "status":
 		var sd statusData
 		if err := json.Unmarshal(env.Data, &sd); err == nil {
@@ -271,7 +271,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 			Updates(map[string]interface{}{"status": "failed", "error": errMsg, "finished_at": &now})
 		InvalidateDashboardCache()
 	default:
-		log.Printf("未知结果类型: %s (task=%d)", env.Type, env.TaskID)
+		log.Printf("unknown result type: %s (task=%d)", env.Type, env.TaskID)
 	}
 	_ = msg.Ack()
 }
@@ -279,7 +279,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 	var asset model.Asset
 	if err := json.Unmarshal(env.Data, &asset); err != nil {
-		log.Printf("解析资产数据失败(task=%d): %v", env.TaskID, err)
+		log.Printf("failed to parse asset data (task=%d): %v", env.TaskID, err)
 		return
 	}
 	asset.ID = 0
@@ -297,7 +297,7 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 		asset.Note = existing.Note
 		asset.Tags = mergeTags(existing.Tags, asset.Tags)
 		if err := db.Save(&asset).Error; err != nil {
-			log.Printf("更新资产失败(hash=%s): %v", asset.Hash, err)
+			log.Printf("failed to update asset (hash=%s): %v", asset.Hash, err)
 		}
 		recordIngestChanges(db, env.TaskID, &existing, &asset)
 		linkAssetTask(db, asset.ID, env.TaskID)
@@ -305,7 +305,7 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 		return
 	}
 	if err := db.Create(&asset).Error; err != nil {
-		log.Printf("写入资产失败(hash=%s): %v", asset.Hash, err)
+		log.Printf("failed to store asset (hash=%s): %v", asset.Hash, err)
 	} else {
 		recordIngestChanges(db, env.TaskID, nil, &asset)
 		linkAssetTask(db, asset.ID, env.TaskID)
@@ -328,24 +328,24 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 	_, err = consumer.Consume(func(msg jetstream.Msg) {
 		var hb heartbeatPayload
 		if err := json.Unmarshal(msg.Data(), &hb); err != nil {
-			log.Printf("解析心跳失败: %v", err)
+			log.Printf("failed to parse heartbeat: %v", err)
 			_ = msg.Ack()
 			return
 		}
 		var node ScannerNode
 		if err := db.First(&node, hb.NodeID).Error; err != nil {
-			log.Printf("心跳来自未知节点: %d", hb.NodeID)
+			log.Printf("heartbeat from unknown node: %d", hb.NodeID)
 			_ = msg.Ack()
 			return
 		}
 		if !validSig(node.Token, heartbeatSigningString(&hb), hb.Sig) {
-			log.Printf("节点 %d 心跳签名校验失败(token 不匹配或 agent 版本过旧)", hb.NodeID)
+			log.Printf("node %d heartbeat signature check failed (token mismatch or outdated agent)", hb.NodeID)
 			_ = msg.Ack()
 			return
 		}
 		// 防重放:心跳时间与平台时间相差超过 5 分钟视为无效
 		if ts, err := time.Parse(time.RFC3339, hb.Ts); err != nil || time.Since(ts) > 5*time.Minute || time.Until(ts) > 5*time.Minute {
-			log.Printf("节点 %d 心跳时间戳无效或时钟偏差过大: %s", hb.NodeID, hb.Ts)
+			log.Printf("node %d heartbeat timestamp invalid or clock skew too large: %s", hb.NodeID, hb.Ts)
 			_ = msg.Ack()
 			return
 		}
@@ -372,7 +372,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 			updates["engines"] = hb.Engines
 		}
 		if err := db.Model(&node).Updates(updates).Error; err != nil {
-			log.Printf("更新节点心跳失败: %v", err)
+			log.Printf("failed to update node heartbeat: %v", err)
 		}
 		// 每次心跳都补发该节点所有已取消任务的取消通知:
 		// agent 重启后内存取消集合为空,重投的已取消任务会占槽执行——心跳补发让它们立即中止
@@ -398,7 +398,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 	if err != nil {
 		return err
 	}
-	log.Println("nodes.heartbeat 消费者已启动")
+	log.Println("nodes.heartbeat consumer started")
 	return nil
 }
 
@@ -413,14 +413,14 @@ func startNodeSweeper(db *gorm.DB) {
 		if err := db.Model(&ScannerNode{}).
 			Where("status = ? AND last_heartbeat IS NOT NULL AND last_heartbeat < ?", "online", threshold).
 			Update("status", "offline").Error; err != nil {
-			log.Printf("节点离线扫描失败: %v", err)
+			log.Printf("offline-node sweep failed: %v", err)
 		}
 		interruptNodeTasks(db, goingOffline)
 		// 超时无心跳且从未上线的节点标记 offline
 		if err := db.Model(&ScannerNode{}).
 			Where("status = ? AND last_heartbeat IS NULL AND updated_at < ?", "unknown", threshold).
 			Update("status", "offline").Error; err != nil {
-			log.Printf("节点离线扫描失败: %v", err)
+			log.Printf("offline-node sweep failed: %v", err)
 		}
 	}
 }

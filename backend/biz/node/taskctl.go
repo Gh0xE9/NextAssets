@@ -63,16 +63,16 @@ func taskLog(db *gorm.DB, taskID uint, msg string) {
 func (p *Publisher) PauseTask(id uint) (*ScanTask, error) {
 	var task ScanTask
 	if err := p.db.First(&task, id).Error; err != nil {
-		return nil, fmt.Errorf("任务不存在")
+		return nil, fmt.Errorf("Task not found")
 	}
 	if !inList(task.Status, pausableStatus) {
-		return &task, fmt.Errorf("当前状态(%s)不能暂停", task.Status)
+		return &task, fmt.Errorf("cannot pause in state %s", task.Status)
 	}
 	if err := p.db.Model(&task).Updates(map[string]any{"status": "paused", "next_retry_at": nil}).Error; err != nil {
 		return nil, err
 	}
 	publishControl(task.NodeID, task.ID, "pause", task.Attempt)
-	taskLog(p.db, task.ID, fmt.Sprintf("任务已暂停(第 %d 次执行,已完成 %d 个目标)", task.Attempt, task.DoneTargets))
+	taskLog(p.db, task.ID, fmt.Sprintf("Task paused (attempt %d, %d targets done)", task.Attempt, task.DoneTargets))
 	task.Status = "paused"
 	return &task, nil
 }
@@ -82,10 +82,10 @@ func (p *Publisher) PauseTask(id uint) (*ScanTask, error) {
 func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 	var task ScanTask
 	if err := p.db.First(&task, id).Error; err != nil {
-		return nil, fmt.Errorf("任务不存在")
+		return nil, fmt.Errorf("Task not found")
 	}
 	if !inList(task.Status, resumableStatus) {
-		return &task, fmt.Errorf("当前状态(%s)不能恢复", task.Status)
+		return &task, fmt.Errorf("cannot resume in state %s", task.Status)
 	}
 	node, err := p.pickResumeNode(task.NodeID)
 	if err != nil {
@@ -123,7 +123,7 @@ func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 	body, _ := json.Marshal(payload)
 	js := p.jetstreamJS()
 	if js == nil {
-		return &task, fmt.Errorf("NATS 未连接")
+		return &task, fmt.Errorf("NATS is not connected")
 	}
 	// 先让旧执行停下(旧节点可能仍在跑 / 消息仍在队列)
 	publishControl(oldNode, task.ID, "supersede", oldAttempt)
@@ -138,14 +138,14 @@ func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := js.Publish(ctx, fmt.Sprintf("scan.tasks.%d", node.ID), body); err != nil {
-		p.db.Model(&task).Updates(map[string]any{"status": "interrupted", "error": "下发失败: " + err.Error()})
-		return nil, fmt.Errorf("下发任务到节点失败: %v", err)
+		p.db.Model(&task).Updates(map[string]any{"status": "interrupted", "error": "Dispatch failed: " + err.Error()})
+		return nil, fmt.Errorf("failed to dispatch task to node: %v", err)
 	}
-	label := map[string]string{"manual": "手动恢复", "retry": "失败自动重试", "auto": "中断自动续扫"}[reason]
+	label := map[string]string{"manual": "Manual resume", "retry": "Automatic retry", "auto": "Automatic resume after interruption"}[reason]
 	if label == "" {
 		label = reason
 	}
-	taskLog(p.db, task.ID, fmt.Sprintf("%s:第 %d 次执行,节点 %s,跳过已完成目标 %d 个", label, attempt, node.Name, len(skip)))
+	taskLog(p.db, task.ID, fmt.Sprintf("%s: attempt %d on node %s, skipping %d completed targets", label, attempt, node.Name, len(skip)))
 	p.db.First(&task, id)
 	return &task, nil
 }
@@ -158,7 +158,7 @@ func (p *Publisher) pickResumeNode(prefer *uint) (*ScannerNode, error) {
 		}
 	}
 	if err := p.db.Where("status = ?", "online").Order("active_tasks ASC, id ASC").First(&n).Error; err != nil {
-		return nil, fmt.Errorf("没有在线节点可用")
+		return nil, fmt.Errorf("no online node available")
 	}
 	return &n, nil
 }
@@ -194,7 +194,8 @@ func addCheckpoint(db *gorm.DB, taskID uint, key string) {
 
 // scheduleRetry 失败时按设置决定是否进入 retry_wait,返回 true 表示已安排重试
 func scheduleRetry(db *gorm.DB, taskID uint, errMsg string) bool {
-	if errMsg == "cancelled" || strings.Contains(errMsg, "端口参数错误") || strings.Contains(errMsg, "未知引擎") {
+	if errMsg == "cancelled" || strings.Contains(errMsg, "invalid port parameter") || strings.Contains(errMsg, "unknown engine") ||
+		strings.Contains(errMsg, "端口参数错误") || strings.Contains(errMsg, "未知引擎") {
 		return false
 	}
 	var t ScanTask
@@ -217,7 +218,7 @@ func scheduleRetry(db *gorm.DB, taskID uint, errMsg string) bool {
 	db.Model(&ScanTask{}).Where("id = ?", taskID).Updates(map[string]any{
 		"status": "retry_wait", "error": errMsg, "retry_count": t.RetryCount + 1, "next_retry_at": &next,
 	})
-	taskLog(db, taskID, fmt.Sprintf("执行失败: %s;%s 后第 %d/%d 次自动重试(从断点继续)", errMsg, delay, t.RetryCount+1, max))
+	taskLog(db, taskID, fmt.Sprintf("Failed: %s; automatic retry %[3]d/%[4]d in %[2]s (from checkpoint)", errMsg, delay, t.RetryCount+1, max))
 	return true
 }
 
@@ -226,7 +227,7 @@ func markInterrupted(db *gorm.DB, t *ScanTask, why string) {
 	res := db.Model(&ScanTask{}).Where("id = ? AND status IN ? AND attempt = ?", t.ID, []string{"dispatched", "running"}, t.Attempt).
 		Updates(map[string]any{"status": "interrupted", "error": why})
 	if res.RowsAffected > 0 {
-		taskLog(db, t.ID, "任务中断: "+why+fmt.Sprintf("(已完成 %d 个目标,可从断点继续)", t.DoneTargets))
+		taskLog(db, t.ID, "Task interrupted: "+why+fmt.Sprintf(" (%d targets done; can resume from checkpoint)", t.DoneTargets))
 	}
 }
 
@@ -244,7 +245,7 @@ func checkMissingTasks(db *gorm.DB, nodeID uint, reported []string) {
 			a = 1
 		}
 		if !running[fmt.Sprintf("%d:%d", tasks[i].ID, a)] {
-			markInterrupted(db, &tasks[i], "节点心跳中没有该任务(节点可能已重启)")
+			markInterrupted(db, &tasks[i], "the node heartbeat no longer lists this task (the node may have restarted)")
 		}
 	}
 }
@@ -257,7 +258,7 @@ func interruptNodeTasks(db *gorm.DB, nodeIDs []uint) {
 	var tasks []ScanTask
 	db.Select("id", "attempt", "done_targets").Where("node_id IN ? AND status IN ?", nodeIDs, []string{"dispatched", "running"}).Find(&tasks)
 	for i := range tasks {
-		markInterrupted(db, &tasks[i], "执行节点离线")
+		markInterrupted(db, &tasks[i], "the executing node went offline")
 	}
 }
 
