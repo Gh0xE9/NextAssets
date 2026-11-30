@@ -25,6 +25,7 @@ import {
 import { ClusterOutlined, PlusOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import type { AxiosError } from "axios";
 import { parseTargets, summarizeTargets, validTargetValues } from "../utils/parseTargets";
+import { listFscanOpts, listPassiveJobs, resolvePassiveTargets, type FscanField, type PassiveJob } from "../api/passive";
 import {
   type DistProject,
   type DistScanTask,
@@ -106,11 +107,12 @@ function engineTag(engine?: string) {
 export interface TaskCreateModalProps {
   open: boolean;
   onClose: () => void;
-  
   fixedProjectId?: number | string | null;
+  /** Prefill target textarea (from Passive Mapping "scan selected/all"). */
+  initialTargets?: string;
 }
 
-function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps) {
+function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: TaskCreateModalProps) {
   const [nodes, setNodes] = useState<ScanNode[]>([]);
   const [projects, setProjects] = useState<DistProject[]>([]);
 
@@ -146,7 +148,17 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [fscanWt, setFscanWt] = useState<number | null>(5);
   const [fscanProxy, setFscanProxy] = useState("");
   const [fscanPocname, setFscanPocname] = useState("");
-  
+  const [fscanFields, setFscanFields] = useState<FscanField[]>([]);
+  const [fscanValues, setFscanValues] = useState<Record<string, string>>({
+    "-nobr": "true",
+    "-nopoc": "true",
+    "-wt": "5",
+    "-m": "all",
+  });
+  const [passiveJobs, setPassiveJobs] = useState<PassiveJob[]>([]);
+  const [importJobId, setImportJobId] = useState<number | null>(null);
+  const [importing, setImporting] = useState(false);
+
   const [projectId, setProjectId] = useState<number | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
@@ -168,6 +180,18 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         setProjects(Array.isArray(res.data?.list) ? res.data.list : []);
       } catch (err) {
         console.error($t("加载项目失败"), err);
+      }
+      try {
+        const res = await listFscanOpts();
+        setFscanFields(Array.isArray(res.data?.fields) ? res.data.fields : []);
+      } catch (err) {
+        console.error($t("加载 fscan 参数失败"), err);
+      }
+      try {
+        const res = await listPassiveJobs(50, 0);
+        setPassiveJobs(Array.isArray(res.data?.items) ? res.data.items : []);
+      } catch {
+        setPassiveJobs([]);
       }
     })();
   }, [open]);
@@ -200,7 +224,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setStep(0);
     setTaskName("");
     setTaskNameTouched(false);
-    setTargetsText("");
+    setTargetsText(initialTargets?.trim() || "");
     setEngine("nextassets");
     setPortMode($t("常用Web 80,443,8080,8443"));
     setCustomPorts([]);
@@ -213,6 +237,8 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setFscanMode("all");
     setFscanNobr(false);
     setFscanNopoc(false);
+    setFscanValues({ "-nobr": "true", "-nopoc": "true", "-wt": "5", "-m": "all" });
+    setImportJobId(null);
     setFscanNp(false);
     setFscanWt(5);
     setFscanProxy("");
@@ -255,7 +281,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     return () => {
       cancelled = true;
     };
-  }, [open, fixedProjectId]);
+  }, [open, fixedProjectId, initialTargets]);
 
   const addPortChip = () => {
     const raw = portInput.trim();
@@ -337,15 +363,18 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     }
     const fscanOpts: Record<string, string> =
       engine === "fscan"
-        ? {
-            "-m": fscanMode,
-            ...(fscanNobr ? { "-nobr": "" } : {}),
-            ...(fscanNopoc ? { "-nopoc": "" } : {}),
-            ...(fscanNp ? { "-np": "" } : {}),
-            ...(fscanWt != null ? { "-wt": String(fscanWt) } : {}),
-            ...(fscanProxy.trim() ? { "-proxy": fscanProxy.trim() } : {}),
-            ...(fscanPocname.trim() ? { "-pocname": fscanPocname.trim() } : {}),
-          }
+        ? Object.fromEntries(
+            Object.entries(fscanValues).filter(([k, v]) => {
+              if (!v) return false;
+              if (k === "-m" && v === "all") return false;
+              return true;
+            }).map(([k, v]) => {
+              // switches often stored as "true"; agent accepts empty or true
+              const field = fscanFields.find((f) => f.key === k);
+              if (field?.type === "switch") return [k, v === "true" || v === "" ? "true" : v];
+              return [k, v];
+            })
+          )
         : {};
     try {
       setSubmitting(true);
@@ -419,18 +448,71 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
       {}
       {step === 0 && (
         <>
+          {passiveJobs.length > 0 && (
+            <div style={{ marginBottom: 12 }}>
+              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
+                {$t("从被动测绘导入")}
+              </Text>
+              <Space wrap>
+                <Select
+                  showSearch
+                  optionFilterProp="label"
+                  style={{ minWidth: 280 }}
+                  placeholder={$t("选择已拉取的测绘任务")}
+                  value={importJobId ?? undefined}
+                  onChange={(v) => setImportJobId(v)}
+                  options={passiveJobs.map((j) => ({
+                    value: j.id,
+                    label: `#${j.id} ${j.name || j.platforms} (${j.actual}/${j.requested})`,
+                  }))}
+                  allowClear
+                />
+                <Button
+                  loading={importing}
+                  disabled={!importJobId}
+                  onClick={async () => {
+                    if (!importJobId) return;
+                    setImporting(true);
+                    try {
+                      const res = await resolvePassiveTargets({ job_id: importJobId, all: true });
+                      const lines = res.data.targets || [];
+                      if (!lines.length) {
+                        message.warning($t("该任务没有可导入的 URL / IP / 域名"));
+                        return;
+                      }
+                      setTargetsText((prev) => {
+                        const exist = new Set(prev.split(/\r?\n/).map((s) => s.trim()).filter(Boolean));
+                        for (const line of lines) exist.add(line);
+                        return Array.from(exist).join("\n");
+                      });
+                      message.success($t("已导入 {0} 条目标", lines.length));
+                    } catch (err) {
+                      reportError(err);
+                    } finally {
+                      setImporting(false);
+                    }
+                  }}
+                >
+                  {$t("导入全部资产")}
+                </Button>
+              </Space>
+            </div>
+          )}
           <TextArea
             rows={7}
             value={targetsText}
             onChange={(e) => setTargetsText(e.target.value)}
             placeholder={
-              $t("支持混合粘贴，每行一个，自动识别：\n192.168.1.0/24 （网段）\n10.0.0.1 （IP）\nexample.com （域名）\nhttps://example.com/path （URL，自动提取域名）")
+              $t("支持混合粘贴，每行一个：\n192.168.1.0/24 （网段，按 CIDR 拆分）\n10.0.0.1 （单 IP）\nexample.com （域名）\nhttps://example.com/path （URL）")
             }
           />
           {targetsText.trim() !== "" && (
             <Card size="small" style={{ marginTop: 12 }} title={$t("目标解析预览")}>
               <Row gutter={[16, 12]}>
-                <Col xs={12} sm={8} md={6}>
+                <Col xs={12} sm={8} md={4}>
+                  <Statistic title={$t("URL 个数")} value={targetSummary.urls ?? 0} valueStyle={{ fontSize: 20 }} />
+                </Col>
+                <Col xs={12} sm={8} md={4}>
                   <Statistic title={$t("IP 个数")} value={targetSummary.ips} valueStyle={{ fontSize: 20 }} />
                 </Col>
                 <Col xs={12} sm={8} md={6}>
@@ -608,62 +690,91 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
           {engine === "fscan" && (
             <>
               <Divider plain>{$t("fscan 引擎")}</Divider>
-              <Row gutter={[16, 12]}>
-                <Col xs={24} sm={12} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("扫描模式（-m）")}</Text>
-                  <Select
-                    style={{ width: "100%" }}
-                    value={fscanMode}
-                    onChange={(v) => setFscanMode(v)}
-                    options={FSCAN_MODES}
-                  />
-                </Col>
-                <Col xs={24} sm={12} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("Web 超时（wt，秒）")}</Text>
-                  <InputNumber
-                    style={{ width: "100%" }}
-                    min={1}
-                    max={600}
-                    value={fscanWt ?? undefined}
-                    onChange={(v) => setFscanWt(v)}
-                  />
-                </Col>
-                <Col xs={24} sm={12} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("代理（proxy，可选）")}</Text>
-                  <Input
-                    value={fscanProxy}
-                    onChange={(e) => setFscanProxy(e.target.value)}
-                    placeholder={$t("例如 http://127.0.0.1:8080")}
-                  />
-                </Col>
-              </Row>
-              <Row gutter={[16, 12]} style={{ marginTop: 12 }}>
-                <Col xs={24} md={8}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("POC 名称过滤（pocname，可选）")}</Text>
-                  <Input
-                    value={fscanPocname}
-                    onChange={(e) => setFscanPocname(e.target.value)}
-                    placeholder={$t("例如 shiro")}
-                  />
-                </Col>
-                <Col xs={24} md={16}>
-                  <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("开关组")}</Text>
-                  <Space wrap size={16}>
-                    <span>
-                      <Text style={{ marginRight: 8 }}>{$t("禁用爆破 -nobr")}</Text>
-                      <Switch size="small" checked={fscanNobr} onChange={setFscanNobr} />
-                    </span>
-                    <span>
-                      <Text style={{ marginRight: 8 }}>{$t("禁用POC -nopoc")}</Text>
-                      <Switch size="small" checked={fscanNopoc} onChange={setFscanNopoc} />
-                    </span>
-                    <span>
-                      <Text style={{ marginRight: 8 }}>{$t("禁用ping -np")}</Text>
-                      <Switch size="small" checked={fscanNp} onChange={setFscanNp} />
-                    </span>
-                  </Space>
-                </Col>
-              </Row>
+              {(() => {
+                const groups: Record<string, typeof fscanFields> = {};
+                for (const f of fscanFields) {
+                  (groups[f.group || "other"] ||= []).push(f);
+                }
+                const order = Object.keys(groups);
+                const setVal = (key: string, value: string) =>
+                  setFscanValues((prev) => ({ ...prev, [key]: value }));
+                return order.map((group) => (
+                  <div key={group} style={{ marginBottom: 12 }}>
+                    <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
+                      {group}
+                    </Text>
+                    <Row gutter={[16, 12]}>
+                      {groups[group].map((f) => (
+                        <Col key={f.key} xs={24} sm={12} md={f.type === "switch" ? 8 : 8}>
+                          {f.type === "switch" ? (
+                            <Space>
+                              <Text>{f.label || f.key}</Text>
+                              <Switch
+                                size="small"
+                                checked={fscanValues[f.key] === "true" || fscanValues[f.key] === ""}
+                                onChange={(v) => setVal(f.key, v ? "true" : "")}
+                              />
+                            </Space>
+                          ) : f.type === "number" ? (
+                            <>
+                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
+                                {f.label || f.key}
+                              </Text>
+                              <InputNumber
+                                style={{ width: "100%" }}
+                                min={f.min}
+                                max={f.max}
+                                value={fscanValues[f.key] ? Number(fscanValues[f.key]) : undefined}
+                                onChange={(v) => setVal(f.key, v == null ? "" : String(v))}
+                                placeholder={f.placeholder}
+                              />
+                            </>
+                          ) : f.type === "select" ? (
+                            <>
+                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
+                                {f.label || f.key}
+                              </Text>
+                              <Select
+                                style={{ width: "100%" }}
+                                value={fscanValues[f.key] || f.default || undefined}
+                                onChange={(v) => setVal(f.key, v)}
+                                options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
+                                allowClear
+                                placeholder={f.placeholder}
+                              />
+                            </>
+                          ) : f.type === "multi" ? (
+                            <>
+                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
+                                {f.label || f.key}
+                              </Text>
+                              <Select
+                                mode="multiple"
+                                style={{ width: "100%" }}
+                                value={(fscanValues[f.key] || "").split(",").filter(Boolean)}
+                                onChange={(v) => setVal(f.key, v.join(","))}
+                                options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
+                                placeholder={f.placeholder}
+                              />
+                            </>
+                          ) : (
+                            <>
+                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
+                                {f.label || f.key}
+                              </Text>
+                              <Input
+                                value={fscanValues[f.key] || ""}
+                                onChange={(e) => setVal(f.key, e.target.value)}
+                                placeholder={f.placeholder}
+                              />
+                            </>
+                          )}
+                        </Col>
+                      ))}
+                    </Row>
+                  </div>
+                ));
+              })()}
             </>
           )}
         </>
@@ -794,13 +905,13 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
             {engine === "fscan" ? (
               <Descriptions.Item label={$t("fscan 参数")} span={{ xs: 1, sm: 2, md: 3 }}>
                 <Space wrap size={4}>
-                  <Tag color="purple">-m {fscanMode}</Tag>
-                  {fscanNobr && <Tag color="purple">-nobr</Tag>}
-                  {fscanNopoc && <Tag color="purple">-nopoc</Tag>}
-                  {fscanNp && <Tag color="purple">-np</Tag>}
-                  {fscanWt != null && <Tag color="purple">-wt {fscanWt}</Tag>}
-                  {fscanProxy.trim() && <Tag color="purple">-proxy {fscanProxy.trim()}</Tag>}
-                  {fscanPocname.trim() && <Tag color="purple">-pocname {fscanPocname.trim()}</Tag>}
+                  {Object.entries(fscanValues)
+                    .filter(([, v]) => v !== "" && v != null)
+                    .map(([k, v]) => (
+                      <Tag color="purple" key={k}>
+                        {k}{v === "true" ? "" : ` ${v}`}
+                      </Tag>
+                    ))}
                 </Space>
               </Descriptions.Item>
             ) : (

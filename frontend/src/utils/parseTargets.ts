@@ -47,11 +47,14 @@ export function parseTargets(text: string): ParsedTarget[] {
         out.push({ raw, kind: "url", value: raw, invalid: $t("URL 无法解析") });
         continue;
       }
-      const key = `host:${host}`;
+      if (!host) {
+        out.push({ raw, kind: "url", value: raw, invalid: $t("URL 无法解析") });
+        continue;
+      }
+      const key = `url:${raw}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const kind: TargetKind = isIPv4(host) || host.includes("/") ? "ip" : "domain";
-      out.push({ raw, kind, value: host });
+      out.push({ raw, kind: "url", value: raw });
       continue;
     }
 
@@ -69,7 +72,8 @@ export function parseTargets(text: string): ParsedTarget[] {
     }
 
     
-    if (isIPv4(raw)) {
+    if (isIPv4(raw) || (raw.includes(":") && !raw.includes("://"))) {
+      // IPv6 literals contain colons; browser/URL APIs accept them without brackets here.
       if (seen.has(raw)) continue;
       seen.add(raw);
       out.push({ raw, kind: "ip", value: raw });
@@ -91,6 +95,7 @@ export function parseTargets(text: string): ParsedTarget[] {
 }
 
 export function summarizeTargets(parsed: ParsedTarget[]): {
+  urls: number;
   ips: number;
   cidrs: number;
   cidrHosts: number;
@@ -98,20 +103,25 @@ export function summarizeTargets(parsed: ParsedTarget[]): {
   invalid: number;
   totalHosts: number;
 } {
+  let urls = 0;
   let ips = 0;
   let cidrs = 0;
   let cidrHosts = 0;
   let domains = 0;
   let invalid = 0;
   for (const t of parsed) {
-    if (t.invalid) invalid += 1;
-    if (t.kind === "ip") ips += 1;
+    if (t.invalid) {
+      invalid += 1;
+      continue;
+    }
+    if (t.kind === "url") urls += 1;
+    else if (t.kind === "ip") ips += 1;
     else if (t.kind === "cidr") {
       cidrs += 1;
       cidrHosts += t.hosts ?? 0;
     } else if (t.kind === "domain") domains += 1;
   }
-  return { ips, cidrs, cidrHosts, domains, invalid, totalHosts: ips + cidrHosts + domains };
+  return { urls, ips, cidrs, cidrHosts, domains, invalid, totalHosts: urls + ips + cidrHosts + domains };
 }
 
 export function validTargetValues(parsed: ParsedTarget[]): string[] {

@@ -17,6 +17,7 @@ import (
 	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	"github.com/Gh0xE9/NextAssets/backend/biz/passive"
 	"github.com/Gh0xE9/NextAssets/backend/config"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 	"github.com/Gh0xE9/NextAssets/backend/middleware"
@@ -85,6 +86,9 @@ func main() {
 	
 	if err := node.EnsureNodeTables(db); err != nil {
 		panic("Scanner node table initialization failed: " + err.Error())
+	}
+	if err := passive.EnsureTables(db); err != nil {
+		panic("Passive mapping table initialization failed: " + err.Error())
 	}
 	if err := cloudaccount.Ensure(db); err != nil {
 		panic("Cloud account table initialization failed: " + err.Error())
@@ -175,6 +179,10 @@ func main() {
 
 	autoscaleHandler := v1.NewAutoscaleHandler(db)
 	autoscaleHandler.RegisterRoutes(api.Group("/autoscale"))
+
+	passiveGroup := api.Group("/passive")
+	v1.NewPassiveHandler(db, publisher).RegisterRoutes(passiveGroup)
+	v1.RegisterFscanOpts(api)
 	autoscaleHandler.Start()
 
 	

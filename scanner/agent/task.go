@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -134,6 +135,33 @@ func expandTargets(targets []string) ([]struct {
 	for _, raw := range targets {
 		t := strings.TrimSpace(raw)
 		if t == "" {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(t), "http://") || strings.HasPrefix(strings.ToLower(t), "https://") {
+			u, err := url.Parse(t)
+			if err != nil || u.Hostname() == "" {
+				log.Printf("[agent] cannot parse URL target %s: %v", t, err)
+				continue
+			}
+			host := u.Hostname()
+			if ip := net.ParseIP(host); ip != nil {
+				out = append(out, struct {
+					ip     string
+					domain string
+				}{ip: ip.String()})
+				continue
+			}
+			ips, err := net.LookupHost(host)
+			if err != nil || len(ips) == 0 {
+				log.Printf("[agent] cannot resolve URL host %s: %v", host, err)
+				continue
+			}
+			for _, ip := range ips {
+				out = append(out, struct {
+					ip     string
+					domain string
+				}{ip: ip, domain: host})
+			}
 			continue
 		}
 		if net.ParseIP(t) != nil {

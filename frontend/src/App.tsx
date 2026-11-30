@@ -26,6 +26,7 @@ import {
   InfoCircleOutlined,
   DeploymentUnitOutlined,
   ThunderboltOutlined,
+  CloudDownloadOutlined,
   UserOutlined,
   LogoutOutlined,
   KeyOutlined,
@@ -43,6 +44,7 @@ const PlatformSettingsPage = lazy(() => import("./pages/PlatformSettingsPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const NodeListPage = lazy(() => import("./pages/NodeListPage"));
 const ScanTaskPage = lazy(() => import("./pages/ScanTaskPage"));
+const PassiveMappingPage = lazy(() => import("./pages/PassiveMappingPage"));
 const ProjectDetailPage = lazy(() => import("./pages/ProjectDetailPage"));
 const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage"));
 
@@ -74,6 +76,8 @@ function App() {
       ? "/nodes"
       : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
       ? "/scan-tasks"
+      : location.pathname.startsWith("/passive")
+      ? "/passive"
       : location.pathname.startsWith("/about")
       ? "/about"
       : location.pathname.startsWith("/settings") ||
@@ -85,6 +89,7 @@ function App() {
     () => [
       { key: "/", icon: <HomeOutlined />, text: $t("首页") },
       { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: $t("任务中心") },
+      { key: "/passive", icon: <CloudDownloadOutlined />, text: $t("被动测绘") },
       { key: "/nodes", icon: <DeploymentUnitOutlined />, text: $t("分布式节点") },
       { key: "/projects", icon: <ProjectOutlined />, text: $t("项目管理") },
       { key: "/settings", icon: <SettingOutlined />, text: $t("系统设置") },
@@ -151,6 +156,7 @@ function App() {
     const titles: Record<string, string> = {
       "/": $t("首页"),
       "/scan-tasks": $t("任务中心"),
+      "/passive": $t("被动测绘"),
       "/nodes": $t("分布式节点"),
       "/projects": $t("项目管理"),
       "/settings": $t("系统设置"),
@@ -255,6 +261,7 @@ function App() {
                 <Route path="/changes" element={<AssetChangesPage />} />
                 <Route path="/nodes" element={<NodeListPage />} />
                 <Route path="/scan-tasks" element={<ScanTaskPage />} />
+                <Route path="/passive" element={<PassiveMappingPage />} />
                 <Route path="/settings" element={<PlatformSettingsPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route

@@ -148,8 +148,8 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 
 ### Scanning Engines
 
-- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution) + an embedded fscan engine (POC scanning / brute forcing / fingerprinting / API route extraction / sensitive-info extraction & crawling), freely selectable per task
-- **Target slicing**: large CIDRs (/24+) and multi-target lists are expanded and round-robin sliced across all online nodes — multi-engine, multi-task parallel scanning
+- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution) + an embedded fscan engine (POC scanning / brute forcing / fingerprinting / API route extraction / sensitive-info extraction & crawling), freely selectable per task. fscan flags are exposed as switches, selects and inputs in the task wizard — you do not need to assemble the command line by hand
+- **Target slicing**: mixed targets (URL, IP, domain, or CIDR) are normalized and split; large CIDRs (/24 IPv4, /120 IPv6) and multi-target lists are round-robin sliced across all online nodes — queued, resumed if a node drops, and picked up by autoscale replacement nodes
 - **Unlimited task duration**: tasks run with no time limit by default until completion or manual cancellation; live progress and per-event logs (open ports / services / weak credentials / POC hits) stream back in real time
 
 ### Distributed Architecture
@@ -157,6 +157,11 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 - **Multi-cloud elastic nodes**: save one or more named Tencent Cloud and AWS accounts, then choose which account(s) to use when dispatching scanner nodes; cloud-init installs the scanner automatically and nodes register themselves on boot
 - **Message-driven**: NATS JetStream persistent task queues, node registration / heartbeats / token auth, automatic reconnection and task redelivery on interruption
 - **Adjustable concurrency**: per-node concurrent task count is configurable — multiple tasks and engines run without blocking each other
+
+### Passive mapping
+
+- **FOFA / Hunter / Quake**: in Settings, store official API credentials (encrypted, never echoed). On the Passive mapping page, select one or more platforms, enter your own query syntax, request the match count first, then pull a chosen number of assets to local storage
+- **Same scan pipeline**: import a pull job (or selected rows) into the existing task-create wizard, or dispatch a scan directly from the Passive mapping page. Either path uses the same target normalization, CIDR split, multi-node sharding, queue, and resume flow
 
 ### Data & Visualization
 

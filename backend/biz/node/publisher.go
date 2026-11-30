@@ -6,11 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net"
-	"strings"
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/targets"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 	"github.com/nats-io/nats.go/jetstream"
 	"gorm.io/gorm"
@@ -81,19 +80,10 @@ func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
 		}
 		return &n, nil
 	}
-	if err := p.db.Where("status = ?", "online").Order("id ASC").First(&n).Error; err != nil {
+	if err := p.db.Where("status = ?", "online").Order("active_tasks ASC, id ASC").First(&n).Error; err != nil {
 		return nil, fmt.Errorf("no online node available")
 	}
 	return &n, nil
-}
-
-func incIP(ip net.IP) {
-	for i := len(ip) - 1; i >= 0; i-- {
-		ip[i]++
-		if ip[i] > 0 {
-			break
-		}
-	}
 }
 
 func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
@@ -109,55 +99,33 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 		req.Engine = "nextassets"
 	}
 
-	created := make([]*ScanTask, 0, len(nodes))
-
-	expand := []string{}
-	for _, tgt := range req.Targets {
-		if strings.Contains(tgt, "/") {
-			if _, ipNet, err := net.ParseCIDR(tgt); err == nil {
-				ones, bits := ipNet.Mask.Size()
-				if bits == 32 && ones >= 24 {
-					for ip := ipNet.IP.Mask(ipNet.Mask); ipNet.Contains(ip); incIP(ip) {
-						expand = append(expand, ip.String())
-					}
-					continue
-				}
-			}
+	shards, err := targets.Shard(req.Targets, len(nodes))
+	if err != nil {
+		return nil, err
+	}
+	if len(shards) < 2 {
+		sub := *req
+		if len(shards) == 1 {
+			sub.Targets = shards[0]
 		}
-		expand = append(expand, tgt)
-	}
-	shards := make([][]string, len(nodes))
-	for i, tgt := range expand {
-		shards[i%len(nodes)] = append(shards[i%len(nodes)], tgt)
-	}
-	shardCount := 0
-	for i := range nodes {
-		if len(shards[i]) == 0 {
-			continue
-		}
-		shardCount++
-	}
-	if shardCount < 2 {
-
-		t, err := p.CreateTask(req)
+		t, err := p.CreateTask(&sub)
 		if err != nil {
 			return nil, err
 		}
 		return []*ScanTask{t}, nil
 	}
-	idx := 0
-	for i, n := range nodes {
-		if len(shards[i]) == 0 {
+	created := make([]*ScanTask, 0, len(shards))
+	for i, piece := range shards {
+		if i >= len(nodes) || len(piece) == 0 {
 			continue
 		}
-		idx++
 		sub := *req
-		sub.Targets = shards[i]
+		sub.Targets = piece
 		sub.NodeID = &nodes[i].ID
-		sub.Name = fmt.Sprintf("%s [shard %d/%d @%s]", req.Name, idx, shardCount, n.Name)
+		sub.Name = fmt.Sprintf("%s [shard %d/%d @%s]", req.Name, i+1, len(shards), nodes[i].Name)
 		t, err := p.CreateTask(&sub)
 		if err != nil {
-			return created, fmt.Errorf("shard %d dispatch failed: %v", idx, err)
+			return created, fmt.Errorf("shard %d dispatch failed: %v", i+1, err)
 		}
 		created = append(created, t)
 	}
@@ -165,10 +133,19 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 }
 
 func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
-	node, err := p.pickNode(req.NodeID)
+	node, nodeErr := p.pickNode(req.NodeID)
+
+	normalized, invalid, err := targets.NormalizeForScan(req.Targets)
 	if err != nil {
 		return nil, err
 	}
+	if len(invalid) > 0 && len(normalized) == 0 {
+		return nil, fmt.Errorf("%s", invalid[0].Error)
+	}
+	if len(normalized) == 0 {
+		return nil, fmt.Errorf("no valid targets")
+	}
+	req.Targets = normalized
 
 	if req.ProjectID != nil {
 		var cnt int64
@@ -199,17 +176,39 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 
 	task := &ScanTask{
 		Name:      req.Name,
-		NodeID:    &node.ID,
 		ProjectID: req.ProjectID,
 		Engine:    engine,
 		Targets:   string(targetsJSON),
 		Params:    string(paramsJSON),
 		Status:    "pending",
 	}
+	if node != nil {
+		task.NodeID = &node.ID
+	}
 	if err := p.db.Create(task).Error; err != nil {
 		return nil, fmt.Errorf("failed to create task: %v", err)
 	}
 
+	if node == nil {
+		why := "queued: no online node available"
+		if nodeErr != nil {
+			why = "queued: " + nodeErr.Error()
+		}
+		taskLog(p.db, task.ID, why+". The task starts automatically when a node comes online")
+		task.Error = why
+		return task, nil
+	}
+
+	if err := p.dispatchTask(task, req, node, 1, nil); err != nil {
+		p.db.Model(task).Updates(map[string]any{"status": "pending", "error": "queued: " + err.Error()})
+		taskLog(p.db, task.ID, "Dispatch failed, task left in queue: "+err.Error())
+		task.Status = "pending"
+		return task, nil
+	}
+	return task, nil
+}
+
+func (p *Publisher) dispatchTask(task *ScanTask, req *TaskRequest, node *ScannerNode, attempt int, skip []string) error {
 	payload := taskPayload{
 		TaskID:     task.ID,
 		Name:       req.Name,
@@ -223,27 +222,60 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		DirScan:    req.DirScan,
 		Crawl:      req.Crawl,
 		TimeoutSec: req.TimeoutSec,
-		Engine:     engine,
+		Engine:     req.Engine,
 		FscanOpts:  req.FscanOpts,
-		Attempt:    1,
+		Attempt:    attempt,
+		Skip:       skip,
+	}
+	if payload.Engine == "" {
+		payload.Engine = task.Engine
 	}
 	data, _ := json.Marshal(payload)
-
 	js := p.jetstreamJS()
 	if js == nil {
-		return nil, fmt.Errorf("NATS is not connected; task %d stays pending", task.ID)
+		return fmt.Errorf("NATS is not connected")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if _, err := js.Publish(ctx, fmt.Sprintf("scan.tasks.%d", node.ID), data); err != nil {
-		return nil, fmt.Errorf("failed to dispatch task to node: %v", err)
+		return fmt.Errorf("failed to dispatch task to node: %v", err)
 	}
-
-	if err := p.db.Model(task).Update("status", "dispatched").Error; err != nil {
+	if err := p.db.Model(task).Updates(map[string]any{"status": "dispatched", "node_id": node.ID, "error": ""}).Error; err != nil {
 		log.Printf("failed to mark task %d as dispatched: %v", task.ID, err)
 	}
 	task.Status = "dispatched"
-	return task, nil
+	task.NodeID = &node.ID
+	return nil
+}
+
+// DispatchQueuedPending starts pending tasks that never got a node (or whose
+// original node is gone) once an online node is available.
+func (p *Publisher) DispatchQueuedPending() int {
+	var tasks []ScanTask
+	p.db.Where("status = ? AND node_id IS NULL", "pending").Order("id ASC").Limit(20).Find(&tasks)
+	n := 0
+	for i := range tasks {
+		node, err := p.pickNode(nil)
+		if err != nil {
+			return n
+		}
+		var params TaskParams
+		_ = json.Unmarshal([]byte(tasks[i].Params), &params)
+		var tgts []string
+		_ = json.Unmarshal([]byte(tasks[i].Targets), &tgts)
+		req := &TaskRequest{
+			Name: tasks[i].Name, Targets: tgts, Ports: params.Ports, Threads: params.Threads,
+			Brute: params.Brute, Tags: params.Tags, Screenshot: params.Screenshot,
+			DirScan: params.DirScan, Crawl: params.Crawl, TimeoutSec: params.TimeoutSec,
+			Engine: tasks[i].Engine, FscanOpts: params.FscanOpts, ProjectID: tasks[i].ProjectID,
+		}
+		if err := p.dispatchTask(&tasks[i], req, node, 1, nil); err != nil {
+			continue
+		}
+		taskLog(p.db, tasks[i].ID, "Queued task dispatched to node "+node.Name)
+		n++
+	}
+	return n
 }
 
 func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {

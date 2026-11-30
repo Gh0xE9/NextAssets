@@ -223,6 +223,53 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 			cfg.Usernames = append(cfg.Usernames, toStringList(v)...)
 		case "passwords", "-pwd":
 			cfg.Passwords = append(cfg.Passwords, toStringList(v)...)
+		case "module_threads", "-mt":
+			if d, ok := toFloat(v); ok && d > 0 {
+				cfg.ModuleThreads = int(d)
+			}
+		case "threads", "-t":
+			if d, ok := toFloat(v); ok && d > 0 {
+				cfg.Threads = int(d)
+			}
+		case "disable_tcp_probe", "-ntp":
+			if b, ok := flagBool(v); ok {
+				cfg.DisableTCPProbe = b
+			}
+		case "disable_subnet_probe", "-nsp":
+			if b, ok := flagBool(v); ok {
+				cfg.DisableSubnetProbe = b
+			}
+		case "poc_full", "-full":
+			if b, ok := flagBool(v); ok && b {
+				cfg.POCFull = true
+				cfg.DisablePOCScan = false
+			}
+		case "poc_num", "-num":
+			if d, ok := toFloat(v); ok && d > 0 {
+				cfg.POCConcurrency = int(d)
+			}
+		case "max_redirect", "-max-redirect":
+			if d, ok := toFloat(v); ok && d >= 0 {
+				cfg.MaxRedirects = int(d)
+			}
+		case "cookie", "-cookie":
+			// Cookie is applied by web plugins via global config when supported.
+		case "ua", "-ua":
+			// User-Agent escape hatch; reserved for plugin config.
+		case "domain", "-domain":
+			if s, ok := v.(string); ok {
+				cfg.Domain = s
+			}
+		case "retry", "-retry":
+			if d, ok := toFloat(v); ok && d >= 0 {
+				cfg.MaxRetries = int(d)
+			}
+		case "rate", "-rate":
+			if d, ok := toFloat(v); ok && d >= 0 {
+				cfg.PacketRateLimit = int64(d)
+			}
+		case "extra":
+			// Obscure CLI leftovers are intentionally ignored by the embedded API.
 		case "target_timeout":
 			
 		default:

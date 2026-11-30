@@ -1,6 +1,7 @@
 package utils
 
 import (
+	"fmt"
 	"net"
 )
 
@@ -8,6 +9,10 @@ func ExpandCIDR(cidr string) ([]string, error) {
 	ip, ipnet, err := net.ParseCIDR(cidr)
 	if err != nil {
 		return nil, err
+	}
+	ones, bits := ipnet.Mask.Size()
+	if bits-ones > 16 { // more than 65536 addresses
+		return nil, fmt.Errorf("CIDR %s is too large to expand (max /16 IPv4 or /112 IPv6); split it first", cidr)
 	}
 	var ips []string
 	for ip := ip.Mask(ipnet.Mask); ipnet.Contains(ip); IncIP(ip) {

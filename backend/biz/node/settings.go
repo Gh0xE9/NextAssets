@@ -59,6 +59,11 @@ var settingDefaults = map[string]string{
 	"notify.wecom_webhook":    "",
 	"notify.webhook_url":      "",
 	"notify.webhook_secret":   "",
+
+	"recon.fofa_email": "",
+	"recon.fofa_key":   "",
+	"recon.hunter_key": "",
+	"recon.quake_key":  "",
 }
 
 func GetSetting(db *gorm.DB, key string) string {

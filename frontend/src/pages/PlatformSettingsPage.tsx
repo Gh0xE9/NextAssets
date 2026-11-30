@@ -25,6 +25,7 @@ import {
   CloudOutlined,
   SyncOutlined,
   CloudServerOutlined,
+  CloudDownloadOutlined,
   RobotOutlined,
   ReloadOutlined,
   SaveOutlined,
@@ -133,6 +134,10 @@ const FIELD_DEFS: FieldDef[] = [
   
   { key: "aws.include_private", label: $t("包含私有 IP"), group: "aws", type: "switch", extra: $t("没有公网 IP 的实例按私有 IP 导入") },
   { key: "scan.auto_resume", label: $t("中断自动续扫"), group: "scan", type: "switch", extra: $t("节点离线或重启导致任务中断时,自动从断点续扫到在线节点") },
+  { key: "recon.fofa_email", label: $t("FOFA 邮箱"), group: "recon", placeholder: "you@example.com", extra: $t("官方 FOFA API 账号邮箱") },
+  { key: "recon.fofa_key", label: $t("FOFA API Key"), group: "recon", type: "secret", placeholder: "******" },
+  { key: "recon.hunter_key", label: $t("Hunter API Key"), group: "recon", type: "secret", placeholder: "******", extra: $t("奇安信 Hunter OpenAPI") },
+  { key: "recon.quake_key", label: $t("Quake Token"), group: "recon", type: "secret", placeholder: "******", extra: $t("360 Quake X-QuakeToken") },
 ];
 
 const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string }> = {
@@ -142,9 +147,10 @@ const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string 
   ai: { label: $t("AI 助手"), icon: <RobotOutlined />, desc: $t("接入 OpenAI 兼容的大模型接口。") },
   notify: { label: $t("通知"), icon: <BellOutlined />, desc: $t("资产变化推送到钉钉、飞书、企业微信群机器人或通用 Webhook。Webhook 地址含令牌,按密钥加密存储。") },
   scan: { label: $t("默认扫描参数"), icon: <ThunderboltOutlined />, desc: $t("新建任务向导会以这些值作为初始参数。") },
+  recon: { label: $t("被动测绘"), icon: <CloudDownloadOutlined />, desc: $t("配置 FOFA / Hunter / Quake 官方 API 凭证，用于被动测绘拉取。密钥加密存储，接口不回显。") },
 };
 
-const GROUP_KEYS = ["scan", "notify", "scanner", "cloud", "aws", "ai"];
+const GROUP_KEYS = ["scan", "recon", "notify", "scanner", "cloud", "aws", "ai"];
 
 interface AWSSyncResult {
   found: number;
