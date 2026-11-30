@@ -77,9 +77,13 @@ func identify(ctx context.Context, ip string, port int, timeout time.Duration) s
 	}
 
 	
+	var plainHTTP []byte
 	if resp := sendAndRead(ctx, addr, timeout, []byte("GET / HTTP/1.0\r\nHost: "+ip+"\r\nUser-Agent: NextAssets\r\nAccept: */*\r\n\r\n"), false); bytes.HasPrefix(resp, []byte("HTTP/")) {
-		info.Service, info.Protocol, info.Banner = "http", "http", firstLines(resp, 12)
-		return info
+		if !wantsTLS(resp) {
+			info.Service, info.Protocol, info.Banner = "http", "http", firstLines(resp, 12)
+			return info
+		}
+		plainHTTP = resp
 	}
 
 	
@@ -94,6 +98,10 @@ func identify(ctx context.Context, ip string, port int, timeout time.Duration) s
 		if info.Service == "" || info.Service == "http" {
 			info.Service = "tls"
 		}
+		return info
+	}
+	if plainHTTP != nil {
+		info.Service, info.Protocol, info.Banner = "http", "http", firstLines(plainHTTP, 12)
 		return info
 	}
 
@@ -114,6 +122,21 @@ func identify(ctx context.Context, ip string, port int, timeout time.Duration) s
 
 	info.Service = guessByPort(port)
 	return info
+}
+
+var tlsRequiredMarkers = [][]byte{
+	[]byte("The plain HTTP request was sent to HTTPS port"),
+	[]byte("Client sent an HTTP request to an HTTPS server"),
+	[]byte("This combination of host and port requires TLS"),
+}
+
+func wantsTLS(resp []byte) bool {
+	for _, m := range tlsRequiredMarkers {
+		if bytes.Contains(resp, m) {
+			return true
+		}
+	}
+	return false
 }
 
 func guessByPort(port int) string {
