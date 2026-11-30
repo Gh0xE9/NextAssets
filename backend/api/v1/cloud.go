@@ -76,6 +76,11 @@ func (h *CloudHandler) Provision(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scanner image"})
 		return
 	}
+	imageURL := node.GetSetting(h.db, "scanner.image_url")
+	if imageURL != "" && !ValidateImageURL(imageURL) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scanner.image_url"})
+		return
+	}
 	if !ValidateNATSURL(publicNATS) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid platform.public_nats_url"})
 		return
@@ -92,7 +97,7 @@ func (h *CloudHandler) Provision(c *gin.Context) {
 		Count:        int(req.Count),
 		NewDriver:    h.newDriver,
 		UserData: func(nodeID, token string) (string, error) {
-			return cloudnode.BuildUserData(publicNATS, nodeID, token, scannerImage), nil
+			return cloudnode.BuildUserData(publicNATS, nodeID, token, scannerImage, imageURL), nil
 		},
 	})
 	c.JSON(http.StatusOK, gin.H{"message": "Provisioning request submitted", "nodes": results})

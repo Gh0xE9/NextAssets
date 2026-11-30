@@ -71,6 +71,7 @@ func (d *tencentDriver) Provision(_ context.Context, spec Spec) (string, error) 
 		InternetMaxBandwidthOut: common.Int64Ptr(100),
 		PublicIpAssigned:        common.BoolPtr(true),
 	}
+	runReq.SystemDisk = &cvm.SystemDisk{DiskSize: common.Int64Ptr(20)}
 	if spec.Zone != "" {
 		runReq.Placement = &cvm.Placement{Zone: common.StringPtr(spec.Zone)}
 	}

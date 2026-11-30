@@ -21,11 +21,12 @@ var settingDefaults = map[string]string{
 	"cloud.secret_key":        "",
 	"cloud.region":            "ap-guangzhou",
 	"cloud.instance_type":     "S5.MEDIUM4",
-	"cloud.image_id":          "img-l8ogq96v",
+	"cloud.image_id":          "",
 	"cloud.vpc_id":            "",
 	"cloud.security_group_id": "",
 	
 	"scanner.image":            "nextassets-scanner:latest",
+	"scanner.image_url":        "",
 	"platform.public_nats_url": "",
 	
 	"ai.enabled":  "false",

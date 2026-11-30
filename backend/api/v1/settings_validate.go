@@ -32,6 +32,17 @@ func ValidateNATSURL(v string) bool {
 	return u.Scheme == "nats" || u.Scheme == "tls"
 }
 
+func ValidateImageURL(v string) bool {
+	if strings.ContainsAny(v, " \t\r\n'\"`$\\;|<>") {
+		return false
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" || u.User != nil {
+		return false
+	}
+	return u.Scheme == "http" || u.Scheme == "https"
+}
+
 func ValidateAIBase(v string) error {
 	u, err := url.Parse(v)
 	if err != nil || u.Host == "" || u.User != nil {
@@ -61,6 +72,10 @@ func validateSetting(k, v string) string {
 	case "scanner.image":
 		if v != "" && !ValidateImageRef(v) {
 			return "Invalid scanner image, e.g. nextassets-scanner:latest or registry.example.com/team/scanner:1.0"
+		}
+	case "scanner.image_url":
+		if v != "" && !ValidateImageURL(v) {
+			return "Invalid scanner image archive URL, e.g. https://bucket.example.com/nextassets-scanner.tar.gz"
 		}
 	case "platform.public_nats_url":
 		if v != "" && !ValidateNATSURL(v) {
