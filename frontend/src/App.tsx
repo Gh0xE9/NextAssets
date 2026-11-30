@@ -43,6 +43,7 @@ const ProjectPage = lazy(() => import("./pages/ProjectPage"));
 const AssetListPage = lazy(() => import("./pages/AssetListPage"));
 const AssetDetailPage = lazy(() => import("./pages/AssetDetailPage"));
 const AssetNotesPage = lazy(() => import("./pages/AssetNotesPage"));
+const AssetChangesPage = lazy(() => import("./pages/AssetChangesPage"));
 const PlatformSettingsPage = lazy(() => import("./pages/PlatformSettingsPage"));
 const AboutPage = lazy(() => import("./pages/AboutPage"));
 const NodeListPage = lazy(() => import("./pages/NodeListPage"));
@@ -72,6 +73,8 @@ function App() {
       ? "/assets"
       : location.pathname.startsWith("/notes")
       ? "/notes"
+      : location.pathname.startsWith("/changes")
+      ? "/changes"
       : location.pathname.startsWith("/nodes")
       ? "/nodes"
       : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
@@ -104,6 +107,7 @@ function App() {
         children: [
           { key: "/assets", icon: <DatabaseOutlined />, text: "资产管理" },
           { key: "/notes", icon: <FileTextOutlined />, text: "资产备注" },
+          { key: "/changes", icon: <HistoryOutlined />, text: "资产变更" },
         ],
       },
     ],
@@ -239,6 +243,7 @@ function App() {
                 <Route path="/assets" element={<AssetListPage />} />
                 <Route path="/assets/:id" element={<AssetDetailPage />} />
                 <Route path="/notes" element={<AssetNotesPage />} />
+                <Route path="/changes" element={<AssetChangesPage />} />
                 <Route path="/nodes" element={<NodeListPage />} />
                 <Route path="/scan-tasks" element={<ScanTaskPage />} />
                 <Route path="/settings" element={<PlatformSettingsPage />} />

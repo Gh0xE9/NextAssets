@@ -200,6 +200,46 @@ export const resumeScanTask = (id: number | string) =>
 export const retryScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/retry`);
 
+// ---------- 定时复扫 / 资产变化 / 通知 ----------
+export interface ProjectMonitor {
+  project_id: number;
+  enabled: boolean;
+  interval_min: number;
+  targets: string[];
+  ports: string;
+  slice: boolean;
+  last_run?: string | null;
+  next_run?: string | null;
+}
+export interface AssetChangeRow {
+  id: number;
+  project_id?: number | null;
+  task_id: number;
+  asset_id: number;
+  ip: string;
+  port: number;
+  domain?: string;
+  change_type: "new_port" | "offline" | "online" | "title_change" | string;
+  old_value?: string;
+  new_value?: string;
+  created_at: string;
+}
+export interface ChangeListResp {
+  items: AssetChangeRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  stats: Record<string, number>;
+}
+export const getProjectMonitor = (id: number | string) =>
+  api.get<ProjectMonitor>(`/api/v1/projects/${id}/monitor`);
+export const updateProjectMonitor = (id: number | string, data: Omit<ProjectMonitor, "project_id" | "last_run" | "next_run">) =>
+  api.put<ProjectMonitor>(`/api/v1/projects/${id}/monitor`, data);
+export const runProjectMonitor = (id: number | string) =>
+  api.post<{ tasks: DistScanTask[]; count: number }>(`/api/v1/projects/${id}/monitor/run`);
+export const listAssetChanges = (params: { project_id?: number | string; asset_id?: number | string; type?: string; page?: number; page_size?: number }) =>
+  api.get<ChangeListResp>("/api/v1/changes", { params });
+
 // ---------- 云主机 ----------
 export const provisionCloud = (data: ProvisionParams) =>
   api.post("/api/v1/cloud/provision", data);

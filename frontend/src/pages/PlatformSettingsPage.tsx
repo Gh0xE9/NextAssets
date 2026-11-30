@@ -11,6 +11,7 @@ import {
   InputNumber,
   Popconfirm,
   Row,
+  Select,
   Skeleton,
   Space,
   Switch,
@@ -20,6 +21,7 @@ import {
   message,
 } from "antd";
 import {
+  BellOutlined,
   CloudServerOutlined,
   RobotOutlined,
   ReloadOutlined,
@@ -42,7 +44,8 @@ interface FieldDef {
   key: string;
   label: string;
   group: string;
-  type?: "text" | "secret" | "number" | "switch";
+  type?: "text" | "secret" | "number" | "switch" | "multi";
+  options?: { value: string; label: string }[];
   placeholder?: string;
   extra?: string;
   min?: number;
@@ -85,6 +88,26 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "scan.default_screenshot", label: "默认网站截图", group: "scan", type: "switch", extra: "需要扫描节点安装 Chromium" },
   { key: "scan.retry_max", label: "失败自动重试次数", group: "scan", type: "number", placeholder: "2", min: 0, max: 10, extra: "任务失败后从断点自动重试的次数,0 表示不重试" },
   { key: "scan.retry_backoff_sec", label: "重试退避(秒)", group: "scan", type: "number", placeholder: "30", min: 5, max: 3600, extra: "第 n 次重试等待 退避 × 2^(n-1) 秒,最长 1 小时" },
+  { key: "notify.enabled", label: "启用变化通知", group: "notify", type: "switch", extra: "定时复扫发现资产变化后推送到下方已配置的渠道" },
+  {
+    key: "notify.events",
+    label: "通知事件",
+    group: "notify",
+    type: "multi",
+    options: [
+      { value: "new_port", label: "新增端口" },
+      { value: "offline", label: "资产下线" },
+      { value: "online", label: "资产恢复" },
+      { value: "title_change", label: "标题变化" },
+    ],
+  },
+  { key: "notify.dingtalk_webhook", label: "钉钉机器人 Webhook", group: "notify", type: "secret", placeholder: "https://oapi.dingtalk.com/robot/send?access_token=..." },
+  { key: "notify.dingtalk_secret", label: "钉钉加签密钥", group: "notify", type: "secret", placeholder: "SEC...", extra: "机器人安全设置选择「加签」时填写" },
+  { key: "notify.feishu_webhook", label: "飞书机器人 Webhook", group: "notify", type: "secret", placeholder: "https://open.feishu.cn/open-apis/bot/v2/hook/..." },
+  { key: "notify.feishu_secret", label: "飞书签名密钥", group: "notify", type: "secret", extra: "机器人安全设置开启「签名校验」时填写" },
+  { key: "notify.wecom_webhook", label: "企业微信机器人 Webhook", group: "notify", type: "secret", placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
+  { key: "notify.webhook_url", label: "通用 Webhook 地址", group: "notify", type: "secret", placeholder: "https://example.internal/hooks/nextassets", extra: "POST JSON:event / project / task_id / changes[]" },
+  { key: "notify.webhook_secret", label: "通用 Webhook 签名密钥", group: "notify", type: "secret", extra: "设置后请求头带 X-NextAssets-Signature: sha256=HMAC(密钥, 时间戳.body)" },
   { key: "scan.auto_resume", label: "中断自动续扫", group: "scan", type: "switch", extra: "节点离线或重启导致任务中断时,自动从断点续扫到在线节点" },
 ];
 
@@ -92,10 +115,11 @@ const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string 
   cloud: { label: "云节点", icon: <CloudServerOutlined />, desc: "配置腾讯云凭证后,可在「分布式节点」页一键开通/销毁扫描节点。" },
   scanner: { label: "扫描节点", icon: <SettingOutlined />, desc: "扫描节点镜像与接入地址,用于生成节点部署命令。" },
   ai: { label: "AI 助手", icon: <RobotOutlined />, desc: "接入 OpenAI 兼容的大模型接口。" },
+  notify: { label: "通知", icon: <BellOutlined />, desc: "资产变化推送到钉钉、飞书、企业微信群机器人或通用 Webhook。Webhook 地址含令牌,按密钥加密存储。" },
   scan: { label: "默认扫描参数", icon: <ThunderboltOutlined />, desc: "新建任务向导会以这些值作为初始参数。" },
 };
 
-const GROUP_KEYS = ["scan", "scanner", "cloud", "ai"];
+const GROUP_KEYS = ["scan", "notify", "scanner", "cloud", "ai"];
 
 /** 表单值 <-> 后端字符串值 */
 function toFormValue(def: FieldDef | undefined, raw: string | undefined) {
@@ -103,12 +127,14 @@ function toFormValue(def: FieldDef | undefined, raw: string | undefined) {
   if (def.type === "switch") return raw === "true";
   if (def.type === "number") return raw === undefined || raw === "" ? undefined : Number(raw);
   if (def.type === "secret") return "";
+  if (def.type === "multi") return (raw ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   return raw ?? "";
 }
 
 function toApiValue(def: FieldDef | undefined, v: unknown): string | undefined {
   if (def?.type === "switch") return v ? "true" : "false";
   if (v === undefined || v === null) return undefined;
+  if (Array.isArray(v)) return v.join(",");
   if (typeof v === "number") return Number.isNaN(v) ? undefined : String(v);
   return String(v).trim();
 }
@@ -166,6 +192,21 @@ function PlatformSettingsPage() {
       reportError(err, "测试失败");
     } finally {
       setTestingAI(false);
+    }
+  };
+
+  const [testingCh, setTestingCh] = useState<string | null>(null);
+  const testChannel = async (channel: string, label: string) => {
+    try {
+      setTestingCh(channel);
+      const res = await api.post<{ results: { channel: string; ok: boolean; error?: string }[] }>("/api/v1/notify/test", { channel });
+      const r = res.data.results?.[0];
+      if (r?.ok) message.success(`${label}:测试消息已发送`);
+      else message.error(`${label}:${r?.error ?? "发送失败"}`);
+    } catch (err) {
+      reportError(err, "测试失败");
+    } finally {
+      setTestingCh(null);
     }
   };
 
@@ -234,6 +275,8 @@ function PlatformSettingsPage() {
             />
           ) : def.type === "number" ? (
             <InputNumber min={def.min} max={def.max} style={{ width: "100%" }} placeholder={def.placeholder} />
+          ) : def.type === "multi" ? (
+            <Select mode="multiple" options={def.options} placeholder="选择需要推送的事件" />
           ) : def.type === "switch" ? (
             <Switch checkedChildren="开" unCheckedChildren="关" />
           ) : (
@@ -259,6 +302,23 @@ function PlatformSettingsPage() {
             {GROUP_META[group].desc}
           </Paragraph>
           <Row gutter={[24, 4]}>{FIELD_DEFS.filter((f) => f.group === group).map(renderField)}</Row>
+          {group === "notify" && (
+            <Space wrap>
+              {[
+                { ch: "dingtalk", label: "钉钉", key: "notify.dingtalk_webhook" },
+                { ch: "feishu", label: "飞书", key: "notify.feishu_webhook" },
+                { ch: "wecom", label: "企业微信", key: "notify.wecom_webhook" },
+                { ch: "webhook", label: "通用 Webhook", key: "notify.webhook_url" },
+              ].map((c) => (
+                <Button key={c.ch} disabled={!settings[c.key]} loading={testingCh === c.ch} onClick={() => void testChannel(c.ch, c.label)}>
+                  测试{c.label}
+                </Button>
+              ))}
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                使用已保存的配置发送一条测试消息
+              </Text>
+            </Space>
+          )}
           {group === "ai" && (
             <Space>
               <Button onClick={() => void testAI()} loading={testingAI}>

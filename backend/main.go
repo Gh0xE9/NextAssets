@@ -146,6 +146,9 @@ func main() {
 	tasksHandler := v1.NewTasksHandler(db, publisher)
 	tasksHandler.RegisterRoutes(tasksGroup)
 
+	// 定时复扫 / 资产变化 / 通知
+	v1.NewMonitorHandler(db, publisher).RegisterRoutes(api)
+
 	// 任务/项目维度扫描结果接口(资产去重、来源任务聚合)
 	resultHandler := v1.NewResultHandler(db)
 	resultHandler.RegisterRoutes(api)

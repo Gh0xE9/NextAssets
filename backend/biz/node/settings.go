@@ -43,6 +43,16 @@ var settingDefaults = map[string]string{
 	"scan.retry_max":         "2",
 	"scan.retry_backoff_sec": "30",
 	"scan.auto_resume":       "true",
+	// 资产变化通知
+	"notify.enabled":          "false",
+	"notify.events":           "new_port,offline,title_change,online",
+	"notify.dingtalk_webhook": "",
+	"notify.dingtalk_secret":  "",
+	"notify.feishu_webhook":   "",
+	"notify.feishu_secret":    "",
+	"notify.wecom_webhook":    "",
+	"notify.webhook_url":      "",
+	"notify.webhook_secret":   "",
 }
 
 // GetSetting 读取单个配置项(密钥类字段自动解密)

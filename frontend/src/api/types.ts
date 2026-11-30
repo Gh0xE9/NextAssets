@@ -144,6 +144,10 @@ export interface ChangeLog {
   id: number;
   asset_id: number;
   change_type: string;
+  label?: string;
+  task_id?: number;
+  ip?: string;
+  port?: number;
   diff?: Record<string, { old: unknown; new: unknown }>;
   created_at: string;
 }

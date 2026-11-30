@@ -287,6 +287,7 @@ func runTaskScheduler(db *gorm.DB, pub *Publisher) {
 			db.Model(&ScanTask{}).Where("id = ? AND status = ?", t.ID, "retry_wait").Update("next_retry_at", &next)
 		}
 	}
+	runMonitors(db, pub)
 	if GetSetting(db, "scan.auto_resume") != "true" {
 		return
 	}

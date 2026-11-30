@@ -224,7 +224,25 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "备注已保存", "note": note})
 	})
-	a.GET("/:id/changes", func(c *gin.Context) { emptyArray(c) })
+	a.GET("/:id/changes", func(c *gin.Context) {
+		var rows []node.AssetChange
+		h.db.Where("asset_id = ?", c.Param("id")).Order("id DESC").Limit(200).Find(&rows)
+		out := make([]gin.H, 0, len(rows))
+		for _, r := range rows {
+			diff := gin.H{}
+			switch r.ChangeType {
+			case "title_change":
+				diff["title"] = gin.H{"old": r.OldValue, "new": r.NewValue}
+			case "new_port":
+				diff["port"] = gin.H{"old": nil, "new": r.NewValue}
+			case "offline", "online":
+				diff["status"] = gin.H{"old": r.OldValue, "new": r.NewValue}
+			}
+			out = append(out, gin.H{"id": r.ID, "asset_id": r.AssetID, "change_type": r.ChangeType, "label": node.ChangeTypeLabels[r.ChangeType],
+				"task_id": r.TaskID, "project_id": r.ProjectID, "ip": r.IP, "port": r.Port, "diff": diff, "created_at": r.CreatedAt})
+		}
+		c.JSON(http.StatusOK, out)
+	})
 	// 以下子资源全部从资产 context JSON 解析(扫描器把响应/证书/JS 信息存入 context)
 	a.GET("/:id/snapshots", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetSnapshots(c.Param("id"))) })
 	a.GET("/:id/api-endpoints", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "urlinfo")) })

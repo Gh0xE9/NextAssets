@@ -18,6 +18,14 @@ var SecretKeys = map[string]bool{
 	"cloud.secret_id":  true,
 	"cloud.secret_key": true,
 	"ai.api_key":       true,
+	// 机器人 Webhook 地址里带 access_token / key,同样只写不读
+	"notify.dingtalk_webhook": true,
+	"notify.dingtalk_secret":  true,
+	"notify.feishu_webhook":   true,
+	"notify.feishu_secret":    true,
+	"notify.wecom_webhook":    true,
+	"notify.webhook_url":      true,
+	"notify.webhook_secret":   true,
 }
 
 // encryptedKeys are additionally encrypted at rest when
@@ -27,6 +35,14 @@ var encryptedKeys = map[string]bool{
 	"cloud.secret_key": true,
 	"ai.api_key":       true,
 	"auth.jwt_secret":  true,
+
+	"notify.dingtalk_webhook": true,
+	"notify.dingtalk_secret":  true,
+	"notify.feishu_webhook":   true,
+	"notify.feishu_secret":    true,
+	"notify.wecom_webhook":    true,
+	"notify.webhook_url":      true,
+	"notify.webhook_secret":   true,
 }
 
 const encPrefix = "enc:v1:"

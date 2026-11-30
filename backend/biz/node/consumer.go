@@ -252,6 +252,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 			Updates(map[string]interface{}{"status": "completed", "progress": 100, "result_summary": summary, "finished_at": &now, "error": "", "next_retry_at": nil})
 		db.Model(&ScanTask{}).Where("id = ? AND started_at IS NULL", env.TaskID).Update("started_at", now)
+		onTaskCompleted(db, env.TaskID)
 		InvalidateDashboardCache()
 	case "error":
 		var ed errorData
@@ -298,6 +299,7 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 		if err := db.Save(&asset).Error; err != nil {
 			log.Printf("更新资产失败(hash=%s): %v", asset.Hash, err)
 		}
+		recordIngestChanges(db, env.TaskID, &existing, &asset)
 		linkAssetTask(db, asset.ID, env.TaskID)
 		storeWebResults(db, asset.ID, env.TaskID, webParts)
 		return
@@ -305,6 +307,7 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 	if err := db.Create(&asset).Error; err != nil {
 		log.Printf("写入资产失败(hash=%s): %v", asset.Hash, err)
 	} else {
+		recordIngestChanges(db, env.TaskID, nil, &asset)
 		linkAssetTask(db, asset.ID, env.TaskID)
 		storeWebResults(db, asset.ID, env.TaskID, webParts)
 	}

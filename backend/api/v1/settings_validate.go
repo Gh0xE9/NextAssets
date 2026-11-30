@@ -2,6 +2,7 @@ package v1
 
 import (
 	"fmt"
+	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"net"
 	"net/url"
 	"regexp"
@@ -83,7 +84,19 @@ func validateSetting(k, v string) string {
 		if n, err := strconv.Atoi(v); err != nil || n < 5 || n > 3600 {
 			return "重试退避需在 5-3600 秒之间"
 		}
-	case "ai.enabled", "scan.default_screenshot", "scan.auto_resume":
+	case "notify.dingtalk_webhook", "notify.feishu_webhook", "notify.wecom_webhook", "notify.webhook_url":
+		if v != "" {
+			if err := node.ValidateWebhookURL(v); err != nil {
+				return err.Error()
+			}
+		}
+	case "notify.events":
+		for _, e := range strings.Split(v, ",") {
+			if _, ok := node.ChangeTypeLabels[strings.TrimSpace(e)]; !ok && strings.TrimSpace(e) != "" {
+				return "通知事件只能是 new_port / offline / online / title_change"
+			}
+		}
+	case "ai.enabled", "scan.default_screenshot", "scan.auto_resume", "notify.enabled":
 		if v != "true" && v != "false" {
 			return k + " 只能是 true 或 false"
 		}

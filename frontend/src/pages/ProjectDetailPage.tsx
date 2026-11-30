@@ -31,6 +31,7 @@ import {
 import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 import StatChips from "../components/StatChips";
+import ProjectMonitorPanel from "../components/ProjectMonitor";
 import {
   type DistAsset,
   type DistScanTask,
@@ -572,6 +573,7 @@ function ProjectDetailPage() {
               { key: "tasks", label: `任务列表（${tasks.length}）` },
               { key: "assets", label: `资产（${stats?.assets ?? assets.length}）` },
               { key: "vulns", label: `漏洞（${stats?.vulns ?? vulns.length}）` },
+              { key: "monitor", label: "监控与变更" },
             ].map((item) => (
               <Button
                 key={item.key}
@@ -643,6 +645,7 @@ function ProjectDetailPage() {
             scroll={{ x: "max-content" }}
           />
         )}
+        {tab === "monitor" && projectId != null && <ProjectMonitorPanel projectId={projectId} />}
         {tab === "vulns" && (
           <Table
             dataSource={vulns}

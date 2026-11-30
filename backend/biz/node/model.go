@@ -45,6 +45,7 @@ type ScanTask struct {
 	DoneTargets   int        `json:"done_targets" gorm:"default:0;column:done_targets"`
 	RetryCount    int        `json:"retry_count" gorm:"default:0;column:retry_count"`
 	NextRetryAt   *time.Time `json:"next_retry_at" gorm:"column:next_retry_at"`
+	Source        string     `json:"source" gorm:"size:16;default:'manual';column:source;comment:manual/monitor/rescan"`
 	CreatedAt     time.Time  `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	StartedAt     *time.Time `json:"started_at" gorm:"column:started_at"`
 	FinishedAt    *time.Time `json:"finished_at" gorm:"column:finished_at"`
@@ -88,7 +89,7 @@ func (VulnTask) TableName() string { return "vuln_tasks" }
 
 // EnsureNodeTables 自动迁移节点/任务/系统配置表（在 main 中调用）
 func EnsureNodeTables(db *gorm.DB) error {
-	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{}, &ScanTaskLog{}, &AssetWebResult{})
+	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{}, &ScanTaskLog{}, &AssetWebResult{}, &AssetChange{})
 }
 
 // 任务参数（存储在 Params 字段 / 下发到 agent 的 JSON）

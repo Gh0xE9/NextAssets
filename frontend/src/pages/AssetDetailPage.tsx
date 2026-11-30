@@ -883,11 +883,21 @@ function AssetDetailPage() {
                   children: (
                     <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
                       <Timeline>
-                        {changes.map(c => (
-                          <Timeline.Item key={c.id} color={c.change_type === "new" ? "green" : "blue"}>
-                            {new Date(c.created_at).toLocaleString()} - {c.change_type}
-                          </Timeline.Item>
-                        ))}
+                        {changes.map(c => {
+                          const color = { new_port: "green", offline: "red", online: "cyan", title_change: "orange" }[c.change_type] ?? "blue";
+                          const d = c.diff ? Object.values(c.diff)[0] : undefined;
+                          return (
+                            <Timeline.Item key={c.id} color={color}>
+                              <Space size={6} wrap>
+                                <Text type="secondary">{new Date(c.created_at).toLocaleString("zh-CN", { hour12: false })}</Text>
+                                <Tag color={color}>{c.label ?? c.change_type}</Tag>
+                                {c.port ? <Text code>{c.ip}:{c.port}</Text> : null}
+                                {d && (d.old != null && d.old !== "" ? <span><Text delete type="secondary">{String(d.old)}</Text> → {String(d.new ?? "")}</span> : <span>{String(d.new ?? "")}</span>)}
+                                {c.task_id ? <a onClick={() => navigate(`/tasks/${c.task_id}`)}>任务 #{c.task_id}</a> : null}
+                              </Space>
+                            </Timeline.Item>
+                          );
+                        })}
                       </Timeline>
                     </div>
                   )
