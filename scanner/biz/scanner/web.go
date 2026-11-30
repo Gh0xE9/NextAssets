@@ -140,6 +140,27 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
+func withSNI(client *http.Client, vhost string) *http.Client {
+	name := vhost
+	if h, _, err := net.SplitHostPort(vhost); err == nil {
+		name = h
+	}
+	tr, ok := client.Transport.(*http.Transport)
+	if !ok || name == "" || net.ParseIP(name) != nil {
+		return client
+	}
+	t2 := tr.Clone()
+	if t2.TLSClientConfig != nil {
+		t2.TLSClientConfig = t2.TLSClientConfig.Clone()
+	} else {
+		t2.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec
+	}
+	t2.TLSClientConfig.ServerName = name
+	c2 := *client
+	c2.Transport = t2
+	return &c2
+}
+
 func probeWeb(ctx context.Context, client *http.Client, scheme, host string, port int, vhost string) *webInfo {
 	hostPort := net.JoinHostPort(host, strconv.Itoa(port))
 	base := scheme + "://" + hostPort
@@ -149,6 +170,9 @@ func probeWeb(ctx context.Context, client *http.Client, scheme, host string, por
 	}
 	if vhost != "" {
 		req.Host = vhost
+		if scheme == "https" {
+			client = withSNI(client, vhost)
+		}
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; NextAssets/1.0)")
 	req.Header.Set("Accept", "text/html,application/json;q=0.9,*/*;q=0.8")

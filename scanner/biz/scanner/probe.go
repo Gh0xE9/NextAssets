@@ -49,8 +49,16 @@ var wellKnown = map[int]string{
 	9200: "elasticsearch", 11211: "memcached", 15672: "http", 27017: "mongodb",
 }
 
-func identify(ctx context.Context, ip string, port int, timeout time.Duration) serviceInfo {
+func identify(ctx context.Context, ip string, port int, timeout time.Duration, domain ...string) serviceInfo {
 	addr := net.JoinHostPort(ip, strconv.Itoa(port))
+	sni := ""
+	if len(domain) > 0 && net.ParseIP(domain[0]) == nil {
+		sni = strings.TrimSpace(domain[0])
+	}
+	tlsHost := ip
+	if sni != "" {
+		tlsHost = sni
+	}
 	info := serviceInfo{Protocol: "tcp"}
 
 	
@@ -87,10 +95,10 @@ func identify(ctx context.Context, ip string, port int, timeout time.Duration) s
 	}
 
 	
-	if ok := tlsHandshake(ctx, addr, timeout); ok {
+	if ok := tlsHandshake(ctx, addr, timeout, sni); ok {
 		info.TLS = true
 		info.Protocol = "tls"
-		if resp := sendAndRead(ctx, addr, timeout, []byte("GET / HTTP/1.0\r\nHost: "+ip+"\r\nUser-Agent: NextAssets\r\n\r\n"), true); bytes.HasPrefix(resp, []byte("HTTP/")) {
+		if resp := sendAndRead(ctx, addr, timeout, []byte("GET / HTTP/1.0\r\nHost: "+tlsHost+"\r\nUser-Agent: NextAssets\r\n\r\n"), true, sni); bytes.HasPrefix(resp, []byte("HTTP/")) {
 			info.Service, info.Protocol, info.Banner = "https", "https", firstLines(resp, 12)
 			return info
 		}
@@ -170,13 +178,13 @@ func readGreeting(ctx context.Context, addr string, timeout time.Duration) strin
 	return sanitize(buf[:n])
 }
 
-func sendAndRead(ctx context.Context, addr string, timeout time.Duration, req []byte, useTLS bool) []byte {
+func sendAndRead(ctx context.Context, addr string, timeout time.Duration, req []byte, useTLS bool, sni ...string) []byte {
 	c, err := dial(ctx, addr, timeout)
 	if err != nil {
 		return nil
 	}
 	if useTLS {
-		tc := tls.Client(c, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // asset discovery must accept self-signed certs
+		tc := tls.Client(c, tlsConfig(sni...)) //nolint:gosec // asset discovery must accept self-signed certs
 		_ = tc.SetDeadline(time.Now().Add(timeout))
 		if err := tc.Handshake(); err != nil {
 			c.Close()
@@ -197,13 +205,21 @@ func sendAndRead(ctx context.Context, addr string, timeout time.Duration, req []
 	return buf[:n]
 }
 
-func tlsHandshake(ctx context.Context, addr string, timeout time.Duration) bool {
+func tlsConfig(sni ...string) *tls.Config {
+	cfg := &tls.Config{InsecureSkipVerify: true} //nolint:gosec // asset discovery must accept self-signed certs
+	if len(sni) > 0 && sni[0] != "" {
+		cfg.ServerName = sni[0]
+	}
+	return cfg
+}
+
+func tlsHandshake(ctx context.Context, addr string, timeout time.Duration, sni ...string) bool {
 	c, err := dial(ctx, addr, timeout)
 	if err != nil {
 		return false
 	}
 	defer c.Close()
-	tc := tls.Client(c, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec
+	tc := tls.Client(c, tlsConfig(sni...))
 	_ = tc.SetDeadline(time.Now().Add(timeout))
 	return tc.Handshake() == nil
 }

@@ -172,7 +172,7 @@ func describePort(ctx context.Context, ip string, port int, opt Options, geo *ut
 	if timeout < 2*time.Second {
 		timeout = 2 * time.Second
 	}
-	si := identify(ctx, ip, port, timeout)
+	si := identify(ctx, ip, port, timeout, opt.Domain)
 	now := time.Now()
 
 	ctxMap := map[string]any{
