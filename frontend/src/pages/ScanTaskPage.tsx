@@ -102,7 +102,7 @@ function ScanTaskPage() {
       const list = await listScanTasks(params);
       setTasks(list);
     } catch (err) {
-      if (!silent) console.error("加载扫描任务失败", err);
+      if (!silent) console.error("加载任务中心失败", err);
     } finally {
       if (!silent) setLoading(false);
     }
@@ -278,7 +278,7 @@ function ScanTaskPage() {
       >
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <ThunderboltOutlined style={{ fontSize: 22, color: "#1677ff" }} />
-          <span style={{ fontSize: 20, fontWeight: 600 }}>扫描任务</span>
+          <span style={{ fontSize: 20, fontWeight: 600 }}>任务中心</span>
           {hasActive && (
             <Tag color="processing">运行中，每 5 秒自动刷新</Tag>
           )}

@@ -71,7 +71,7 @@ function App() {
   const standaloneItems = useMemo(
     () => [
       { key: "/", icon: <HomeOutlined />, text: "首页" },
-      { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: "扫描任务" },
+      { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: "任务中心" },
       { key: "/nodes", icon: <DeploymentUnitOutlined />, text: "分布式节点" },
       { key: "/projects", icon: <ProjectOutlined />, text: "项目管理" },
       { key: "/settings", icon: <SettingOutlined />, text: "系统设置" },
