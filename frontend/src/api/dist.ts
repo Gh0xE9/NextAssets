@@ -54,6 +54,8 @@ export interface DistScanTask {
   threads?: number;
   brute?: boolean;
   screenshot?: boolean;
+  dir_scan?: boolean;
+  crawl?: boolean;
   timeout_sec?: number;
   tags?: string[];
   engine?: string;
@@ -109,6 +111,8 @@ export interface CreateScanTaskParams {
   threads?: number;
   brute?: boolean;
   screenshot?: boolean;
+  dir_scan?: boolean;
+  crawl?: boolean;
   tags?: string[];
   timeout_sec?: number;
   node_id?: number | string | null;

@@ -42,6 +42,8 @@ type Options struct {
 	Tags        string
 	Domain      string // optional vhost / domain the IP was resolved from
 	Screenshot  bool
+	DirScan     bool // passive built-in wordlist, rate limited
+	Crawl       bool // same-origin crawler, bounded
 }
 
 func (o *Options) normalise() {
@@ -242,6 +244,21 @@ func describePort(ctx context.Context, ip string, port int, opt Options, geo *ut
 					ctxMap["screenshot"] = shot
 				}
 			}
+			if deep := RunWebDeep(ctx, newHTTPClient(timeout), scheme+"://"+target, opt.Domain, w.JSFiles, opt.DirScan, opt.Crawl); deep != nil {
+				if len(deep.Dirs) > 0 {
+					ctxMap["dirscan"] = deep.Dirs
+				}
+				if len(deep.Pages) > 0 {
+					ctxMap["spider"] = deep.Pages
+				}
+				if len(deep.CORS) > 0 {
+					ctxMap["cors"] = deep.CORS
+				}
+				if len(deep.SourceMaps) > 0 {
+					ctxMap["sourcemaps"] = deep.SourceMaps
+				}
+				vulns = append(vulns, deepVulns(deep)...)
+			}
 			if w.DirListing {
 				vulns = append(vulns, model.Vuln{
 					Name:        "目录列表暴露 (Directory Listing)",
@@ -324,4 +341,47 @@ func ScanSingleWithSink(sink Sink, ip, domain, ports, tags string) (int, error) 
 	}
 	r, err := ScanHost(context.Background(), sink, ip, Options{Ports: pl, Tags: tags, Domain: domain, Screenshot: ScreenshotEnabled})
 	return r.Assets, err
+}
+
+func deepVulns(d *WebDeepResult) []model.Vuln {
+	var out []model.Vuln
+	for _, c := range d.CORS {
+		if c.Misconfigured && c.Severity != "" {
+			out = append(out, model.Vuln{
+				Name:        "CORS 配置不当",
+				Description: fmt.Sprintf("%s 对 Origin %q 返回 Access-Control-Allow-Origin: %s, Allow-Credentials: %s。%s", c.URL, c.Origin, c.AllowOrigin, c.AllowCredentials, c.Reason),
+				Status:      1,
+				Risk:        c.Severity,
+			})
+			break
+		}
+	}
+	if len(d.SourceMaps) > 0 {
+		urls := make([]string, 0, len(d.SourceMaps))
+		for _, m := range d.SourceMaps {
+			urls = append(urls, m.URL)
+		}
+		out = append(out, model.Vuln{
+			Name:        "JavaScript Source Map 文件可公开访问",
+			Description: fmt.Sprintf("发现 %d 个可访问的 Source Map: %s。生产环境建议不发布 .map 文件或限制访问。", len(urls), strings.Join(urls, ", ")),
+			Status:      1,
+			Risk:        "低",
+		})
+	}
+	for _, h := range d.Dirs {
+		if h.StatusCode != 200 {
+			continue
+		}
+		for p, label := range SensitivePaths {
+			if strings.HasSuffix(h.URL, "/"+p) {
+				out = append(out, model.Vuln{
+					Name:        "敏感路径可访问: " + label,
+					Description: fmt.Sprintf("%s 返回 200(长度 %d)。建议禁止对外访问该路径。", h.URL, h.Length),
+					Status:      1,
+					Risk:        "中",
+				})
+			}
+		}
+	}
+	return out
 }

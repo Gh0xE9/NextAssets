@@ -396,6 +396,8 @@ title: "国家",
                     <Tag>超时 {paramText("timeout_sec")} 秒</Tag>
                     {paramBool("brute") && <Tag color="geekblue">弱口令爆破</Tag>}
                     {paramBool("screenshot") && <Tag color="geekblue">网站截图</Tag>}
+                    {paramBool("dir_scan") && <Tag color="geekblue">目录探测</Tag>}
+                    {paramBool("crawl") && <Tag color="geekblue">同源爬虫</Tag>}
                     {paramTags().map((tg) => <Tag key={tg}>{tg}</Tag>)}
                     {Object.entries(paramFscanOpts()).map(([k, v]) => (
                       <Tag key={k} color="purple">{v ? `${k} ${v}` : k}</Tag>

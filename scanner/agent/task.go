@@ -188,8 +188,8 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 	}()
 
 	log.Printf("[agent] 任务 %d 使用 nextassets 引擎，目标数: %d", t.TaskID, total)
-	sink.Log(fmt.Sprintf("engine=nextassets, targets=%d, ports=%d, threads=%d, host_workers=%d, screenshot=%v",
-		total, len(ports), threads, hostWorkers, t.Screenshot))
+	sink.Log(fmt.Sprintf("engine=nextassets, targets=%d, ports=%d, threads=%d, host_workers=%d, screenshot=%v, dir_scan=%v, crawl=%v",
+		total, len(ports), threads, hostWorkers, t.Screenshot, t.DirScan, t.Crawl))
 	a.publishStatus(t, 0, total)
 
 	var (
@@ -213,6 +213,8 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 					Tags:       tags,
 					Domain:     tgt.domain,
 					Screenshot: t.Screenshot,
+					DirScan:    t.DirScan,
+					Crawl:      t.Crawl,
 				})
 				mu.Lock()
 				done++

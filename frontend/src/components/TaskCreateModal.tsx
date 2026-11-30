@@ -134,6 +134,8 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   // 内置引擎只做被动识别,不做口令爆破;保留字段兼容旧接口
   const [brute, setBrute] = useState(false);
   const [screenshot, setScreenshot] = useState(false);
+  const [dirScan, setDirScan] = useState(false);
+  const [crawl, setCrawl] = useState(false);
   // fscan 专属
   const [fscanMode, setFscanMode] = useState("all");
   const [fscanNobr, setFscanNobr] = useState(false);
@@ -349,6 +351,8 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         threads,
         brute,
         screenshot,
+        dir_scan: engine === "nextassets" ? dirScan : undefined,
+        crawl: engine === "nextassets" ? crawl : undefined,
         tags,
         timeout_sec: effectiveTimeout,
         node_id: sliceMode ? null : (nodeId ?? null),
@@ -573,6 +577,23 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
                     />
                   </Space>
                 </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <Space>
+                    <Text>目录探测</Text>
+                    <Switch checked={dirScan} onChange={setDirScan} checkedChildren="开" unCheckedChildren="关" />
+                  </Space>
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <Space>
+                    <Text>同源爬虫</Text>
+                    <Switch checked={crawl} onChange={setCrawl} checkedChildren="开" unCheckedChildren="关" />
+                  </Space>
+                </Col>
+                <Col span={24}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    Web 服务默认做 CORS 响应头检查与 Source Map 识别;目录探测使用内置常见路径字典并限速,爬虫只访问同源链接(2 层 / 30 页)。
+                  </Text>
+                </Col>
               </Row>
             </>
           )}
@@ -781,6 +802,8 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
               <Descriptions.Item label="引擎选项" span={{ xs: 1, sm: 2, md: 3 }}>
                 <Space wrap size={4}>
                   <Tag color={screenshot ? "geekblue" : "default"}>网站截图 {screenshot ? "开" : "关"}</Tag>
+                  <Tag color={dirScan ? "geekblue" : "default"}>目录探测 {dirScan ? "开" : "关"}</Tag>
+                  <Tag color={crawl ? "geekblue" : "default"}>同源爬虫 {crawl ? "开" : "关"}</Tag>
                 </Space>
               </Descriptions.Item>
             )}

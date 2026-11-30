@@ -185,6 +185,8 @@ export interface DirectoryScan {
   response_length?: number; // 后端返回response_length
   response_preview?: string; // 兼容旧字段
   response?: string; // 后端返回response
+  content_type?: string;
+  location?: string;
   created_at: string;
 }
 
@@ -243,6 +245,8 @@ export interface SpiderResult {
   response_length: number;
   title?: string;
   content_type?: string;
+  depth?: number;
+  from?: string;
   created_at: string;
 }
 
@@ -257,6 +261,7 @@ export interface CORSResult {
   access_control_allow_credentials: string;
   is_vulnerable: boolean;
   vulnerability_reason?: string;
+  severity?: string;
   created_at: string;
 }
 
@@ -265,6 +270,9 @@ export interface JSSourceMap {
   asset_id: number;
   url: string;
   source_js_url?: string;
+  via?: string;
+  source_count?: number;
+  sources?: string[];
   response_length?: number;
   title?: string;
   response_preview?: string;

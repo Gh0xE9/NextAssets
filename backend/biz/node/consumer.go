@@ -234,6 +234,8 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 		return
 	}
 	asset.ID = 0
+	var webParts map[string][]json.RawMessage
+	asset.Context, webParts = splitWebResults(asset.Context)
 	if asset.Hash == "" {
 		asset.Hash = fmt.Sprintf("%x", md5.Sum([]byte(asset.IP+"|"+asset.Domain)))
 	}
@@ -249,12 +251,14 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 			log.Printf("更新资产失败(hash=%s): %v", asset.Hash, err)
 		}
 		linkAssetTask(db, asset.ID, env.TaskID)
+		storeWebResults(db, asset.ID, env.TaskID, webParts)
 		return
 	}
 	if err := db.Create(&asset).Error; err != nil {
 		log.Printf("写入资产失败(hash=%s): %v", asset.Hash, err)
 	} else {
 		linkAssetTask(db, asset.ID, env.TaskID)
+		storeWebResults(db, asset.ID, env.TaskID, webParts)
 	}
 }
 

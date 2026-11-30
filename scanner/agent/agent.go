@@ -19,9 +19,9 @@ import (
 )
 
 const (
-	version            = "1.1.0"
-	heartbeatInterval  = 15 * time.Second
-	defaultTaskTimeout = 24 * time.Hour
+	version                   = "1.1.0"
+	heartbeatInterval         = 15 * time.Second
+	defaultTaskTimeout        = 24 * time.Hour
 	defaultMaxConcurrentTasks = 4 // 单节点默认并发任务数,可用 NEXTASSETS_MAX_TASKS 覆盖
 )
 
@@ -35,6 +35,8 @@ type Task struct {
 	Brute      bool           `json:"brute"`
 	Tags       []string       `json:"tags"`
 	Screenshot bool           `json:"screenshot"`
+	DirScan    bool           `json:"dir_scan,omitempty"` // 内置字典目录探测(限速)
+	Crawl      bool           `json:"crawl,omitempty"`    // 同源爬虫(限深度/页数)
 	TimeoutSec int            `json:"timeout_sec"`
 	Engine     string         `json:"engine,omitempty"`     // "nextassets"(默认) | "fscan"
 	FscanOpts  map[string]any `json:"fscan_opts,omitempty"` // fscan 引擎附加参数
@@ -42,9 +44,9 @@ type Task struct {
 
 // Envelope 结果信封：发布到 scan.results.<task_id>。
 type Envelope struct {
-	Type   string `json:"type"` // asset | vuln | log | status | done | error
-	TaskID int64  `json:"task_id"`
-	NodeID int64  `json:"node_id"`
+	Type   string          `json:"type"` // asset | vuln | log | status | done | error
+	TaskID int64           `json:"task_id"`
+	NodeID int64           `json:"node_id"`
 	Ts     string          `json:"ts"`
 	Data   json.RawMessage `json:"data"`
 	Sig    string          `json:"sig"` // HMAC-SHA256, see sign.go
@@ -79,17 +81,17 @@ type Agent struct {
 	activeTasks atomic.Int64
 
 	// 任务取消注册表 + 已取消集合(跨重启记录,防止重投的取消任务占槽)
-	cancelMu     sync.Mutex
-	cancelledMu  sync.RWMutex
-	cancelled    map[uint64]bool
-	cancelRegs map[int64]chan struct{}
+	cancelMu    sync.Mutex
+	cancelledMu sync.RWMutex
+	cancelled   map[uint64]bool
+	cancelRegs  map[int64]chan struct{}
 }
 
 // Run 是agent模式的入口：连接NATS（带退避重试）、订阅任务、发送心跳。
 func Run() error {
 	a := &Agent{
 		nodeToken:  os.Getenv("NEXTASSETS_NODE_TOKEN"),
-		cancelled: make(map[uint64]bool),
+		cancelled:  make(map[uint64]bool),
 		cancelRegs: make(map[int64]chan struct{}),
 		hostname:   hostname(),
 	}

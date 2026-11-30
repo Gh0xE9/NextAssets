@@ -248,10 +248,11 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, out)
 	})
-	a.GET("/:id/directory-scans", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/spider-results", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/cors", func(c *gin.Context) { emptyArray(c) })
-	a.GET("/:id/js-source-maps", func(c *gin.Context) { emptyArray(c) })
+	// 被动 Web 检查结果(扫描器上报,入库时拆分到 asset_web_results)
+	a.GET("/:id/directory-scans", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "dirscan")) })
+	a.GET("/:id/spider-results", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "spider")) })
+	a.GET("/:id/cors", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "cors")) })
+	a.GET("/:id/js-source-maps", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "sourcemap")) })
 	// 删除资产:直接删 assets 行(遗留前端按钮)
 	a.DELETE("/:id", func(c *gin.Context) {
 		id := c.Param("id")
@@ -262,6 +263,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		h.db.Delete(&asset)
 		h.db.Exec("DELETE FROM asset_tasks WHERE asset_id = ?", id)
+		h.db.Exec("DELETE FROM asset_web_results WHERE asset_id = ?", id)
 		c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
 	})
 	// 重新扫描:为该资产当前哈希创建一个分布式扫描任务(目标=IP),走既有 NATS 下发链路

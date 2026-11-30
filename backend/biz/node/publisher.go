@@ -26,6 +26,8 @@ type TaskRequest struct {
 	Brute      bool              `json:"brute"`
 	Tags       []string          `json:"tags"`
 	Screenshot bool              `json:"screenshot"`
+	DirScan    bool              `json:"dir_scan"`
+	Crawl      bool              `json:"crawl"`
 	TimeoutSec int               `json:"timeout_sec"`
 	NodeID     *uint             `json:"node_id"`
 	ProjectID  *uint             `json:"project_id"`
@@ -44,6 +46,8 @@ type taskPayload struct {
 	Brute      bool              `json:"brute"`
 	Tags       []string          `json:"tags"`
 	Screenshot bool              `json:"screenshot"`
+	DirScan    bool              `json:"dir_scan"`
+	Crawl      bool              `json:"crawl"`
 	TimeoutSec int               `json:"timeout_sec"`
 	Engine     string            `json:"engine,omitempty"`
 	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
@@ -188,6 +192,8 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		Brute:      req.Brute,
 		Tags:       req.Tags,
 		Screenshot: req.Screenshot,
+		DirScan:    req.DirScan,
+		Crawl:      req.Crawl,
 		TimeoutSec: req.TimeoutSec,
 		Engine:     engine,
 		FscanOpts:  req.FscanOpts,
@@ -218,6 +224,8 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		Brute:      req.Brute,
 		Tags:       req.Tags,
 		Screenshot: req.Screenshot,
+		DirScan:    req.DirScan,
+		Crawl:      req.Crawl,
 		TimeoutSec: req.TimeoutSec,
 		Engine:     engine,
 		FscanOpts:  req.FscanOpts,

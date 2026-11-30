@@ -780,16 +780,85 @@ function AssetDetailPage() {
                   label: <>目录扫描 <Badge count={directoryScans.length} size="small" /></>,
                   children: (
                     <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
-                      <Select value={directoryScanFilter} onChange={setDirectoryScanFilter} style={{ width: 120, marginBottom: 12 }}>
-                        <Select.Option value="all">全部</Select.Option>
-                        <Select.Option value="200">200</Select.Option>
-                      </Select>
-                      <Table 
-                        dataSource={directoryScans.filter(s => directoryScanFilter === "all" || (s.status_code ?? s.status) === parseInt(directoryScanFilter))} 
-                        rowKey="id" size="small" columns={[
-                          { title: "URL", dataIndex: "url", ellipsis: true },
-                          { title: "状态码", dataIndex: "status_code", render: (v, r) => v ?? r.status }
-                        ]} 
+                      <Space style={{ marginBottom: 12 }}>
+                        <span>状态码：</span>
+                        <Select value={directoryScanFilter} onChange={setDirectoryScanFilter} style={{ width: 120 }}
+                          options={[{ value: "all", label: "全部" }, ...Array.from(new Set(directoryScans.map((s) => s.status_code ?? s.status))).filter(Boolean).sort().map((c) => ({ value: String(c), label: String(c) }))]} />
+                        <Text type="secondary">内置常见路径字典,限速探测,仅记录状态码/长度/标题</Text>
+                      </Space>
+                      <Table
+                        dataSource={directoryScans.filter(s => directoryScanFilter === "all" || (s.status_code ?? s.status) === parseInt(directoryScanFilter))}
+                        rowKey="id" size="small" pagination={{ pageSize: 20 }} locale={{ emptyText: <Empty description="未发现可访问路径(创建任务时开启「目录探测」)" /> }}
+                        columns={[
+                          { title: "URL", dataIndex: "url", ellipsis: true, render: (v: string) => <a href={v} target="_blank" rel="noreferrer noopener">{v}</a> },
+                          { title: "状态码", dataIndex: "status_code", width: 90, render: (v, r) => { const c = v ?? r.status; return <Tag color={c < 300 ? "green" : c < 400 ? "blue" : "orange"}>{c}</Tag>; } },
+                          { title: "长度", dataIndex: "response_length", width: 90 },
+                          { title: "标题", dataIndex: "title", ellipsis: true, render: (v) => v || "-" },
+                          { title: "类型", dataIndex: "content_type", width: 180, ellipsis: true, render: (v) => v || "-" },
+                        ]}
+                      />
+                    </div>
+                  )
+                },
+                {
+                  key: "spider",
+                  label: <>爬虫 <Badge count={spiderResults.length} size="small" /></>,
+                  children: (
+                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                      <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>同源爬取,最多 2 层 / 30 页,不跟随外部链接</Text>
+                      <Table
+                        dataSource={spiderResults} rowKey="id" size="small" pagination={{ pageSize: 20 }}
+                        locale={{ emptyText: <Empty description="暂无爬虫数据(创建任务时开启「同源爬虫」)" /> }}
+                        columns={[
+                          { title: "URL", dataIndex: "url", ellipsis: true, render: (v: string) => <a href={v} target="_blank" rel="noreferrer noopener">{v}</a> },
+                          { title: "状态码", dataIndex: "status_code", width: 90, render: (v) => <Tag color={v < 300 ? "green" : v < 400 ? "blue" : "orange"}>{v}</Tag> },
+                          { title: "深度", dataIndex: "depth", width: 70 },
+                          { title: "长度", dataIndex: "response_length", width: 90 },
+                          { title: "标题", dataIndex: "title", ellipsis: true, render: (v) => v || "-" },
+                          { title: "类型", dataIndex: "content_type", width: 180, ellipsis: true, render: (v) => v || "-" },
+                        ]}
+                      />
+                    </div>
+                  )
+                },
+                {
+                  key: "cors",
+                  label: <>CORS <Badge count={corsResults.filter((c) => c.is_vulnerable).length} size="small" /></>,
+                  children: (
+                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                      <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>发送带外部 Origin 与 null Origin 的 GET 请求,只检查响应头</Text>
+                      <Table
+                        dataSource={corsResults} rowKey="id" size="small" pagination={false}
+                        locale={{ emptyText: <Empty description="暂无 CORS 检查数据" /> }}
+                        expandable={{ expandedRowRender: (r) => r.vulnerability_reason || "未返回 CORS 头,浏览器默认同源策略生效", rowExpandable: () => true }}
+                        columns={[
+                          { title: "请求 Origin", dataIndex: "origin", width: 260, ellipsis: true },
+                          { title: "Allow-Origin", dataIndex: "access_control_allow_origin", ellipsis: true, render: (v) => v || <Text type="secondary">未返回</Text> },
+                          { title: "Allow-Credentials", dataIndex: "access_control_allow_credentials", width: 140, render: (v) => v || "-" },
+                          { title: "Allow-Methods", dataIndex: "access_control_allow_methods", ellipsis: true, render: (v) => v || "-" },
+                          { title: "结论", dataIndex: "is_vulnerable", width: 120, render: (v, r) => v ? <Tag color={r.severity === "中" ? "orange" : "gold"}>配置不当{r.severity ? ` · ${r.severity}` : ""}</Tag> : <Tag color="green">正常</Tag> },
+                        ]}
+                      />
+                    </div>
+                  )
+                },
+                {
+                  key: "sourcemap",
+                  label: <>Source Map <Badge count={jsSourceMaps.length} size="small" /></>,
+                  children: (
+                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                      <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>检查同源 JS 的 SourceMap 响应头、sourceMappingURL 注释与 .map 后缀,仅列出源文件名,不还原源码</Text>
+                      <Table
+                        dataSource={jsSourceMaps} rowKey="id" size="small" pagination={false}
+                        locale={{ emptyText: <Empty description="未发现可访问的 Source Map" /> }}
+                        expandable={{ expandedRowRender: (r) => <div>{(r.sources || []).map((s) => <Tag key={s} style={{ marginBottom: 4 }}>{s}</Tag>)}{(r.source_count || 0) > (r.sources || []).length && <Text type="secondary">… 共 {r.source_count} 个</Text>}</div>, rowExpandable: (r) => (r.sources || []).length > 0 }}
+                        columns={[
+                          { title: "Map URL", dataIndex: "url", ellipsis: true },
+                          { title: "来源 JS", dataIndex: "source_js_url", ellipsis: true },
+                          { title: "发现方式", dataIndex: "via", width: 110, render: (v) => ({ header: "响应头", comment: "注释", suffix: ".map 后缀" } as Record<string, string>)[v as string] || v || "-" },
+                          { title: "源文件数", dataIndex: "source_count", width: 100 },
+                          { title: "大小", dataIndex: "response_length", width: 100 },
+                        ]}
                       />
                     </div>
                   )
@@ -823,7 +892,7 @@ function AssetDetailPage() {
                     </div>
                   )
                 }
-              ].filter((t) => !((t.key === "directory" && directoryScans.length === 0) || (t.key === "changes" && changes.length === 0)))}
+              ].filter((t) => !(t.key === "changes" && changes.length === 0))}
             />
           </Card>
         </Col>

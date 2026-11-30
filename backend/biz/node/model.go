@@ -83,7 +83,7 @@ func (VulnTask) TableName() string { return "vuln_tasks" }
 
 // EnsureNodeTables 自动迁移节点/任务/系统配置表（在 main 中调用）
 func EnsureNodeTables(db *gorm.DB) error {
-	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{}, &ScanTaskLog{})
+	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{}, &ScanTaskLog{}, &AssetWebResult{})
 }
 
 // 任务参数（存储在 Params 字段 / 下发到 agent 的 JSON）
@@ -93,6 +93,8 @@ type TaskParams struct {
 	Brute      bool              `json:"brute,omitempty"`
 	Tags       []string          `json:"tags,omitempty"`
 	Screenshot bool              `json:"screenshot,omitempty"`
+	DirScan    bool              `json:"dir_scan,omitempty"`
+	Crawl      bool              `json:"crawl,omitempty"`
 	TimeoutSec int               `json:"timeout_sec,omitempty"`
 	Engine     string            `json:"engine,omitempty"`
 	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
