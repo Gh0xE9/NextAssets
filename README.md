@@ -1,4 +1,4 @@
-# NextAssets
+![LOGO](docs/logo.png)
 
 ![Version](https://img.shields.io/badge/version-v0.0.1-2f6f9f?style=flat-square) ![Deployment](https://img.shields.io/badge/deployment-SaaS%20%7C%20On--Premise-2f6f9f?style=flat-square) ![Usage](https://img.shields.io/badge/usage-Authorized%20Testing%20Only-critical?style=flat-square) [![Stars](https://img.shields.io/github/stars/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/stargazers) [![Issues](https://img.shields.io/github/issues/Gh0xE9/NextAssets?style=flat-square&logo=github)](https://github.com/Gh0xE9/NextAssets/issues)
 
@@ -18,10 +18,6 @@ NextAssets is an automated asset discovery and management platform for cybersecu
 The platform provides HTTP/HTTPS scanning, security scanning, vulnerability scanning, component and fingerprint identification, automated Fuzzing, JavaScript security analysis, and SSL certificate analysis, enabling efficient cyberspace mapping and threat correlation analysis.
 
 Collected scan results are automatically cleaned and deduplicated, and the system supports automated monitoring of SRC (Security Response Center) programs.
-
-> PS: If this project looks familiar, you are right — any resemblance is purely coincidental.
-
-An earlier version was written in Python, and it was pretty rough: https://github.com/Gh0xE9/NextAssets
 
 The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@nextassets.example` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
 
@@ -411,77 +407,3 @@ The system consists of two major parts: the **platform** (a single Go backend wi
 The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as it can reach the platform's NATS address.
 
 My own scanning setup: three VPS each from providers such as Amazon and Vultr, with nodes in Japan, the United States, Singapore, as well as Hong Kong, China and Taiwan, China. Scan tasks are launched from these nodes and the data is aggregated back to a single server.
-
-## Syntax Guide
-
-There is a search box on the homepage; enter the corresponding syntax to search for assets.
-
-> Search
-
-![image-20250713162049187](./docs/image-20250713162049187.png)
-
-- Syntax details
-
-```bash
-ip	Query asset IP	ip="116.62.191.10"
-ip.port	Port (context.ports)	Supports IN, =, !=
-domain	Domain name	domain="example.com"
-hash	Asset hash	hash="c4ca4238a0b923820dcc509a6f75849b"
-country	Country	country="cn"
-province	Province	province="福建"
-create_time	Creation time	create_time>="1989-01-01"
-update_time	Update time	update_time>="1989-01-01"
-```
-
-## Data Display
-
-> The screenshots in this section are from the SaaS edition and show its Chinese UI. For the current open-source UI in English see [Screenshots](#screenshots).
-
-> Situation dashboard
-
-![image-20250713164642611](./docs/image-20250713164642611.png)
-
-> Data display
-
-![image-20250714132631395](./docs/image-20250714132631395.png)
-
-![image-20250714132617620](./docs/image-20250714132617620.png)
-
-![image-20250714132525069](./docs/image-20250714132525069.png)
-
-![image-20250714131828920](./docs/image-20250714131828920.png)
-
-![image-20250713160959980](./docs/image-20250713160959980.png)
-
-> Sensitive information identification
-
-![image-20250713164757443](./docs/image-20250713164757443.png)
-
-> Site screenshots
-
-![image-20250713164829394](./docs/image-20250713164829394.png)
-
-> Asset summary and organization
-
-![image-20250713164940913](./docs/image-20250713164940913.png)
-
-> Risk path identification
-
-![image-20250713164838437](./docs/image-20250713164838437.png)
-
-Not uploading any more images — masking them is exhausting.
-
-## Paper References
-
-> Thanks to all the experts for the papers. After reading them I realized I understood nothing, but I still forced myself to write this anyway — hence all the bugs.
-
-- CHEN Qing, LI Han, DU Yuejin, ZHANG Yirong, . Practice and thinking of cyberspace surveying and mapping technology[J]. Information and Communications Technology and Policy, 2021, 47(8): 30-38.
-- 周杨,徐青,罗向阳,刘粉林,张龙,胡校飞.网络空间测绘的概念及其技术体系的研究[J].计算机科学,2018,45(5):1-7.
-- 王宸东,郭渊博,甄帅辉,杨威超.网络资产探测技术研究[J].计算机科学,2018,45(12):24-31.
-- 绿盟科技《网络空间地图测绘理论体系白皮书》https://www.shujiaowang.cn/uploads/20230702/db8df40f3c9a663ddd9ff1e203489940.pdf
-- [ 全球网络空间测绘地图研究综述](https://jcs.iie.ac.cn/ch/reader/view_reference.aspx?pcid=5B3AB970F71A803DEACDC0559115BFCF0A068CD97DD29835&cid=8240383F08CE46C8B05036380D75B607&jid=09F0A586465924BAA255CE91FDD7C7DF&aid=E21E6737789C2A772C2343BD4521F616&yid=B6351343F4791CA3&vid=2B25C5E62F83A049&iid=94C357A881DFC066&sid=CA4FD0336C81A37A&eid=B31275AF3241DB2D)[J].微型机与应用
-
-## Legal && Disclaimer
-
-If you download, install, use, or modify this tool and its related code, you indicate that you trust this tool. We assume no liability for any form of loss or damage caused to yourself or to others while using this tool. If you engage in any illegal conduct in the course of using it, you bear the corresponding consequences yourself, and we will not bear any legal or joint liability. Please read carefully and fully understand every clause, especially those that exempt or limit liability, and choose whether to accept them. Unless you have read and accepted all the clauses of this agreement, you are not entitled to download, install, or use this tool; your downloading, installation, or use is deemed to mean that you have read and agreed to be bound by the above. This is not flame-bait, not paid posting, not irony; it is merely a personal opinion, lawful and constitutional, carrying no derivative meaning and representing no other group or individual, with no metaphors, hints, irony, provocation, or attempts to ride on trends. The author's family is harmonious and healthy; the author has no mental or psychological illness, has normal intelligence, and has completed the full nine-year compulsory education. The views and statements here represent only the author's own shallow personal opinion; they are not professional academic content but personal understanding, and parts of them are mere speculation that do not reflect actual circumstances; they are unrelated to any group the author belongs to, to parents or relatives, or to the country, province, city, or region. Different views are welcome in polite discussion and correction. This statement contains no discrimination against any group and no intent to provoke opposition. The author's cognitive range is shallow, there is no professional team, and the content is personal in nature; any misunderstanding or ambiguity is welcome to be pointed out. Questions are welcome via private message, and the author will try to reply to each one; a missing reply may simply be an overlooked slip. The font used is a free, open-source font and involves no malicious infringement; if quotations or adaptations of others' views appear in the comments, the author will try to indicate the source; if infringement is claimed, please demonstrate the connection and the author will handle it promptly. The author's expressive ability is average; if the wording is overly irritating, it is by no means malicious contempt toward any person, group, organization, or community. Opinions of other commenters do not represent the author's views or intentions; if a liked piece of content is not to your approval, it was a slip of the hand, not a deliberate attack on you or your group, organization, or community. The author's mind wanders freely and often departs from common sense; any ambiguity is welcome to be corrected. The author is an Earthling, loves Earth's culture and civilization, strictly abides by the laws and regulations of the region, and has absolutely no anti-human tendencies; the author promises never to have sent Earth's coordinates to the Three-Body civilization, nor to have disclosed information about Earth to any extraterrestrial, extra-dimensional, parallel-universe, or other-universe civilization. The author's gender is male; the author respects men, women, and other sexual minorities, firmly supports gender equality, and the order of the words "men" and "women" implies no priority. The author respects human rights, does not discriminate by race, and does not engage in regional prejudice. The author's wording leans toward internet colloquialism, is entirely without malice, and has no intention of turning serious topics into entertainment. The author promises to love animals, plants, and microorganisms that are beneficial or harmless to the human body and the natural environment; if a person is compared to an animal, plant, or microorganism, it is only a colloquial joke, with no intent to trample human personality, dignity, or human rights, and no intent to discriminate against that animal, plant, or microorganism. The author's quality is average, and the published content carries no professionalism and is for reference only. The author takes full responsibility for the content published. If you dislike it, feel free to block.
-.
