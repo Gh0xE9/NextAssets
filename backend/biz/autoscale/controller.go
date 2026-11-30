@@ -326,6 +326,7 @@ func (c *Controller) execute(ctx context.Context, p Policy, acct cloudaccount.Ac
 				c.setError(err.Error(), false)
 			} else {
 				requeued := node.MarkNodesLost(c.DB, ids, "the node was terminated by the auto-scaling policy")
+				node.ArchiveByInstanceIDs(c.DB, inst)
 				c.DB.Model(&ManagedNode{}).Where("node_id IN ?", ids).Updates(map[string]any{"state": "terminated", "ended_at": &now})
 				c.event(Event{Action: action, Count: len(items), Reason: strings.Join(uniq(reasons), "; "), InstanceIDs: strings.Join(inst, ","), NodeIDs: joinIDs(ids)})
 				c.setAction(fmt.Sprintf("terminated %d instance(s)", len(items)))

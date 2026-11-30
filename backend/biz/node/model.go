@@ -23,6 +23,7 @@ type ScannerNode struct {
 	InstanceID     string     `json:"instance_id,omitempty" gorm:"size:128;column:instance_id"`
 	ActiveTasks    int        `json:"active_tasks" gorm:"default:0;column:active_tasks"`
 	LastHeartbeat  *time.Time `json:"last_heartbeat" gorm:"column:last_heartbeat"`
+	ArchivedAt     *time.Time `json:"archived_at,omitempty" gorm:"column:archived_at;index:idx_node_archived"`
 	CreatedAt      time.Time  `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	UpdatedAt      time.Time  `json:"updated_at" gorm:"autoUpdateTime;column:updated_at"`
 }

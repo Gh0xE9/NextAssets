@@ -20,6 +20,7 @@ import {
   Segmented,
   Select,
   Space,
+  Switch,
   Table,
   Tabs,
   Tag,
@@ -121,6 +122,7 @@ function copyText(text: string) {
 
 function statusBadge(status?: string) {
   if (status === "online") return <Badge status="success" text={$t("在线")} />;
+  if (status === "terminated") return <Badge status="default" text={$t("已销毁")} />;
   if (status === "offline") return <Badge status="error" text={$t("离线")} />;
   return <Badge status="default" text={$t("未接入")} />;
 }
@@ -445,10 +447,12 @@ function NodeListPage() {
   const [instanceLoading, setInstanceLoading] = useState(false);
   const [selectedInstances, setSelectedInstances] = useState<string[]>([]);
 
+  const [showArchived, setShowArchived] = useState(false);
+
   const loadNodes = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const res = await listNodes();
+      const res = await listNodes({ includeArchived: showArchived || statusFilter === "terminated" });
       setNodes(Array.isArray(res.data) ? res.data : []);
       setLoadError(null);
     } catch (err) {
@@ -457,7 +461,7 @@ function NodeListPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showArchived, statusFilter]);
 
   const instanceKey = (r: CloudInstance) => `${r.account_id ?? 0}:${r.instance_id ?? ""}`;
 
@@ -505,7 +509,10 @@ function NodeListPage() {
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     return nodes.filter((n) => {
-      if (statusFilter !== "all" && (n.status === "online" ? "online" : "offline") !== statusFilter) return false;
+      if (statusFilter !== "all") {
+        const st = n.status === "online" ? "online" : n.status === "terminated" || n.archived_at ? "terminated" : "offline";
+        if (st !== statusFilter) return false;
+      }
       if (!kw) return true;
       return [n.name, n.hostname, n.ip, n.region, n.remark].some((v) => (v ?? "").toLowerCase().includes(kw));
     });
@@ -895,9 +902,19 @@ function NodeListPage() {
                           options={[
                             { value: "all", label: $t("全部 {0}", nodes.length) },
                             { value: "online", label: $t("在线 {0}", stats.online) },
-                            { value: "offline", label: $t("离线 {0}", nodes.length - stats.online) },
+                            { value: "offline", label: $t("离线 {0}", nodes.filter((n) => n.status !== "online" && n.status !== "terminated" && !n.archived_at).length) },
+                            { value: "terminated", label: $t("已销毁 {0}", nodes.filter((n) => n.status === "terminated" || n.archived_at).length) },
                           ]}
                         />
+                        <Switch
+                          size="small"
+                          checked={showArchived || statusFilter === "terminated"}
+                          onChange={(v) => {
+                            setShowArchived(v);
+                            if (!v && statusFilter === "terminated") setStatusFilter("all");
+                          }}
+                        />
+                        <span>{$t("显示已销毁")}</span>
                       </Space>
                       <ViewModeSegmented value={viewMode} onChange={setViewMode} />
                     </div>

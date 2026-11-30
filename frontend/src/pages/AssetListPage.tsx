@@ -43,7 +43,7 @@ import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import RowActions from "../components/RowActions";
 import SelectionBar from "../components/SelectionBar";
 import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
-import { batchAssets } from "../api/dist";
+import { batchAssets, countryLabel, isIntranetCountry, isUnknownCountry} from "../api/dist";
 import {
   ColumnPickerButton,
   InlineSourceTasks,
@@ -191,7 +191,9 @@ function buildAssetHash(ip: string, domain: string): string {
 function renderCountry(asset: V1Asset) {
   const icon = asset.country_icon ?? "";
   const country = asset.country ?? "";
-  if ((!icon && !country) || country === "unknown" || country.startsWith("unknown")) return <Text type="secondary">{$t("内网 / 未知")}</Text>;
+  if (isIntranetCountry(country, asset.country_code) || isUnknownCountry(country, asset.country_code)) {
+    return <Text type="secondary">{countryLabel(country, asset.country_code)}</Text>;
+  }
   const isUrl = /^https?:\/\//i.test(icon) || icon.includes("/");
   return (
     <Space size={4}>

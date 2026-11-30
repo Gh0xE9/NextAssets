@@ -20,6 +20,10 @@ export interface ScanNode {
   total_tasks?: number;
   completed_tasks?: number;
   failed_tasks?: number;
+  instance_id?: string;
+  cloud_account_id?: number;
+  cloud_provider?: string;
+  archived_at?: string | null;
 }
 
 export interface NodeConnectInfo {
@@ -220,7 +224,9 @@ export const updateProjectV1 = (
 export const deleteProjectV1 = (id: number | string) =>
   api.delete(`/api/v1/projects/${id}`);
 
-export const listNodes = () => api.get<ScanNode[]>("/api/v1/nodes");
+export const listNodes = (opts?: { includeArchived?: boolean }) =>
+  api.get<ScanNode[]>("/api/v1/nodes", { params: opts?.includeArchived ? { include_archived: "1" } : undefined });
+
 
 export const createNode = (data: CreateNodeParams) =>
   api.post<NodeConnectInfo>("/api/v1/nodes", data);
@@ -471,9 +477,24 @@ export function assetBrief(a: { context?: unknown; port?: unknown; title?: unkno
   };
 }
 
-export function countryLabel(country?: string | null): string {
-  if (!country || country === "unknown" || country.startsWith("unknown")) return $t("内网 / 未知");
-  return country;
+export function isIntranetCountry(country?: string | null, countryCode?: string | null): boolean {
+  const code = (countryCode ?? "").trim().toLowerCase();
+  const c = (country ?? "").trim();
+  return code === "lan" || code === "private" || c === "内网" || /^intranet$/i.test(c);
+}
+
+export function isUnknownCountry(country?: string | null, countryCode?: string | null): boolean {
+  if (isIntranetCountry(country, countryCode)) return false;
+  const c = (country ?? "").trim();
+  const code = (countryCode ?? "").trim().toLowerCase();
+  if (code && code !== "zz" && code !== "unknown") return false;
+  return !c || c === "未知" || c === "unknown" || c.startsWith("unknown") || code === "zz";
+}
+
+export function countryLabel(country?: string | null, countryCode?: string | null): string {
+  if (isIntranetCountry(country, countryCode)) return $t("内网");
+  if (isUnknownCountry(country, countryCode)) return $t("未知");
+  return country as string;
 }
 
 export function assetFirstSeen(a: DistAsset): string | null {

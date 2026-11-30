@@ -50,7 +50,6 @@ import { formatDateTime } from "../utils/format";
 import { clipLabel } from "../utils/clipLabel";
 dayjs.extend(utc);
 dayjs.extend(timezone);
-dayjs.tz.setDefault("Asia/Shanghai");
 
 const { Text } = Typography;
 
@@ -72,7 +71,7 @@ function HomePage() {
     refetch: refetchAgents,
   } = useNodesQuery(10000);
 
-  const [beijingTime, setBeijingTime] = useState(() => dayjs().tz("Asia/Shanghai").format("YYYY-MM-DD HH:mm:ss"));
+  const [localClock, setLocalClock] = useState(() => formatDateTime(new Date()));
   const [assetSearchQuery, setAssetSearchQuery] = useState("");
 
   const assetSearchOptions = useMemo(
@@ -106,7 +105,7 @@ function HomePage() {
   }, [overview]);
 
   useEffect(() => {
-    const t = setInterval(() => setBeijingTime(dayjs().tz("Asia/Shanghai").format("YYYY-MM-DD HH:mm:ss")), 1000);
+    const t = setInterval(() => setLocalClock(formatDateTime(new Date())), 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -195,7 +194,7 @@ function HomePage() {
       return overview.daily_new.map((d) => ({ date: d.date.slice(5), value: d.count }));
     }
     const days = Array.from({ length: 7 }, (_, i) =>
-      dayjs().tz("Asia/Shanghai").subtract(6 - i, "day").format("YYYY-MM-DD")
+      dayjs().subtract(6 - i, "day").format("YYYY-MM-DD")
     );
     const bucket: Record<string, number> = {};
     days.forEach((d) => {
@@ -204,7 +203,7 @@ function HomePage() {
     (overview?.this_week_new_assets || []).forEach((asset) => {
       const ts = asset.first_seen_at || asset.last_seen_at;
       if (!ts) return;
-      const d = dayjs(ts).tz("Asia/Shanghai").format("YYYY-MM-DD");
+      const d = dayjs(ts).format("YYYY-MM-DD");
       if (bucket[d] != null) bucket[d] += 1;
     });
     return days.map((d) => ({ date: d.slice(5), value: bucket[d] || 0 }));
@@ -314,7 +313,7 @@ function HomePage() {
                 <Space size={8}>
                   <ClockCircleOutlined />
                   <Text strong style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {$t("北京时间")} {beijingTime}
+                    {$t("本地时间")} {localClock}
                   </Text>
                 </Space>
               </Col>

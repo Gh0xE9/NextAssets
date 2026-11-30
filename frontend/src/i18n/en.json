@@ -1085,5 +1085,10 @@
  "已删除 {0} 条备注,{1} 个失败": "Deleted {0} notes, {1} failed",
  "复制 IP": "Copy IPs",
  "自动分配,可选择多个节点进行分片": "Auto-assign; select several nodes to shard the targets",
- "把目标列表轮询切分给所选在线节点(未选则使用全部在线节点)": "Round-robin the target list across the selected online nodes (or all online nodes if none are selected)"
+ "把目标列表轮询切分给所选在线节点(未选则使用全部在线节点)": "Round-robin the target list across the selected online nodes (or all online nodes if none are selected)",
+ "内网": "Intranet",
+ "已销毁": "Terminated",
+ "已销毁 {0}": "Terminated {0}",
+ "显示已销毁": "Show terminated",
+ "本地时间": "Local time"
 }

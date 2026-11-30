@@ -71,7 +71,12 @@ func (h *NodesHandler) withStats(nodes []node.ScannerNode) []nodeView {
 
 func (h *NodesHandler) List(c *gin.Context) {
 	var nodes []node.ScannerNode
-	if err := h.db.Order("id ASC").Find(&nodes).Error; err != nil {
+	q := h.db.Order("id ASC")
+	include := strings.EqualFold(c.Query("include_archived"), "1") || strings.EqualFold(c.Query("include_archived"), "true")
+	if !include {
+		q = q.Where("archived_at IS NULL")
+	}
+	if err := q.Find(&nodes).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query nodes"})
 		return
 	}

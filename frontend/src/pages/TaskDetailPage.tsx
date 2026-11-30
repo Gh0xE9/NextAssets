@@ -27,7 +27,7 @@ import {
   type DistVuln,
   getScanTask,
   taskAssets,
-  taskVulns, assetBrief, assetFirstSeen, countryLabel, batchAssets } from "../api/dist";
+  taskVulns, assetBrief, assetFirstSeen, countryLabel, batchAssets, isIntranetCountry, isUnknownCountry} from "../api/dist";
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 import ReportExportButton from "../components/ReportExport";
@@ -267,7 +267,7 @@ function TaskDetailPage() {
       title: $t("国家"),
       key: "country", className: "cell-nowrap",
       width: 150,
-      render: (_: unknown, r: DistAsset) => <Text type={r.country && r.country !== "unknown" ? undefined : "secondary"}>{countryLabel(r.country)}</Text>,
+      render: (_: unknown, r: DistAsset) => <Text type={r.country && !isUnknownCountry(String(r.country ?? ""), r.country_code as string | undefined) && !isIntranetCountry(String(r.country ?? ""), r.country_code as string | undefined) ? undefined : "secondary"}>{countryLabel(r.country as string | undefined, r.country_code as string | undefined)}</Text>,
     },
     {
       title: $t("来源任务"),

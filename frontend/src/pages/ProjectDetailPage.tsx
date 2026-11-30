@@ -34,7 +34,7 @@ import {
   ReloadOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
+import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetBrief, assetFirstSeen, countryLabel, isIntranetCountry, isUnknownCountry} from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 import StatChips from "../components/StatChips";
 import ProjectMonitorPanel from "../components/ProjectMonitor";
@@ -485,7 +485,7 @@ function ProjectDetailPage() {
       title: $t("国家"),
       key: "country", className: "cell-nowrap",
       width: 110,
-      render: (_: unknown, r: DistAsset) => <Text type={r.country && r.country !== "unknown" ? undefined : "secondary"}>{countryLabel(r.country)}</Text>,
+      render: (_: unknown, r: DistAsset) => <Text type={r.country && !isUnknownCountry(String(r.country ?? ""), r.country_code as string | undefined) && !isIntranetCountry(String(r.country ?? ""), r.country_code as string | undefined) ? undefined : "secondary"}>{countryLabel(r.country as string | undefined, r.country_code as string | undefined)}</Text>,
     },
     {
       title: $t("端口"),

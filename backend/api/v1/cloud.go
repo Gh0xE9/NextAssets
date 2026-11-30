@@ -166,6 +166,18 @@ func (h *CloudHandler) Terminate(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": errs[0].Error, "errors": errs})
 		return
 	}
+	failed := map[uint]bool{}
+	for _, e := range errs {
+		failed[e.AccountID] = true
+	}
+	var archived []string
+	for _, it := range items {
+		if it.InstanceID == "" || failed[it.AccountID] {
+			continue
+		}
+		archived = append(archived, it.InstanceID)
+	}
+	node.ArchiveByInstanceIDs(h.db, archived)
 	c.JSON(http.StatusOK, gin.H{"message": "Termination request submitted", "errors": errs})
 }
 
@@ -215,6 +227,23 @@ func (h *CloudHandler) Instances(c *gin.Context) {
 		return
 	}
 	items, errs := cloudnode.ListInstances(c.Request.Context(), accounts, cloudnode.Options{NewDriver: h.newDriver})
+	failed := map[uint]bool{}
+	for _, e := range errs {
+		failed[e.AccountID] = true
+	}
+	live := map[uint][]string{}
+	for _, it := range items {
+		if it.InstanceID == "" || node.InstanceStateGone(it.InstanceState) {
+			continue
+		}
+		live[it.AccountID] = append(live[it.AccountID], it.InstanceID)
+	}
+	for _, a := range accounts {
+		if !a.Ready() || failed[a.ID] {
+			continue
+		}
+		node.ReconcileAccountInstances(h.db, a.ID, live[a.ID])
+	}
 	c.JSON(http.StatusOK, gin.H{"total": len(items), "items": items, "errors": errs, "configured": true})
 }
 
