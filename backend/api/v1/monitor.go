@@ -150,12 +150,26 @@ func (h *MonitorHandler) ListChanges(c *gin.Context) {
 			q = q.Where(k+" = ?", n)
 		}
 	}
-	if t := c.Query("type"); t != "" {
-		if _, ok := node.ChangeTypeLabels["en"][t]; !ok {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid type parameter"})
-			return
+	if types := c.QueryArray("type"); len(types) > 0 {
+		var want []string
+		for _, raw := range types {
+			for _, t := range strings.Split(raw, ",") {
+				t = strings.TrimSpace(t)
+				if t == "" {
+					continue
+				}
+				if _, ok := node.ChangeTypeLabels["en"][t]; !ok {
+					c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid type parameter"})
+					return
+				}
+				want = append(want, t)
+			}
 		}
-		q = q.Where("change_type = ?", t)
+		if len(want) == 1 {
+			q = q.Where("change_type = ?", want[0])
+		} else if len(want) > 1 {
+			q = q.Where("change_type IN ?", want)
+		}
 	}
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
@@ -169,7 +183,7 @@ func (h *MonitorHandler) ListChanges(c *gin.Context) {
 	q.Count(&total)
 	var items []node.AssetChange
 	q.Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&items)
-	
+
 	type cnt struct {
 		ChangeType string
 		N          int64

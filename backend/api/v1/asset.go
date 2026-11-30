@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz"
@@ -46,6 +47,7 @@ func (h *AssetHandler) RegisterRoutes(r gin.IRoutes) {
 	r.GET("/ip/:ip/domains", h.GetDomainsByIP)
 	r.GET("/domain/:domain/ips", h.GetIPsByDomain)
 	r.POST("/query", h.QueryAssets)
+	r.POST("/batch", h.Batch)
 	r.GET("/tags", h.ListTags)
 }
 
@@ -408,4 +410,101 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	}
 
 	c.JSON(200, gin.H{"total": total, "list": assetsWithSourceTasks(h.db, assets)})
+}
+
+func (h *AssetHandler) Batch(c *gin.Context) {
+	var req struct {
+		Action string   `json:"action"`
+		IDs    []int64  `json:"ids"`
+		Tags   []string `json:"tags"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.IDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ids is required"})
+		return
+	}
+	if len(req.IDs) > 500 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "at most 500 ids per request"})
+		return
+	}
+	switch req.Action {
+	case "delete":
+		if err := h.db.Transaction(func(tx *gorm.DB) error {
+			if err := tx.Exec("DELETE FROM asset_tasks WHERE asset_id IN ?", req.IDs).Error; err != nil {
+				return err
+			}
+			if err := tx.Exec("DELETE FROM asset_web_results WHERE asset_id IN ?", req.IDs).Error; err != nil {
+				return err
+			}
+			return tx.Where("id IN ?", req.IDs).Delete(&model.Asset{}).Error
+		}); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Delete failed"})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": len(req.IDs), "action": "delete"})
+	case "add_tags":
+		tags := make([]string, 0, len(req.Tags))
+		seen := map[string]bool{}
+		for _, t := range req.Tags {
+			t = strings.TrimSpace(t)
+			if t == "" || seen[t] {
+				continue
+			}
+			seen[t] = true
+			tags = append(tags, t)
+		}
+		if len(tags) == 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "tags is required"})
+			return
+		}
+		var assets []model.Asset
+		if err := h.db.Where("id IN ?", req.IDs).Find(&assets).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Update failed"})
+			return
+		}
+		ok := 0
+		for i := range assets {
+			merged := mergeTagList(assets[i].Tags, tags)
+			if merged == assets[i].Tags {
+				ok++
+				continue
+			}
+			if err := h.db.Model(&assets[i]).Update("tags", merged).Error; err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Update failed"})
+				return
+			}
+			ok++
+		}
+		c.JSON(http.StatusOK, gin.H{"ok": ok, "action": "add_tags"})
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
+	}
+}
+
+func mergeTagList(existing string, add []string) string {
+	seen := map[string]bool{}
+	out := make([]string, 0)
+	for _, t := range strings.Split(existing, ",") {
+		t = strings.TrimSpace(t)
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	for _, t := range add {
+		t = strings.TrimSpace(t)
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	s := strings.Join(out, ",")
+	if len(s) > 255 {
+		s = s[:255]
+		if i := strings.LastIndex(s, ","); i > 0 {
+			s = s[:i]
+		}
+	}
+	return s
 }

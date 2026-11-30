@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
@@ -26,6 +27,7 @@ func NewTasksHandler(db *gorm.DB, pub *node.Publisher) *TasksHandler {
 func (h *TasksHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("", h.Create)
 	r.GET("", h.List)
+	r.POST("/batch", h.Batch)
 	r.GET("/:id", h.Get)
 	r.POST("/:id/cancel", h.Cancel)
 	r.POST("/:id/pause", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.PauseTask(id) }))
@@ -87,12 +89,24 @@ func (h *TasksHandler) List(c *gin.Context) {
 	buildQuery := func() *gorm.DB {
 		q := h.db.Model(&node.ScanTask{})
 		if ps := c.Query("project_id"); ps != "" {
-			pid, err := strconv.ParseUint(ps, 10, 64)
-			if err != nil {
-				c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: invalid project_id"})
-				return nil
+			var ids []uint
+			for _, part := range strings.Split(ps, ",") {
+				part = strings.TrimSpace(part)
+				if part == "" {
+					continue
+				}
+				pid, err := strconv.ParseUint(part, 10, 64)
+				if err != nil {
+					c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: invalid project_id"})
+					return nil
+				}
+				ids = append(ids, uint(pid))
 			}
-			q = q.Where("project_id = ?", pid)
+			if len(ids) == 1 {
+				q = q.Where("project_id = ?", ids[0])
+			} else if len(ids) > 1 {
+				q = q.Where("project_id IN ?", ids)
+			}
 		}
 		return q
 	}
@@ -251,4 +265,44 @@ func deref(p *uint) uint {
 		return 0
 	}
 	return *p
+}
+
+func (h *TasksHandler) Batch(c *gin.Context) {
+	var req struct {
+		Action string `json:"action"`
+		IDs    []uint `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.IDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ids is required"})
+		return
+	}
+	if len(req.IDs) > 200 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "at most 200 ids per request"})
+		return
+	}
+	ok, failed := 0, 0
+	errors := []string{}
+	for _, id := range req.IDs {
+		var err error
+		switch req.Action {
+		case "cancel":
+			_, err = h.pub.CancelTask(id)
+		case "pause":
+			_, err = h.pub.PauseTask(id)
+		case "resume", "retry":
+			_, err = h.pub.ResumeTask(id, "manual")
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
+			return
+		}
+		if err != nil {
+			failed++
+			if len(errors) < 5 {
+				errors = append(errors, err.Error())
+			}
+			continue
+		}
+		ok++
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "errors": errors, "action": req.Action})
 }

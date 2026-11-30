@@ -29,6 +29,7 @@ type TaskRequest struct {
 	Crawl      bool              `json:"crawl"`
 	TimeoutSec int               `json:"timeout_sec"`
 	NodeID     *uint             `json:"node_id"`
+	NodeIDs    []uint            `json:"node_ids"`
 	ProjectID  *uint             `json:"project_id"`
 	Engine     string            `json:"engine"`
 	FscanOpts  map[string]string `json:"fscan_opts"`
@@ -97,7 +98,11 @@ func incIP(ip net.IP) {
 
 func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	var nodes []ScannerNode
-	if err := p.db.Where("status = ?", "online").Order("id ASC").Find(&nodes).Error; err != nil || len(nodes) == 0 {
+	q := p.db.Where("status = ?", "online").Order("id ASC")
+	if len(req.NodeIDs) > 0 {
+		q = q.Where("id IN ?", req.NodeIDs)
+	}
+	if err := q.Find(&nodes).Error; err != nil || len(nodes) == 0 {
 		return nil, fmt.Errorf("no online node available")
 	}
 	if req.Engine == "" {
@@ -105,8 +110,7 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	}
 
 	created := make([]*ScanTask, 0, len(nodes))
-	
-	
+
 	expand := []string{}
 	for _, tgt := range req.Targets {
 		if strings.Contains(tgt, "/") {
@@ -134,7 +138,7 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 		shardCount++
 	}
 	if shardCount < 2 {
-		
+
 		t, err := p.CreateTask(req)
 		if err != nil {
 			return nil, err
@@ -166,7 +170,6 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		return nil, err
 	}
 
-	
 	if req.ProjectID != nil {
 		var cnt int64
 		if err := p.db.Model(&Project{}).Where("id = ?", *req.ProjectID).Count(&cnt).Error; err != nil || cnt == 0 {
@@ -251,8 +254,7 @@ func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 	if task.Status == "completed" || task.Status == "cancelled" {
 		return &task, fmt.Errorf("task is already in final state %s", task.Status)
 	}
-	
-	
+
 	nc := data.NATSConn()
 	if nc == nil {
 		return nil, fmt.Errorf("NATS is not connected")

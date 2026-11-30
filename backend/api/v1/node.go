@@ -24,6 +24,7 @@ func NewNodesHandler(db *gorm.DB) *NodesHandler {
 func (h *NodesHandler) RegisterRoutes(r gin.IRoutes) {
 	r.GET("", h.List)
 	r.POST("", h.Create)
+	r.POST("/batch", h.Batch)
 	r.GET("/:id", h.Get)
 	r.PUT("/:id", h.Update)
 	r.DELETE("/:id", h.Delete)
@@ -102,12 +103,12 @@ func connectInfo(db *gorm.DB, n *node.ScannerNode, token string) gin.H {
 		"id":            n.ID,
 		"name":          n.Name,
 		"region":        n.Region,
-		"token":         token, 
+		"token":         token,
 		"nats_url":      node.GetSetting(db, "platform.public_nats_url"),
 		"scanner_image": node.GetSetting(db, "scanner.image"),
 	}
 	if node.PerNodeNATS() {
-		
+
 		info["nats_auth"] = "node"
 		info["nats_user"] = node.NodeNATSUser(n.ID)
 	} else {
@@ -240,4 +241,45 @@ func (h *NodesHandler) Revoke(c *gin.Context) {
 	var n node.ScannerNode
 	h.db.First(&n, id)
 	c.JSON(http.StatusOK, connectInfo(h.db, &n, token))
+}
+
+func (h *NodesHandler) Batch(c *gin.Context) {
+	var req struct {
+		Action string `json:"action"`
+		IDs    []uint `json:"ids"`
+		Force  bool   `json:"force"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.IDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ids is required"})
+		return
+	}
+	if len(req.IDs) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "at most 100 ids per request"})
+		return
+	}
+	if req.Action != "delete" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
+		return
+	}
+	ok, failed := 0, 0
+	errors := []string{}
+	for _, id := range req.IDs {
+		var running int64
+		h.db.Model(&node.ScanTask{}).Where("node_id = ? AND status IN ?", id, []string{"pending", "dispatched", "running"}).Count(&running)
+		if running > 0 && !req.Force {
+			failed++
+			if len(errors) < 5 {
+				errors = append(errors, "node still has unfinished tasks")
+			}
+			continue
+		}
+		if err := h.db.Delete(&node.ScannerNode{}, id).Error; err != nil {
+			failed++
+			continue
+		}
+		node.InvalidateNodeKey(id)
+		node.KickNodeConnections(id)
+		ok++
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "errors": errors, "action": "delete"})
 }

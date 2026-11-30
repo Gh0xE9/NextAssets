@@ -21,6 +21,7 @@ func NewProjectHandler(db *gorm.DB) *ProjectHandler {
 func (h *ProjectHandler) RegisterRoutes(r gin.IRoutes) {
 	r.GET("", h.List)
 	r.POST("", h.Create)
+	r.POST("/batch", h.Batch)
 	r.PATCH("/:id", h.Update)
 	r.DELETE("/:id", h.Delete)
 }
@@ -132,4 +133,29 @@ func (h *ProjectHandler) Delete(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"message": "Deleted"})
+}
+
+func (h *ProjectHandler) Batch(c *gin.Context) {
+	var req struct {
+		Action string `json:"action"`
+		IDs    []uint `json:"ids"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil || len(req.IDs) == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "ids is required"})
+		return
+	}
+	if len(req.IDs) > 100 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "at most 100 ids per request"})
+		return
+	}
+	if req.Action != "delete" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
+		return
+	}
+	res := h.db.Where("id IN ?", req.IDs).Delete(&node.Project{})
+	if res.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete the project"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ok": int(res.RowsAffected), "action": "delete"})
 }
