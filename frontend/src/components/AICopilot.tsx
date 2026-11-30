@@ -172,7 +172,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
   }
 
   async function loadPersistedSessionDetail(key: string) {
-    // 防御：没有真实 sessionId 时不请求会话详情，避免 /api/ai/chat/sessions/undefined
+    
     if (!key || key === "undefined" || key === "null") return;
     const { data } = await api.get<{ session: PersistedSession; messages: PersistedMessage[] }>(`/api/ai/chat/sessions/${encodeURIComponent(key)}`);
     const next = mapPersistedSession(data.session, data.messages.map((m) => ({ role: m.role, content: m.content })));
@@ -323,7 +323,7 @@ function AICopilot({ copilotOpen = true, setCopilotOpen, panelWidth }: AICopilot
     return out.length > 0 ? out : defaults;
   }
 
-  // 自然语言只用于对话;创建项目/任务需在界面中确认,避免误触发扫描
+  
   async function executeIntentByText(text: string): Promise<CopilotActionResult | null> {
     const lower = text.trim().toLowerCase();
     if (lower.startsWith("/goto_workbench") || lower.startsWith("/nodes")) {

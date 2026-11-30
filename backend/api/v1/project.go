@@ -25,7 +25,6 @@ func (h *ProjectHandler) RegisterRoutes(r gin.IRoutes) {
 	r.DELETE("/:id", h.Delete)
 }
 
-// List 项目列表（最新优先，附带任务数）
 func (h *ProjectHandler) List(c *gin.Context) {
 	var projects []node.Project
 	if err := h.db.Order("id DESC").Find(&projects).Error; err != nil {
@@ -50,7 +49,6 @@ type createProjectReq struct {
 	Description string `json:"description"`
 }
 
-// Create 创建项目（名称唯一）
 func (h *ProjectHandler) Create(c *gin.Context) {
 	var req createProjectReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -76,7 +74,6 @@ type updateProjectReq struct {
 	Description *string `json:"description"`
 }
 
-// Update 更新项目
 func (h *ProjectHandler) Update(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -119,7 +116,6 @@ func (h *ProjectHandler) Update(c *gin.Context) {
 	c.JSON(http.StatusOK, project)
 }
 
-// Delete 删除项目（其下任务保留 project_id 原值，无级联/置空）
 func (h *ProjectHandler) Delete(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {

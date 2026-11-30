@@ -19,10 +19,6 @@ function escapeHtml(text: string) {
   );
 }
 
-/**
- * 站点关联图谱:任务(蓝)→主机(绿) 的 force 布局关系图。
- * 数据来源 GET /api/projects/:id/task-graph(兼容层),点击主机节点跳转资产详情。
- */
 export default function AssetGraphEcharts({
   projectId,
   height = "clamp(420px, 60vh, 680px)",

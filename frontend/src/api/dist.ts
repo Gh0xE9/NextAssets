@@ -1,7 +1,7 @@
 import { api } from "./client";
 
 import { $t } from "../i18n";
-/** 分布式扫描节点 */
+
 export interface ScanNode {
   id: number | string;
   name: string;
@@ -22,7 +22,6 @@ export interface ScanNode {
   failed_tasks?: number;
 }
 
-/** 创建节点/重置 Token 的一次性接入信息 */
 export interface NodeConnectInfo {
   id: number;
   name: string;
@@ -35,7 +34,6 @@ export interface NodeConnectInfo {
   scanner_image?: string;
 }
 
-/** 分布式扫描任务 */
 export interface DistScanTask {
   id: number | string;
   name?: string;
@@ -50,7 +48,7 @@ export interface DistScanTask {
   node_id?: number | string | null;
   node_name?: string | null;
   targets?: string[];
-  /** 后端 ScanTask.Params:JSON 字符串,含 ports/threads/brute/tags/screenshot/timeout_sec/engine/fscan_opts */
+  
   params?: string | Record<string, unknown> | null;
   result_summary?: Record<string, unknown> | null;
   created_at?: string | null;
@@ -76,7 +74,6 @@ export interface DistTaskLog {
   message?: string;
 }
 
-/** 云主机实例 */
 export interface CloudInstance {
   instance_id?: string;
   id?: string;
@@ -134,7 +131,6 @@ export interface ProvisionParams {
   scanner_image?: string;
 }
 
-// ---------- 项目（v1） ----------
 export const listProjectsV1 = () =>
   api.get<{ list: DistProject[]; total: number }>("/api/v1/projects");
 
@@ -149,7 +145,6 @@ export const updateProjectV1 = (
 export const deleteProjectV1 = (id: number | string) =>
   api.delete(`/api/v1/projects/${id}`);
 
-// ---------- 节点 ----------
 export const listNodes = () => api.get<ScanNode[]>("/api/v1/nodes");
 
 export const createNode = (data: CreateNodeParams) =>
@@ -167,7 +162,6 @@ export const revokeNodeToken = (id: number | string) =>
 export const getNodeTasks = (id: number | string) =>
   api.get<DistScanTask[]>(`/api/v1/nodes/${id}/tasks`);
 
-// ---------- 扫描任务 ----------
 export const listScanTasks = async (params?: { project_id?: number | string }): Promise<DistScanTask[]> => {
   const res = await api.get<{ items?: DistScanTask[]; list?: DistScanTask[] }>("/api/v1/scan-tasks", { params });
   const d = res.data;
@@ -181,7 +175,7 @@ export const getScanTask = async (
   id: number | string
 ): Promise<{ task: DistScanTask; logs: string[] }> => {
   const res = await api.get<{ task?: DistScanTask; logs?: string[] }>(`/api/v1/scan-tasks/${id}`);
-  // 后端响应形如 {task:{...}, logs:[...]};兼容直接返回任务对象的情况
+  
   const d: any = res.data;
   if (d && typeof d === "object" && "task" in d) {
     return { task: d.task as DistScanTask, logs: Array.isArray(d.logs) ? d.logs : [] };
@@ -201,7 +195,6 @@ export const resumeScanTask = (id: number | string) =>
 export const retryScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/retry`);
 
-// ---------- 定时复扫 / 资产变化 / 通知 ----------
 export interface ProjectMonitor {
   project_id: number;
   enabled: boolean;
@@ -241,7 +234,6 @@ export const runProjectMonitor = (id: number | string) =>
 export const listAssetChanges = (params: { project_id?: number | string; asset_id?: number | string; type?: string; page?: number; page_size?: number }) =>
   api.get<ChangeListResp>("/api/v1/changes", { params });
 
-// ---------- 云主机 ----------
 export const provisionCloud = (data: ProvisionParams) =>
   api.post("/api/v1/cloud/provision", data);
 
@@ -251,7 +243,6 @@ export const terminateCloud = (instanceIds: string[]) =>
 export const listCloudInstances = () =>
   api.get<CloudInstanceList>("/api/v1/cloud/instances");
 
-// ---------- 任务/项目 资产与漏洞（v1） ----------
 export interface SourceTaskRef {
   task_id: number | string;
   name?: string;
@@ -300,7 +291,6 @@ export interface ProjectStats {
   vulns: number;
 }
 
-/** 把数组或 {list,total} 归一化为数组，避免 .filter/.map 白屏 */
 function toList<T>(data: unknown): T[] {
   if (Array.isArray(data)) return data;
   if (data && typeof data === "object" && Array.isArray((data as { list?: unknown }).list)) {
@@ -334,7 +324,6 @@ export const projectStats = async (id: number | string): Promise<ProjectStats | 
   return res.data ?? null;
 };
 
-/** 任务目标:后端存 JSON 数组字符串,兼容数组/字符串两种形态 */
 export function taskTargets(t?: DistScanTask | null): string[] {
   const raw: unknown = t?.targets;
   if (Array.isArray(raw)) return raw.map(String);
@@ -343,14 +332,13 @@ export function taskTargets(t?: DistScanTask | null): string[] {
       const arr = JSON.parse(raw);
       if (Array.isArray(arr)) return arr.map(String);
     } catch {
-      /* 非 JSON 时按原文 */
+      
     }
     return [raw];
   }
   return [];
 }
 
-/** 资产 context 中的端口/服务/标题 */
 export function assetBrief(a: { context?: unknown; port?: unknown; title?: unknown }): { port?: string; service?: string; title?: string } {
   let ctx: Record<string, unknown> = {};
   if (typeof a.context === "string") {
@@ -368,13 +356,11 @@ export function assetBrief(a: { context?: unknown; port?: unknown; title?: unkno
   };
 }
 
-/** 国家显示:内网/回环等无地理信息的地址显示为「内网」 */
 export function countryLabel(country?: string | null): string {
   if (!country || country === "unknown" || country.startsWith("unknown")) return $t("内网 / 未知");
   return country;
 }
 
-/** 首次发现时间:优先 first_seen,其次来源任务中最早的时间 */
 export function assetFirstSeen(a: DistAsset): string | null {
   if (a.first_seen) return a.first_seen;
   const times = (a.source_tasks ?? []).map((t) => t.first_seen).filter(Boolean) as string[];

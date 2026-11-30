@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	pageW   = 841.89 // A4 横向
+	pageW   = 841.89 
 	pageH   = 595.28
 	margin  = 32.0
 	lineH   = 11.0
@@ -39,7 +39,6 @@ func (p *pdfw) ensure(h float64) bool {
 	return false
 }
 
-// wrap 按宽度折行,最多 maxLine 行
 func (p *pdfw) wrap(s string, w float64) []string {
 	var lines []string
 	for _, para := range strings.Split(s, "\n") {
@@ -167,7 +166,6 @@ func (p *pdfw) table(t Table) {
 	p.pdf.SetY(p.pdf.GetY() + 14)
 }
 
-// WritePDF A4 横向 PDF 报告
 func WritePDF(r *Report, w io.Writer) error {
 	font, _, err := LoadCJKFont()
 	if err != nil {
@@ -207,7 +205,7 @@ func WritePDF(r *Report, w io.Writer) error {
 	for _, t := range r.Tables {
 		p.table(t)
 	}
-	// 页脚:第 i / N 页
+	
 	for i := 1; i <= p.page; i++ {
 		if err := pdf.SetPage(i); err != nil {
 			break

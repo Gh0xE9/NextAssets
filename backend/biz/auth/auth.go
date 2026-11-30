@@ -1,8 +1,3 @@
-// Package auth implements the platform's administrator login.
-//
-// There is a single administrator account. Its bcrypt hash, the JWT signing
-// secret and a token version live in system_settings under the reserved
-// "auth." prefix, which the settings API never reads or writes.
 package auth
 
 import (
@@ -42,7 +37,6 @@ var (
 	ErrLocked         = errors.New("Too many failed sign-in attempts; try again later")
 )
 
-// Service holds the cached auth state.
 type Service struct {
 	db *gorm.DB
 
@@ -60,22 +54,12 @@ type failState struct {
 	until time.Time
 }
 
-// Claims carried in the session token.
 type Claims struct {
 	Username string `json:"username"`
 	Version  int    `json:"ver"`
 	jwt.RegisteredClaims
 }
 
-// Init loads or creates the admin account and signing secret.
-//
-// Environment variables:
-//   - NEXTASSETS_ADMIN_USER      admin username for first start (default "admin")
-//   - NEXTASSETS_ADMIN_PASSWORD  admin password for first start; when unset a random
-//     one is generated and printed once to the log
-//   - NEXTASSETS_ADMIN_RESET=1   reset the admin password from NEXTASSETS_ADMIN_PASSWORD
-//     (or a new random one) on this start
-//   - NEXTASSETS_JWT_SECRET      optional fixed signing secret (otherwise generated and stored)
 func Init(db *gorm.DB) (*Service, error) {
 	s := &Service{db: db, fails: map[string]*failState{}}
 
@@ -143,26 +127,23 @@ func Init(db *gorm.DB) (*Service, error) {
 	return s, nil
 }
 
-// Username returns the admin username.
 func (s *Service) Username() string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.username
 }
 
-// MustChangePassword reports whether the admin still uses a generated password.
 func (s *Service) MustChangePassword() bool {
 	return node.GetSetting(s.db, keyMustChange) == "true"
 }
 
-// Login checks credentials and returns a signed session token.
 func (s *Service) Login(clientKey, username, password string) (string, time.Time, error) {
 	if s.locked(clientKey) {
 		return "", time.Time{}, ErrLocked
 	}
 	hash := node.GetSetting(s.db, keyHash)
 	userOK := username == s.Username()
-	// Always run bcrypt so timing does not reveal whether the username exists.
+	
 	pwErr := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
 	if !userOK || pwErr != nil {
 		s.recordFail(clientKey)
@@ -191,7 +172,6 @@ func (s *Service) issue(username string) (string, time.Time, error) {
 	return tok, exp, err
 }
 
-// Verify parses a session token.
 func (s *Service) Verify(token string) (*Claims, error) {
 	s.mu.RLock()
 	secret, ver, user := s.secret, s.version, s.username
@@ -212,8 +192,6 @@ func (s *Service) Verify(token string) (*Claims, error) {
 	return claims, nil
 }
 
-// ChangePassword verifies the old password, stores the new one and revokes
-// every existing session. It returns a fresh token for the caller.
 func (s *Service) ChangePassword(oldPw, newPw string) (string, time.Time, error) {
 	if len(newPw) < MinPassword {
 		return "", time.Time{}, fmt.Errorf("The new password must be at least %d characters", MinPassword)

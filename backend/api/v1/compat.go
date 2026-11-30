@@ -19,9 +19,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// CompatHandler 兼容层：为前端遗留的 /api/* 接口提供安全兜底。
-// 已实现的功能（dashboard/assets/projects/tasks）走真实数据；
-// 其余功能模块（指纹库、AI 助手、红队命令等）返回空数据结构，前端页面优雅显示「暂无数据」。
 type CompatHandler struct {
 	db        *gorm.DB
 	dashboard *DashboardHandler
@@ -33,15 +30,15 @@ func NewCompatHandler(db *gorm.DB, dashboard *DashboardHandler, assets *AssetHan
 }
 
 func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
-	// 已实现功能的别名
+	
 	d := r.Group("/dashboard")
 	h.dashboard.RegisterRoutes(d)
 
 	a := r.Group("/assets")
 	a.POST("/query", func(c *gin.Context) { c.Request.URL.Path = "/api/v1/assets/query"; h.assets.QueryAssets(c) })
 	a.GET("", func(c *gin.Context) {
-		// 遗留资产搜索:q 支持简单 DSL(ip="..."、domain="..."、title 含关键词)
-		// 以及纯关键词(对 ip/domain/title 模糊匹配)
+		
+		
 		q := strings.TrimSpace(c.Query("q"))
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "50"))
@@ -78,8 +75,8 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.JSON(http.StatusOK, gin.H{"assets": assets, "total": total, "page": page, "page_size": pageSize})
 	})
 	a.GET("/overview", func(c *gin.Context) {
-		// 真实统计:支持 project_id / task_id 过滤,资产经 asset_tasks 关联去重
-		// 每次 Count 都要全新的查询链(GORM session 复用会污染条件,报 missing FROM-clause)
+		
+		
 		buildAsset := func() *gorm.DB {
 			q := h.db.Table("assets").Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id")
 			if ps := c.Query("project_id"); ps != "" {
@@ -116,7 +113,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		})
 	})
 	a.GET("/status", func(c *gin.Context) { emptyArray(c) })
-	// 有备注的资产列表(分页 + 关键词)
+	
 	a.GET("/notes", func(c *gin.Context) {
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
@@ -147,7 +144,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, gin.H{"total": total, "page": page, "page_size": pageSize, "items": items})
 	})
-	// 资产详情:返回真实资产 + 空的子资源集合(前端子资源面板显示"暂无")
+	
 	a.GET("/:id", func(c *gin.Context) {
 		id := c.Param("id")
 		var asset model.Asset
@@ -178,7 +175,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, gin.H{"asset": view, "api_endpoints": []any{}, "sensitive_infos": []any{}})
 	})
-	// 页面截图:context.screenshot 中的 data URL 解码后输出
+	
 	a.GET("/:id/screenshot", func(c *gin.Context) {
 		ctx := h.assetContext(c.Param("id"))
 		shot, _ := ctx["screenshot"].(string)
@@ -200,7 +197,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.Header("X-Content-Type-Options", "nosniff")
 		c.Data(http.StatusOK, mime, img)
 	})
-	// 资产备注
+	
 	a.PUT("/:id/note", func(c *gin.Context) {
 		var req struct {
 			Note *string `json:"note"`
@@ -243,7 +240,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, out)
 	})
-	// 以下子资源全部从资产 context JSON 解析(扫描器把响应/证书/JS 信息存入 context)
+	
 	a.GET("/:id/snapshots", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetSnapshots(c.Param("id"))) })
 	a.GET("/:id/api-endpoints", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "urlinfo")) })
 	a.GET("/:id/js-endpoints", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "jsinfo")) })
@@ -266,12 +263,12 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, out)
 	})
-	// 被动 Web 检查结果(扫描器上报,入库时拆分到 asset_web_results)
+	
 	a.GET("/:id/directory-scans", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "dirscan")) })
 	a.GET("/:id/spider-results", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "spider")) })
 	a.GET("/:id/cors", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "cors")) })
 	a.GET("/:id/js-source-maps", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "sourcemap")) })
-	// 删除资产:直接删 assets 行(遗留前端按钮)
+	
 	a.DELETE("/:id", func(c *gin.Context) {
 		id := c.Param("id")
 		var asset model.Asset
@@ -284,7 +281,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		h.db.Exec("DELETE FROM asset_web_results WHERE asset_id = ?", id)
 		c.JSON(http.StatusOK, gin.H{"message": "Deleted"})
 	})
-	// 重新扫描:为该资产当前哈希创建一个分布式扫描任务(目标=IP),走既有 NATS 下发链路
+	
 	a.POST("/:id/rescan", func(c *gin.Context) {
 		id := c.Param("id")
 		var asset model.Asset
@@ -342,8 +339,8 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	a.POST("/batch-screenshot", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
 	a.POST("/cleanup/orphans", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
 
-	// 未实现模块的空数据兜底
-	// 真实项目数据(遗留前端形状 {id,name,description,token_usage})
+	
+	
 	r.GET("/projects", func(c *gin.Context) {
 		type row struct {
 			node.Project
@@ -360,7 +357,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.JSON(http.StatusOK, out)
 	})
 	r.POST("/projects", func(c *gin.Context) { c.JSON(200, gin.H{"message": "Feature not enabled"}) })
-	// 真实扫描任务映射为遗留 Task 形状
+	
 	r.GET("/tasks", func(c *gin.Context) {
 		var tasks []node.ScanTask
 		q := h.db.Order("id DESC")
@@ -378,7 +375,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/tasks/logs", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/tasks/logs/latest", func(c *gin.Context) { c.JSON(200, gin.H{}) })
 	r.GET("/tasks/next-runs", func(c *gin.Context) { emptyArray(c) })
-	// 项目维度任务列表(遗留形状)
+	
 	r.GET("/projects/:id/tasks", func(c *gin.Context) {
 		id := c.Param("id")
 		var tasks []node.ScanTask
@@ -389,7 +386,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, out)
 	})
-	// 任务执行图:节点=项目内任务+发现的资产,边=任务→资产
+	
 	r.GET("/projects/:id/task-graph", func(c *gin.Context) {
 		pid := c.Param("id")
 		var tasks []node.ScanTask
@@ -433,7 +430,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			seen := map[string]bool{}
 			hostByIP := map[string]string{}
 			for _, r := range rows {
-				// 同一 IP(含多端口资产)只保留一个主机节点,避免图谱重复散点
+				
 				nid, ok := hostByIP[r.IP]
 				if !ok {
 					nid = fmt.Sprintf("host_%d", r.AssetID)
@@ -452,11 +449,11 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		c.JSON(http.StatusOK, gin.H{"project_id": pid, "nodes": nodes, "edges": edges})
 	})
-	// 扫描进度查询(当前所有已入库任务均为终态,统一返回 completed)
+	
 	r.GET("/progress/:id", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "completed", "current": 0, "total": 0, "message": ""})
 	})
-	// 任务维度资产(分页,遗留 AssetsResponse 形状)
+	
 	r.GET("/tasks/:id/assets", func(c *gin.Context) {
 		taskID := c.Param("id")
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -477,7 +474,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			Where("asset_tasks.task_id = ?", taskID).
 			Order("assets.id DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&assets)
-		// 遗留前端还要 task 对象(展示任务名/类型)
+		
 		var taskRow node.ScanTask
 		h.db.First(&taskRow, taskID)
 		c.JSON(http.StatusOK, gin.H{
@@ -500,7 +497,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/agent/project-overview", func(c *gin.Context) { c.JSON(200, gin.H{}) })
 	r.GET("/agent/runs", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/agent/setting", func(c *gin.Context) { c.JSON(200, gin.H{"enabled": false}) })
-	// AI 助手:与 /api/v1/ai 同一实现(会话持久化 + SSE 代理)
+	
 	NewAIHandler(h.db).RegisterRoutes(r.Group("/ai"))
 	r.GET("/api-balances", func(c *gin.Context) { emptyArray(c) })
 	r.GET("/asset-groups", func(c *gin.Context) { emptyArray(c) })
@@ -513,13 +510,10 @@ func emptyList(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"list": []any{}, "total": 0})
 }
 
-// emptyArray 返回空数组:遗留前端 hooks 对列表接口做 .filter/.map,
-// 必须返回数组而不是 {"list":...} 对象,否则整页白屏。
 func emptyArray(c *gin.Context) {
 	c.JSON(http.StatusOK, []any{})
 }
 
-// legacyTaskShape 把 ScanTask 映射为遗留前端 Task 形状
 func legacyTaskShape(db *gorm.DB, t node.ScanTask) gin.H {
 	var assetCount int64
 	db.Table("asset_tasks").Where("task_id = ?", t.ID).Count(&assetCount)
@@ -541,7 +535,6 @@ func legacyTaskShape(db *gorm.DB, t node.ScanTask) gin.H {
 	}
 }
 
-// assetContext 读取资产 context JSON 为 map
 func (h *CompatHandler) assetContext(id string) map[string]any {
 	var asset model.Asset
 	if err := h.db.First(&asset, id).Error; err != nil {
@@ -552,7 +545,6 @@ func (h *CompatHandler) assetContext(id string) map[string]any {
 	return m
 }
 
-// assetSnapshots 从 context 合成快照(响应报文/证书/HTTP 头),供详情页"端口响应/证书详情/HTTP 头"展示
 func (h *CompatHandler) assetSnapshots(id string) []gin.H {
 	ctx := h.assetContext(id)
 	resp, _ := ctx["response"].(string)
@@ -597,7 +589,6 @@ func (h *CompatHandler) assetSnapshots(id string) []gin.H {
 	}}
 }
 
-// assetStringList 从 context 的字符串数组字段解析子资源行
 func (h *CompatHandler) assetStringList(id string, field string) []gin.H {
 	ctx := h.assetContext(id)
 	raw, _ := ctx[field].([]any)

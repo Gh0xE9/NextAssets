@@ -18,8 +18,8 @@ export default defineConfig({
     chunkSizeWarningLimit: 4000,
     rollupOptions: {
       output: {
-        // 单包构建:此前 vendor 分包/默认分包都曾在生产环境出现「React 已挂载但
-        // 渲染为空」的循环初始化问题,单包(inlineDynamicImports)最稳妥。
+        
+        
         inlineDynamicImports: true,
       },
     },
@@ -32,5 +32,4 @@ export default defineConfig({
     },
   },
 });
-
 

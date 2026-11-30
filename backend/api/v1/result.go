@@ -10,7 +10,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// ResultHandler 任务/项目维度的扫描结果查询(资产去重、来源任务聚合)
 type ResultHandler struct {
 	db *gorm.DB
 }
@@ -44,10 +43,9 @@ type sourceTask struct {
 
 type assetView struct {
 	model.Asset
-	SourceTasks []sourceTask `json:"source_tasks"` // 同一资产被多个任务扫到时,展示全部来源
+	SourceTasks []sourceTask `json:"source_tasks"` 
 }
 
-// withSourceTasks 为一批资产附加来源任务列表
 func (h *ResultHandler) withSourceTasks(assetIDs []int64) map[int64][]sourceTask {
 	out := map[int64][]sourceTask{}
 	if len(assetIDs) == 0 {
@@ -70,7 +68,6 @@ func (h *ResultHandler) withSourceTasks(assetIDs []int64) map[int64][]sourceTask
 	return out
 }
 
-// taskAssets GET /scan-tasks/:id/assets — 该任务扫到的资产(全局去重后)
 func (h *ResultHandler) taskAssets(c *gin.Context) {
 	taskID, ok := idParam(c)
 	if !ok {
@@ -96,7 +93,6 @@ func (h *ResultHandler) taskAssets(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"list": list, "total": len(list)})
 }
 
-// taskVulns GET /scan-tasks/:id/vulns
 func (h *ResultHandler) taskVulns(c *gin.Context) {
 	taskID, ok := idParam(c)
 	if !ok {
@@ -113,7 +109,6 @@ func (h *ResultHandler) taskVulns(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"list": vulns, "total": len(vulns)})
 }
 
-// projectAssets GET /projects/:id/assets — 项目下所有任务的资产聚合(按资产去重)
 func (h *ResultHandler) projectAssets(c *gin.Context) {
 	projectID, ok := idParam(c)
 	if !ok {
@@ -139,7 +134,6 @@ func (h *ResultHandler) projectAssets(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"list": list, "total": len(list)})
 }
 
-// projectVulns GET /projects/:id/vulns
 func (h *ResultHandler) projectVulns(c *gin.Context) {
 	projectID, ok := idParam(c)
 	if !ok {
@@ -156,7 +150,6 @@ func (h *ResultHandler) projectVulns(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"list": vulns, "total": len(vulns)})
 }
 
-// projectStats GET /projects/:id/stats — 项目统计芯片
 func (h *ResultHandler) projectStats(c *gin.Context) {
 	projectID, ok := idParam(c)
 	if !ok {

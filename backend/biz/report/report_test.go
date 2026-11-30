@@ -34,7 +34,7 @@ func TestXLSX(t *testing.T) {
 	if got := f.GetSheetList(); strings.Join(got, ",") != "概览,资产清单,漏洞清单" {
 		t.Fatalf("sheets: %v", got)
 	}
-	// 以 = 开头的扫描内容必须存为文本而不是公式
+	
 	if fm, _ := f.GetCellFormula("资产清单", "E2"); fm != "" {
 		t.Fatalf("cell stored as formula: %q", fm)
 	}

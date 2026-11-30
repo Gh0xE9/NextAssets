@@ -15,7 +15,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 )
 
-// mockEC2 is an in-memory EC2API. No credentials or network are involved.
 type mockEC2 struct {
 	pages     []*ec2.DescribeInstancesOutput
 	addresses []types.Address
@@ -116,7 +115,7 @@ func TestCollectRegion(t *testing.T) {
 		t.Error("terminated instance must be skipped")
 	}
 
-	// with private addresses
+	
 	m.calls = 0
 	got, _ = CollectRegion(context.Background(), m, "us-east-1", true)
 	found := false
@@ -169,9 +168,6 @@ func TestValidateEndpoint(t *testing.T) {
 	}
 }
 
-// TestSDKClientAgainstFakeEndpoint drives the real SDK v2 client (signing,
-// query protocol, XML decoding, pagination) against a local fake EC2
-// endpoint. The credentials are dummies and nothing leaves 127.0.0.1.
 func TestSDKClientAgainstFakeEndpoint(t *testing.T) {
 	const keyID = "AKIDTESTONLY00000000"
 	var actions []string

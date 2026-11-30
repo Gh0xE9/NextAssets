@@ -6,7 +6,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// ScannerNode 扫描节点（agent）
 type ScannerNode struct {
 	ID            uint       `json:"id" gorm:"primaryKey;autoIncrement;column:id"`
 	Name          string     `json:"name" gorm:"size:100;not null;column:name"`
@@ -27,7 +26,6 @@ type ScannerNode struct {
 
 func (ScannerNode) TableName() string { return "scanner_nodes" }
 
-// ScanTask 扫描任务
 type ScanTask struct {
 	ID            uint       `json:"id" gorm:"primaryKey;autoIncrement;column:id"`
 	Name          string     `json:"name" gorm:"size:200;column:name"`
@@ -54,7 +52,6 @@ type ScanTask struct {
 
 func (ScanTask) TableName() string { return "scan_tasks" }
 
-// AssetTask 资产-任务关联（同一资产被多个任务扫到时,资产全局唯一,来源在关联表）
 type AssetTask struct {
 	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
 	AssetID   int64     `json:"asset_id" gorm:"index:idx_at_asset"`
@@ -66,7 +63,6 @@ type AssetTask struct {
 
 func (AssetTask) TableName() string { return "asset_tasks" }
 
-// ScanTaskLog 扫描任务日志(逐行落库,前端任务详情可完整回看)
 type ScanTaskLog struct {
 	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
 	TaskID    uint      `json:"task_id" gorm:"index:idx_stl_task"`
@@ -76,7 +72,6 @@ type ScanTaskLog struct {
 
 func (ScanTaskLog) TableName() string { return "scan_task_logs" }
 
-// VulnTask 漏洞-任务关联
 type VulnTask struct {
 	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
 	VulnID    int64     `json:"vuln_id" gorm:"index:idx_vt_vuln"`
@@ -87,12 +82,10 @@ type VulnTask struct {
 
 func (VulnTask) TableName() string { return "vuln_tasks" }
 
-// EnsureNodeTables 自动迁移节点/任务/系统配置表（在 main 中调用）
 func EnsureNodeTables(db *gorm.DB) error {
 	return db.AutoMigrate(&ScannerNode{}, &ScanTask{}, &SystemSetting{}, &Project{}, &AssetTask{}, &VulnTask{}, &ScanTaskLog{}, &AssetWebResult{}, &AssetChange{})
 }
 
-// 任务参数（存储在 Params 字段 / 下发到 agent 的 JSON）
 type TaskParams struct {
 	Ports      string            `json:"ports,omitempty"`
 	Threads    int               `json:"threads,omitempty"`

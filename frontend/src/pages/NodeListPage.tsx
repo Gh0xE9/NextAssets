@@ -138,7 +138,6 @@ function loadBar(n: ScanNode) {
   );
 }
 
-/** 节点接入信息(仅显示一次) */
 function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | null; title: string; onClose: () => void }) {
   const [mode, setMode] = useState<"docker" | "binary">("docker");
   if (!info) return null;
@@ -251,7 +250,7 @@ function NodeListPage() {
 
   const [nodeTasks, setNodeTasks] = useState<{ node: ScanNode; tasks: DistScanTask[]; loading: boolean } | null>(null);
 
-  // 云节点
+  
   const [cloudForm] = Form.useForm();
   const [provisioning, setProvisioning] = useState(false);
   const [instances, setInstances] = useState<CloudInstance[]>([]);

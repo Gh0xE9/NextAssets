@@ -17,13 +17,6 @@ import (
 	fscan "github.com/shadow1ng/fscan/pkg/fscan"
 )
 
-// runFscanEngine 以Go库方式调用本地 fscan (shadow1ng/fscan v2.2.2 SDK) 执行任务。
-// 发现按类型分流：
-//   - HOST/PORT/SERVICE -> type=asset 信封（映射平台 assets 模型）
-//   - VULN（含弱口令）   -> type=vuln 信封（映射平台 vuln 模型）
-//   - 同时发 type=log
-//
-// 进度：每个目标完成后发 type=status；取消：ctx 取消即中止。
 func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struct{},
 	targets []struct {
 		ip     string
@@ -56,7 +49,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		}
 
 		target := fscan.Target{Host: tgt.ip}
-		// ports 字符串转 []int（复用config包解析后转int列表）
+		
 		portInts, err := parsePortList(t.Ports)
 		if err != nil {
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
@@ -66,8 +59,8 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		target.Ports = portInts
 
 		scanner := fscan.NewScanner(*fcfg)
-		// 每目标硬性看门狗:fscan SDK 的 brute/POC 阶段不响应 ctx 取消,
-		// 单目标可能长时间阻塞;超时按端口数自适应,到点后放弃该目标继续下一个。
+		
+		
 		perTargetTimeout := fscanTargetTimeout(len(portInts), t.FscanOpts)
 		type scanOutcome struct {
 			err  error
@@ -88,8 +81,8 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 						sinkEmit(a, t.TaskID, "vuln", vuln)
 					}
 				case r.IsHost() || r.IsPort() || r.IsService():
-					// 同一 ip:port 会收到多个插件的 SERVICE 结果:按识别可信度合并,
-					// 不再让最后一个返回的插件覆盖(此前 nginx:80 会被记成 SMTP)
+					
+					
 					agg.add(r)
 				}
 				return nil
@@ -114,7 +107,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 				sinkEmit(a, t.TaskID, "asset", asset)
 			}
 		}
-		// 完成(含单目标超时跳过)即记录断点
+		
 		if ctx.Err() == nil {
 			a.publishEnvelope(t.TaskID, "checkpoint", map[string]any{"key": targetKey(tgt.ip, tgt.domain)})
 		}
@@ -139,7 +132,6 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 	return nil
 }
 
-// toBool 解析 fscan_opts 中的布尔值(支持 bool / 字符串)
 func toBool(v any) (bool, bool) {
 	switch b := v.(type) {
 	case bool:
@@ -155,18 +147,16 @@ func toBool(v any) (bool, bool) {
 	return false, false
 }
 
-// sinkEmit 通过JetStream发布单条信封。
 func sinkEmit(a *Agent, taskID int64, envType string, data any) {
 	a.publishEnvelope(taskID, envType, data)
 }
 
-// buildFscanConfig 将任务参数映射为 fscan SDK Config。
 func buildFscanConfig(t *Task) (*fscan.Config, error) {
 	cfg := &fscan.Config{
 		Threads:      t.Threads,
 		DisableBrute: !t.Brute,
-		// 零值超时会导致 fscan 对无响应主机永久阻塞(整任务卡死),
-		// 必须给默认超时;任务 fscan_opts 可覆盖。
+		
+		
 		Timeout:    5 * time.Second,
 		WebTimeout: 8 * time.Second,
 	}
@@ -174,12 +164,12 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 		cfg.Threads = 100
 	}
 	cfg.TaskID = strconv.FormatInt(t.TaskID, 10)
-	// 默认关闭 POC/Web 深度扫描:大网段下 fscan SDK 的 POC 阶段不响应 ctx 取消,
-	// 单目标可能永久阻塞。需要时通过 fscan_opts {"enable_poc":"true"} 显式开启。
+	
+	
 	cfg.DisablePOCScan = true
 
-	// fscan_opts:同时接受前端的 CLI 风格键(-m/-nobr/-nopoc/-np/-wt/-proxy/-pocname)
-	// 和规范键(plugins/enable_poc/...);值可能是字符串(平台 map[string]string)或原生类型。
+	
+	
 	for k, v := range t.FscanOpts {
 		switch k {
 		case "timeout_sec", "timeout", "-time":
@@ -234,7 +224,7 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 		case "passwords", "-pwd":
 			cfg.Passwords = append(cfg.Passwords, toStringList(v)...)
 		case "target_timeout":
-			// 由 fscanTargetTimeout 读取
+			
 		default:
 			log.Printf("[agent] ignoring unknown fscan_opts key: %s", k)
 		}
@@ -258,7 +248,6 @@ func toFloat(v any) (float64, bool) {
 	return 0, false
 }
 
-// parsePortList 解析 "80,443,1-1000" 为端口列表。
 func parsePortList(ports string) ([]int, error) {
 	if ports == "" {
 		return nil, nil
@@ -300,8 +289,6 @@ func splitAndTrim(s, sep string) []string {
 	return out
 }
 
-// mapFscanToAsset 将fscan的HOST/PORT/SERVICE结果映射为平台资产模型。
-// banner/service/协议等详情放入 context 字段（后端text列）。
 func mapFscanToAsset(r fscan.Result, domain string, tags []string) *model.Asset {
 	host, _, err := net.SplitHostPort(r.Target)
 	if err != nil {
@@ -336,7 +323,7 @@ func mapFscanToAsset(r fscan.Result, domain string, tags []string) *model.Asset 
 		return nil
 	}
 
-	// 若本机mmdb可用则补充Geo信息；不可用为空
+	
 	geo, _ := utils.GetGeoInfo(host)
 	geoMap := map[string]string{}
 	if geo != nil {
@@ -359,7 +346,6 @@ func mapFscanToAsset(r fscan.Result, domain string, tags []string) *model.Asset 
 	}
 }
 
-// mapFscanToVuln 将fscan的VULN/弱口令结果映射为平台漏洞模型。
 func mapFscanToVuln(r fscan.Result) *model.Vuln {
 	var name, desc string
 	switch {
@@ -369,7 +355,7 @@ func mapFscanToVuln(r fscan.Result) *model.Vuln {
 			return nil
 		}
 		name = fmt.Sprintf("%s weak credentials", cred.Service)
-		// 口令只保留首尾字符,完整值不出扫描节点
+		
 		desc = fmt.Sprintf("Weak credentials found on %s: username %s, password %s", cred.Target, cred.Username, maskPassword(cred.Password))
 	default:
 		vul, ok := r.AsVulnerability()
@@ -385,7 +371,7 @@ func mapFscanToVuln(r fscan.Result) *model.Vuln {
 		Description: desc,
 		Request:     "",
 		Response:    "",
-		Status:      1, // 验证中（fscan发现即为命中）
+		Status:      1, 
 		Risk:        risk,
 	}
 }
@@ -429,7 +415,6 @@ func containsAny(s string, subs ...string) bool {
 	return false
 }
 
-// fscanRisk 按漏洞名(中英文)映射风险等级。
 func fscanRisk(name string, credential bool) string {
 	l := strings.ToLower(name)
 	switch {
@@ -455,7 +440,6 @@ func maskPassword(p string) string {
 	}
 }
 
-// flagBool: CLI 风格开关键出现即为 true(值为空串),也接受显式布尔。
 func flagBool(v any) (bool, bool) {
 	if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
 		return true, true
@@ -480,7 +464,6 @@ func toStringList(v any) []string {
 	return out
 }
 
-// fscanTargetTimeout 按端口数自适应单目标超时(60s~600s),fscan_opts.target_timeout 可覆盖。
 func fscanTargetTimeout(ports int, opts map[string]any) time.Duration {
 	if v, ok := opts["target_timeout"]; ok {
 		if d, ok := toFloat(v); ok && d >= 10 {
@@ -488,7 +471,7 @@ func fscanTargetTimeout(ports int, opts map[string]any) time.Duration {
 		}
 	}
 	if ports == 0 {
-		ports = 200 // fscan 默认端口集
+		ports = 200 
 	}
 	d := 45*time.Second + time.Duration(ports)*30*time.Millisecond
 	if d < 60*time.Second {
@@ -500,7 +483,6 @@ func fscanTargetTimeout(ports int, opts map[string]any) time.Duration {
 	return d
 }
 
-// portAggregator 合并同一 ip:port 的多条 HOST/PORT/SERVICE 结果,保留识别最可信的一条。
 type portAggregator struct {
 	mu    sync.Mutex
 	best  map[string]fscan.Result

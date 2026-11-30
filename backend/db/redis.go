@@ -26,7 +26,6 @@ func RedisClient() *redis.Client {
 	return redisClient
 }
 
-// 测试连接
 func PingRedis() error {
 	return RedisClient().Ping(context.Background()).Err()
 }

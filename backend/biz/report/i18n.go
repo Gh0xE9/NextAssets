@@ -1,8 +1,5 @@
 package report
 
-// Report labels are written in Chinese in the source; enText holds the English versions.
-
-// tr returns the label in the report language ("en" or "zh"; default zh)
 func tr(lang, zh string) string {
 	if lang == "en" {
 		if v, ok := enText[zh]; ok {
@@ -12,7 +9,6 @@ func tr(lang, zh string) string {
 	return zh
 }
 
-// NormLang maps any language tag to "en" or "zh"
 func NormLang(l string) string {
 	if len(l) >= 2 && (l[:2] == "en" || l[:2] == "EN") {
 		return "en"

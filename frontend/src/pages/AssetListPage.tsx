@@ -41,7 +41,6 @@ import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import { $t, $td, lang } from "../i18n";
 const { Text, Title } = Typography;
 
-/** v1 资产模型(backend model.Asset + 来源任务聚合) */
 interface V1Asset {
   id: number;
   ip?: string;
@@ -72,7 +71,6 @@ interface AssetFormValues {
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
-// ---------- context JSON 解析 ----------
 function parseAssetContext(asset: V1Asset): Record<string, unknown> {
   if (!asset.context) return {};
   try {
@@ -132,7 +130,6 @@ function truncateText(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** 手工创建资产时生成确定性 hash(后端 hash 列有唯一约束,md5 位宽) */
 function fnv1aHex(input: string, seed: number): string {
   let h = seed >>> 0;
   for (let i = 0; i < input.length; i += 1) {
@@ -152,7 +149,6 @@ function buildAssetHash(ip: string, domain: string): string {
   ).slice(0, 32);
 }
 
-// ---------- 渲染辅助 ----------
 function renderCountry(asset: V1Asset) {
   const icon = asset.country_icon ?? "";
   const country = asset.country ?? "";
@@ -221,14 +217,13 @@ function renderSourceTasks(asset: V1Asset) {
   );
 }
 
-// ---------- 主页面 ----------
 function AssetListPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlQuery = searchParams.get("q")?.trim() || "";
   const isSearchMode = urlQuery !== "";
   const [currentProjectId, selectCurrentProject] = useCurrentProject();
-  // 服务端分页模式:DSL 搜索,或未选择项目时浏览全部资产
+  
   const serverMode = isSearchMode || !currentProjectId;
   const [viewMode, setViewMode] = useViewMode("assets", "list");
   const [activeTab, setActiveTab] = useState("list");
@@ -258,7 +253,7 @@ function AssetListPage() {
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<AssetFormValues>();
 
-  // ---------- 数据加载 ----------
+  
   const loadOverview = useCallback(async () => {
     try {
       const params: Record<string, number> = {};
@@ -319,7 +314,7 @@ function AssetListPage() {
     }
   }, [currentProjectId, loadProjectAssets]);
 
-  // DSL 搜索 / 全部资产:URL ?q= 或项目变化时重新查询(始终从第 1 页开始)
+  
   useEffect(() => {
     setSearchInput(urlQuery);
     if (!urlQuery && currentProjectId) return;
@@ -334,8 +329,8 @@ function AssetListPage() {
     void loadOverview();
   }, [currentProjectId, loadProjectAssets, serverMode, fetchSearchAssets, urlQuery, page, pageSize, loadOverview]);
 
-  // ---------- 展示数据 ----------
-  // 项目模式为客户端分页:删除后页码可能超出范围,钳制到有效页
+  
+  
   const projectMaxPage = Math.max(1, Math.ceil(projectAssetsTotal / pageSize));
   const projectPage = Math.min(page, projectMaxPage);
   const tableData = useMemo(() => {
@@ -368,7 +363,7 @@ function AssetListPage() {
     { key: "nodes", title: $t("在线节点"), value: onlineNodes, icon: <DeploymentUnitOutlined style={{ color: "#13c2c2" }} /> },
   ];
 
-  // ---------- 交互 ----------
+  
   const handleSearch = (value: string) => {
     const next = value.trim();
     if (next) setSearchParams({ q: next });
@@ -414,7 +409,7 @@ function AssetListPage() {
       const tags = (values.tags ?? []).join(",");
       setSubmitting(true);
       if (editingAsset) {
-        // 后端 Save 会整行更新,带上原对象避免丢失 context/country 等字段
+        
         await api.put(`/api/v1/assets/${editingAsset.id}`, {
           ...editingAsset,
           ip,
@@ -436,7 +431,7 @@ function AssetListPage() {
       setAssetModalOpen(false);
       refresh();
     } catch {
-      // 表单校验失败或请求失败(拦截器已提示)
+      
     } finally {
       setSubmitting(false);
     }
@@ -497,7 +492,7 @@ function AssetListPage() {
     </Space>
   );
 
-  // ---------- 渲染 ----------
+  
   const tableToolbar = (
     <div
       style={{
@@ -708,7 +703,7 @@ function AssetListPage() {
 
   return (
     <div style={{ width: "100%", minWidth: 0 }}>
-      {/* 页头 */}
+      {}
       <div
         style={{
           display: "flex",
@@ -751,10 +746,10 @@ function AssetListPage() {
         </Space>
       </div>
 
-      {/* 统计行 */}
+      {}
       <StatChips items={statItems} loading={projectsQuery.isLoading || nodesQuery.isLoading} />
 
-      {/* Tabs */}
+      {}
       <Card styles={{ body: { padding: 16 } }}>
         <Tabs
           activeKey={activeTab}
@@ -770,7 +765,7 @@ function AssetListPage() {
         />
       </Card>
 
-      {/* 新增 / 编辑资产 Modal */}
+      {}
       <Modal
         open={assetModalOpen}
         title={editingAsset ? $t("编辑资产") : $t("新增资产")}

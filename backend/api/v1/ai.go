@@ -19,7 +19,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// AIChatSession AI 对话会话
 type AIChatSession struct {
 	ID            uint       `json:"id" gorm:"primaryKey"`
 	SessionKey    string     `json:"session_key" gorm:"size:64;uniqueIndex"`
@@ -29,7 +28,6 @@ type AIChatSession struct {
 	CreatedAt     time.Time  `json:"created_at"`
 }
 
-// AIChatMessage AI 对话消息
 type AIChatMessage struct {
 	ID         uint      `json:"id" gorm:"primaryKey"`
 	SessionKey string    `json:"-" gorm:"size:64;index"`
@@ -38,8 +36,6 @@ type AIChatMessage struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
-// AIHandler AI 助手对话代理:读取 system_settings 中的 OpenAI 兼容配置,
-// 将前端消息转发给 LLM 并以 SSE 流式返回;会话与消息持久化到数据库。
 type AIHandler struct {
 	db *gorm.DB
 }
@@ -65,14 +61,12 @@ const aiSystemPrompt = "You are the assistant of the NextAssets asset discovery 
 	"You help users understand assets, ports, service fingerprints and risk findings, plan scan targets and parameters, and explain platform features." +
 	"Only discuss assets the user is authorized to manage; never provide exploit code, attack payloads or ways to bypass protections."
 
-// status AI 是否可用(前端用来提示配置)
 func (h *AIHandler) status(c *gin.Context) {
 	enabled := node.GetSetting(h.db, "ai.enabled") == "true"
 	configured := node.GetSetting(h.db, "ai.api_key") != "" && node.GetSetting(h.db, "ai.model") != "" && node.GetSetting(h.db, "ai.api_base") != ""
 	c.JSON(http.StatusOK, gin.H{"enabled": enabled, "configured": configured, "model": node.GetSetting(h.db, "ai.model")})
 }
 
-// test 用当前配置发一个最小请求,验证 API Base / Key / 模型是否可用
 func (h *AIHandler) test(c *gin.Context) {
 	base := strings.TrimRight(node.GetSetting(h.db, "ai.api_base"), "/")
 	key := node.GetSetting(h.db, "ai.api_key")
@@ -178,7 +172,6 @@ type chatRequest struct {
 	Messages   []chatMessage `json:"messages"`
 }
 
-// sseWrite 以 JSON 形式输出一个增量,避免内容中的换行破坏 SSE 帧
 func sseWrite(c *gin.Context, content string) {
 	b, _ := json.Marshal(gin.H{"content": content})
 	fmt.Fprintf(c.Writer, "data: %s\n\n", b)
@@ -190,7 +183,6 @@ func sseDone(c *gin.Context) {
 	c.Writer.Flush()
 }
 
-// Chat POST /api/ai/chat — SSE 流式代理
 func (h *AIHandler) Chat(c *gin.Context) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
@@ -202,14 +194,14 @@ func (h *AIHandler) Chat(c *gin.Context) {
 		sseDone(c)
 		return
 	}
-	// 只保留非空消息,丢弃前端占位的空 assistant 消息
+	
 	msgs := make([]chatMessage, 0, len(req.Messages))
 	for _, m := range req.Messages {
 		if strings.TrimSpace(m.Content) == "" {
 			continue
 		}
 		if m.Role != "assistant" {
-			m.Role = "user" // 不接受前端传入 system 消息
+			m.Role = "user" 
 		}
 		msgs = append(msgs, m)
 	}
@@ -228,7 +220,6 @@ func (h *AIHandler) Chat(c *gin.Context) {
 	sseDone(c)
 }
 
-// complete 调用上游并把增量写给前端,返回完整回复(用于持久化)
 func (h *AIHandler) complete(c *gin.Context, msgs []chatMessage) string {
 	if node.GetSetting(h.db, "ai.enabled") != "true" {
 		text := "The AI assistant is disabled. Fill in the API Base, API Key and model under System Settings > AI Assistant and turn it on."
@@ -243,7 +234,7 @@ func (h *AIHandler) complete(c *gin.Context, msgs []chatMessage) string {
 		sseWrite(c, text)
 		return text
 	}
-	// 上游地址只允许 https(本机 localhost 可用 http),防止被当作内网请求代理
+	
 	if err := ValidateAIBase(base); err != nil {
 		sseWrite(c, err.Error())
 		return err.Error()
@@ -315,7 +306,6 @@ func (h *AIHandler) complete(c *gin.Context, msgs []chatMessage) string {
 	return full.String()
 }
 
-// persist 保存本轮的用户消息与回复;会话标题取第一条用户消息
 func (h *AIHandler) persist(key string, user chatMessage, reply string) {
 	if key == "" {
 		return

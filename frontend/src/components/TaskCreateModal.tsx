@@ -41,7 +41,6 @@ const { Text, Paragraph } = Typography;
 
 export const TASK_CREATED_EVENT = "nextassets:scan-task-created";
 
-/** 通知所有页面刷新任务列表 */
 export function emitTaskCreated() {
   window.dispatchEvent(new CustomEvent(TASK_CREATED_EVENT));
 }
@@ -56,7 +55,6 @@ function getErrMsg(err: unknown): string {
   );
 }
 
-// ---------- 端口预设 ----------
 const TOP1000_PORTS =
   Array.from({ length: 1024 }, (_, i) => String(i + 1)).join(",") +
   ",1433,1521,1723,2049,2082,2083,2086,2087,2121,2181,2375,2376,2379,2425,2601,3000,3128,3260,3306,3389,3690,4443,4444,4567,4700,5000,5060,5222,5269,5432,5555,5601,5800,5900,5984,6000,6379,6443,6566,6666,6667,6881,7001,7002,7077,8000,8008,8009,8080,8081,8088,8089,8181,8443,8444,8649,8888,9000,9001,9090,9100,9200,9300,9418,9600,9999,10000,10050,10051,11211,15672,27017,27018,28017,50000,50070,55443,61616,18080,18081";
@@ -105,7 +103,7 @@ function engineTag(engine?: string) {
 export interface TaskCreateModalProps {
   open: boolean;
   onClose: () => void;
-  /** 固定项目（项目详情页使用），设置后不可修改所属项目 */
+  
   fixedProjectId?: number | string | null;
 }
 
@@ -116,13 +114,13 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [step, setStep] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
-  // Step 3 任务名称
+  
   const [taskName, setTaskName] = useState("");
   const [taskNameTouched, setTaskNameTouched] = useState(false);
 
-  // Step 1 目标
+  
   const [targetsText, setTargetsText] = useState("");
-  // Step 2 参数
+  
   const [sliceMode, setSliceMode] = useState(false);
   const [engine, setEngine] = useState<"nextassets" | "fscan">("nextassets");
   const [portMode, setPortMode] = useState<string>($t("常用Web 80,443,8080,8443"));
@@ -132,12 +130,12 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [timeoutMode, setTimeoutMode] = useState<number | "custom">(0);
   const [customTimeout, setCustomTimeout] = useState<number>(3600);
   const [tags, setTags] = useState<string[]>([]);
-  // 内置引擎只做被动识别,不做口令爆破;保留字段兼容旧接口
+  
   const [brute, setBrute] = useState(false);
   const [screenshot, setScreenshot] = useState(false);
   const [dirScan, setDirScan] = useState(false);
   const [crawl, setCrawl] = useState(false);
-  // fscan 专属
+  
   const [fscanMode, setFscanMode] = useState("all");
   const [fscanNobr, setFscanNobr] = useState(false);
   const [fscanNopoc, setFscanNopoc] = useState(false);
@@ -145,7 +143,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
   const [fscanWt, setFscanWt] = useState<number | null>(5);
   const [fscanProxy, setFscanProxy] = useState("");
   const [fscanPocname, setFscanPocname] = useState("");
-  // Step 3 确认
+  
   const [projectId, setProjectId] = useState<number | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("");
@@ -218,7 +216,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
     setNewProjectDesc("");
     setNodeId(null);
     setSliceMode(false);
-    // 读取系统设置中的默认扫描参数(F-8)
+    
     let cancelled = false;
     api
       .get<Record<string, string>>("/api/v1/settings", { headers: { "X-Silent": "1" } })
@@ -410,7 +408,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         items={[{ title: $t("目标") }, { title: $t("参数") }, { title: $t("确认") }]}
       />
 
-      {/* Step 1 目标 */}
+      {}
       {step === 0 && (
         <>
           <TextArea
@@ -470,7 +468,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         </>
       )}
 
-      {/* Step 2 参数 */}
+      {}
       {step === 1 && (
         <>
           <div style={{ marginBottom: 16 }}>
@@ -663,7 +661,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
         </>
       )}
 
-      {/* Step 3 确认 */}
+      {}
       {step === 2 && (
         <>
           <Row gutter={[16, 12]}>

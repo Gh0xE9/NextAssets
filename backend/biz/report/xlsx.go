@@ -6,7 +6,6 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// WriteXLSX 概览 + 每张表一个工作表
 func WriteXLSX(r *Report, w io.Writer) error {
 	f := excelize.NewFile()
 	defer f.Close()

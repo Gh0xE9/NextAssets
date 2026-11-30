@@ -16,7 +16,6 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// dbSink writes results straight into the database (standalone CLI mode).
 type dbSink struct {
 	db *gorm.DB
 	mu sync.Mutex
@@ -78,7 +77,6 @@ func cliOptions(ports, tag, domain string) (Options, error) {
 	return Options{Ports: pl, Tags: tag, Domain: domain, Screenshot: ScreenshotEnabled}, nil
 }
 
-// runHosts scans hosts with `threads` hosts in parallel.
 func runHosts(db *gorm.DB, jobs []hostJob, threads int, ports, tag string) {
 	if threads <= 0 {
 		threads = 1
@@ -110,7 +108,6 @@ func runHosts(db *gorm.DB, jobs []hostJob, threads int, ports, tag string) {
 
 type hostJob struct{ ip, domain string }
 
-// ScanMultipleCIDRsConcurrent scans comma-separated IPs/CIDRs.
 func ScanMultipleCIDRsConcurrent(db *gorm.DB, hosts string, threads int, ports, tag string) {
 	var jobs []hostJob
 	for _, h := range strings.Split(hosts, ",") {
@@ -138,7 +135,6 @@ func ScanMultipleCIDRsConcurrent(db *gorm.DB, hosts string, threads int, ports, 
 	runHosts(db, jobs, threads, ports, tag)
 }
 
-// ScanDomainsConcurrent scans already-resolved domains (domain -> IPs).
 func ScanDomainsConcurrent(db *gorm.DB, m map[string][]string, threads int, ports, tag string) {
 	var jobs []hostJob
 	for d, ips := range m {
@@ -149,8 +145,6 @@ func ScanDomainsConcurrent(db *gorm.DB, m map[string][]string, threads int, port
 	runHosts(db, jobs, threads, ports, tag)
 }
 
-// ScanDomainsWithBruteConcurrent enumerates subdomains of the given domains
-// from the built-in wordlist via DNS, then scans everything that resolves.
 func ScanDomainsWithBruteConcurrent(db *gorm.DB, domains string, threads int, ports, tag string) {
 	m := map[string][]string{}
 	for _, d := range strings.Split(domains, ",") {

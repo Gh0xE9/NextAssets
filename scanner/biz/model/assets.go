@@ -22,12 +22,10 @@ type Assets struct {
 	Tags        string         `gorm:"type:varchar(500);column:tags"`
 }
 
-// TableName 指定表名
 func (Assets) TableName() string {
 	return "assets"
 }
 
-// Tags 标签表
 type Tags struct {
 	ID         uint      `gorm:"primaryKey;column:id"`
 	Name       string    `gorm:"type:varchar(100);uniqueIndex;column:name"`
@@ -38,7 +36,6 @@ type Tags struct {
 
 func (Tags) TableName() string { return "tags" }
 
-// AssetsTags 资产-标签多对多表
 type AssetsTags struct {
 	ID       uint `gorm:"primaryKey;column:id"`
 	AssetsID uint `gorm:"column:assets_id"`

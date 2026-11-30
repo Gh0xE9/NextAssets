@@ -10,7 +10,6 @@ type Vuln struct {
 	Risk        string `json:"risk" gorm:"size:50;column:risk;comment:风险等级（高、中、低）"`
 }
 
-// TableName 指定表名
 func (Vuln) TableName() string {
 	return "vuln"
 }

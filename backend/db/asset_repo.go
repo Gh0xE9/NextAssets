@@ -66,7 +66,7 @@ func (r *AssetRepo) List(offset, limit int) ([]model.Asset, int64, error) {
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	// 优先用 id 排序，确保用到主键索引
+	
 	if err := r.db.WithContext(ctx).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
@@ -87,14 +87,12 @@ func (r *AssetRepo) ListByStatus(status int8, offset, limit int) ([]model.Asset,
 	return assets, total, nil
 }
 
-// 通过域名查所有唯一IP
 func (r *AssetRepo) GetIPsByDomain(domain string) ([]string, error) {
 	var ips []string
 	err := r.db.Model(&model.Asset{}).Where("domain = ? AND ip != ''", domain).Distinct().Pluck("ip", &ips).Error
 	return ips, err
 }
 
-// 统计域名绑定的唯一IP数量
 func (r *AssetRepo) CountIPsByDomain(domain string) (int64, error) {
 	var count int64
 	err := r.db.Model(&model.Asset{}).Where("domain = ? AND ip != ''", domain).Distinct("ip").Count(&count).Error
@@ -109,7 +107,7 @@ func (r *AssetRepo) ListDomainsPaged(offset, limit int) ([]string, int64, error)
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("domain != ''").Distinct().Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	// 用 domain 索引排序
+	
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("domain != ''").Distinct().Order("domain").Offset(offset).Limit(limit).Pluck("domain", &domains).Error; err != nil {
 		return nil, 0, err
 	}
@@ -122,19 +120,18 @@ func (r *AssetRepo) GetDomainsByIP(ip string) ([]string, error) {
 	return domains, err
 }
 
-// GetByTag 根据标签查询资产
 func (r *AssetRepo) GetByTag(tag string, offset, limit int) ([]model.Asset, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var assets []model.Asset
 	var total int64
 
-	// 统计总数
+	
 	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("tags = ?", tag).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	// 查询数据
+	
 	if err := r.db.WithContext(ctx).Where("tags = ?", tag).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
@@ -181,18 +178,18 @@ func (r *AssetRepo) QueryByConds(conds []biz.QueryCond, offset, limit int) ([]mo
 }
 
 func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset, int64, error) {
-	// 递归提取所有条件，做安全检查
+	
 	conds := extractCondsFromExpr(expr)
 	if !biz.IsSafeQuery(conds) {
 		return nil, 0, biz.QueryErrorf("the query contains an unsupported field")
 	}
 
-	// 检查查询范围，避免过大范围查询
+	
 	if err := checkQueryScope(expr, limit); err != nil {
 		return nil, 0, biz.QueryErrorf("%v", err)
 	}
 
-	// 增加超时时间到30秒，适应大数据量查询
+	
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var err error
@@ -201,18 +198,18 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 		return nil, 0, biz.QueryErrorf("%v", err)
 	}
 
-	// 如果sqlWhere为空，使用默认条件避免SQL语法错误
+	
 	if sqlWhere == "" {
 		sqlWhere = "1=1"
 		args = []interface{}{}
 	}
 
-	// 检查是否包含CIDR查询，如果是则使用优化策略
+	
 	if containsCIDRQuery(expr) {
 		return r.queryWithCIDROptimization(sqlWhere, args, offset, limit)
 	}
 
-	// 检查是否包含context字段查询，如果是则限制分页量
+	
 	db := r.db.WithContext(ctx).Model(&model.Asset{})
 	if sqlWhere != "" {
 		db = db.Where(sqlWhere, args...)
@@ -228,22 +225,20 @@ func (r *AssetRepo) QueryByExpr(expr biz.Expr, offset, limit int) ([]model.Asset
 	return assets, total, nil
 }
 
-// checkQueryScope 检查查询范围，避免过大范围查询
 func checkQueryScope(expr biz.Expr, limit int) error {
-	// 检查是否包含context字段查询
+	
 	if containsContextQuery(expr) && limit > 50 {
 		return fmt.Errorf("page size cannot exceed 50 when querying context fields")
 	}
 
-	// 移除模糊查询前缀匹配限制，现在支持包含查询
-	// if containsNonPrefixFuzzyQuery(expr) {
-	// 	return fmt.Errorf("模糊查询仅支持前缀匹配，请使用 'abc%' 格式")
-	// }
+	
+	
+	
+	
 
 	return nil
 }
 
-// containsContextQuery 检查是否包含context字段查询
 func containsContextQuery(expr biz.Expr) bool {
 	switch e := expr.(type) {
 	case *biz.AndExpr:
@@ -258,7 +253,6 @@ func containsContextQuery(expr biz.Expr) bool {
 	return false
 }
 
-// containsNonPrefixFuzzyQuery 检查是否包含非前缀模糊查询
 func containsNonPrefixFuzzyQuery(expr biz.Expr) bool {
 	switch e := expr.(type) {
 	case *biz.AndExpr:
@@ -270,7 +264,7 @@ func containsNonPrefixFuzzyQuery(expr biz.Expr) bool {
 	case *biz.CondExpr:
 		if e.Op == "~" {
 			valueStr := fmt.Sprintf("%v", e.Value)
-			// 检查是否以%结尾（前缀匹配）
+			
 			if !strings.HasSuffix(valueStr, "%") {
 				return true
 			}
@@ -280,7 +274,6 @@ func containsNonPrefixFuzzyQuery(expr biz.Expr) bool {
 	return false
 }
 
-// containsCIDRQuery 检查查询表达式是否包含CIDR查询
 func containsCIDRQuery(expr biz.Expr) bool {
 	switch e := expr.(type) {
 	case *biz.AndExpr:
@@ -299,13 +292,12 @@ func containsCIDRQuery(expr biz.Expr) bool {
 	return false
 }
 
-// queryWithCIDROptimization 针对CIDR查询的优化策略
 func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{}, offset, limit int) ([]model.Asset, int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	// 使用子查询优化CIDR查询
-	// 先统计总数
+	
+	
 	countSQL := fmt.Sprintf(`
 		SELECT COUNT(*) 
 		FROM assets 
@@ -317,7 +309,7 @@ func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{
 		return nil, 0, fmt.Errorf("failed to count: %w", err)
 	}
 
-	// 查询数据
+	
 	querySQL := fmt.Sprintf(`
 		SELECT *
 		FROM assets
@@ -334,7 +326,6 @@ func (r *AssetRepo) queryWithCIDROptimization(sqlWhere string, args []interface{
 	return assets, total, nil
 }
 
-// 游标分页：按 id 倒序
 func (r *AssetRepo) ListSeek(lastID int64, limit int) ([]model.Asset, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -347,7 +338,6 @@ func (r *AssetRepo) ListSeek(lastID int64, limit int) ([]model.Asset, error) {
 	return assets, err
 }
 
-// DSL 查询游标分页：按 id 倒序
 func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]model.Asset, error) {
 	conds := extractCondsFromExpr(expr)
 	if !biz.IsSafeQuery(conds) {
@@ -361,7 +351,7 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 		return nil, fmt.Errorf("failed to build SQL: %w", err)
 	}
 
-	// 如果sqlWhere为空，使用默认条件避免SQL语法错误
+	
 	if sqlWhere == "" {
 		sqlWhere = "1=1"
 		args = []interface{}{}
@@ -379,11 +369,10 @@ func (r *AssetRepo) QueryByExprSeek(expr biz.Expr, lastID int64, limit int) ([]m
 	return assets, nil
 }
 
-// BuildSQLFromExpr 递归将AST转为SQL片段和参数
 func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
-	// 在每次递归返回前打印 SQL 片段和参数
+	
 
-	// 如果表达式为nil，返回默认条件
+	
 	if expr == nil {
 		return "1=1", []interface{}{}, nil
 	}
@@ -420,7 +409,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		op := strings.ToUpper(e.Op)
 		var sql string
 		var args []interface{}
-		// 字段映射
+		
 		switch field {
 		case "ip":
 			if op == "IN" || op == "NOT IN" {
@@ -432,25 +421,25 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 					args = append(args, v)
 				}
 			} else if (op == "=" || op == "==") && strings.Contains(fmt.Sprintf("%v", e.Value), "/") {
-				// 支持 ip="CIDR"
+				
 				cidrStr := fmt.Sprintf("%v", e.Value)
-				cidrStr = strings.Trim(cidrStr, "\"") // 去除前后引号
+				cidrStr = strings.Trim(cidrStr, "\"") 
 				start, end := parseCIDR(cidrStr)
 				if start == "" || end == "" {
 					return "", []interface{}{}, fmt.Errorf("invalid CIDR: %v", e.Value)
 				}
-				// 使用ip_int生成列优化CIDR查询
+				
 				sql = "ip_int BETWEEN (?::inet - '0.0.0.0'::inet) AND (?::inet - '0.0.0.0'::inet)"
 				args = append(args, start, end)
 			} else {
-				// 普通 ip 查询，参数自动去除引号
+				
 				ipVal := fmt.Sprintf("%v", e.Value)
 				ipVal = strings.Trim(ipVal, "\"")
 				sql = fmt.Sprintf("ip %s ?", op)
 				args = append(args, ipVal)
 			}
 		case "ip.port":
-			// 参数需为合法 JSON 字符串
+			
 			jsonVal, _ := json.Marshal(e.Value)
 			if op == "IN" || op == "NOT IN" {
 				vals := e.Value.([]string)
@@ -472,9 +461,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "web.title":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -485,23 +474,23 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("context::jsonb->>'title' %s ?", op)
 				args = append(args, val)
 			}
 		case "web.similar_icon":
 			val := fmt.Sprintf("%v", e.Value)
-			// 去除可能的引号
+			
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("context::jsonb->>'similar_icon' %s ?", op)
 			args = append(args, val)
 		case "domain":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -512,23 +501,23 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("domain %s ?", op)
 				args = append(args, val)
 			}
 		case "hash":
 			val := fmt.Sprintf("%v", e.Value)
-			// 去除可能的引号
+			
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("hash %s ?", op)
 			args = append(args, val)
 		case "protocol":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -539,7 +528,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("context::jsonb->>'protocol' %s ?", op)
 				args = append(args, val)
@@ -547,9 +536,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "component":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -560,7 +549,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("context::jsonb->>'component' %s ?", op)
 				args = append(args, val)
@@ -568,9 +557,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "country":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -581,7 +570,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("country %s ?", op)
 				args = append(args, val)
@@ -589,9 +578,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "province":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -602,7 +591,7 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("province %s ?", op)
 				args = append(args, val)
@@ -610,9 +599,9 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		case "country_code":
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -623,36 +612,36 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				args = append(args, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				sql = fmt.Sprintf("country_code %s ?", op)
 				args = append(args, val)
 			}
 		case "status":
 			val := fmt.Sprintf("%v", e.Value)
-			// 去除可能的引号
+			
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("status %s ?", op)
 			args = append(args, val)
 		case "create_time":
 			val := fmt.Sprintf("%v", e.Value)
-			// 去除可能的引号
+			
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("create_time %s ?", op)
 			args = append(args, val)
 		case "update_time":
 			val := fmt.Sprintf("%v", e.Value)
-			// 去除可能的引号
+			
 			val = strings.Trim(val, "\"")
 			sql = fmt.Sprintf("update_time %s ?", op)
 			args = append(args, val)
 		default:
-			// 兜底支持 context 任意key，支持包含查询
+			
 			if op == "~" {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
-				// 支持包含查询，自动添加%包围
+				
 				if !strings.HasPrefix(val, "%") {
 					val = "%" + val
 				}
@@ -662,12 +651,12 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 				if !contextFieldRe.MatchString(field) {
 					return "", nil, fmt.Errorf("unsupported query field: %s", field)
 				}
-				// 字段名也走参数占位符,不拼进 SQL
+				
 				sql = "context::jsonb->>? LIKE ?"
 				args = append(args, field, val)
 			} else {
 				val := fmt.Sprintf("%v", e.Value)
-				// 去除可能的引号
+				
 				val = strings.Trim(val, "\"")
 				if !contextFieldRe.MatchString(field) {
 					return "", nil, fmt.Errorf("unsupported query field: %s", field)
@@ -685,13 +674,10 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 	return "", nil, nil
 }
 
-// contextFieldRe 允许作为 context JSON 键查询的字段名
 var contextFieldRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 
-// allowedCompareOps DSL 运算符 → 固定 SQL 运算符(白名单)
 var allowedCompareOps = map[string]string{"=": "=", "==": "=", "!=": "!=", ">": ">", "<": "<", ">=": ">=", "<=": "<="}
 
-// parseCIDR 工具函数，返回起止IP字符串
 func parseCIDR(cidr string) (string, string) {
 	ip, ipnet, err := net.ParseCIDR(cidr)
 	if err != nil {
@@ -710,7 +696,6 @@ func (r *AssetRepo) DB() *gorm.DB {
 	return r.db
 }
 
-// 递归提取所有条件
 func extractCondsFromExpr(expr biz.Expr) []biz.QueryCond {
 	var conds []biz.QueryCond
 	switch e := expr.(type) {
@@ -728,21 +713,19 @@ func extractCondsFromExpr(expr biz.Expr) []biz.QueryCond {
 	return conds
 }
 
-// ListAllTags 查询所有标签及数量
 func (r *AssetRepo) ListAllTags() ([]model.TagStat, error) {
 	var tags []model.TagStat
 	err := r.db.Table("tags").Select("id, name, count").Order("count DESC").Find(&tags).Error
 	return tags, err
 }
 
-// ListAssetsByTag 查询某标签下的资产（精确匹配标签名）
 func (r *AssetRepo) ListAssetsByTag(tagName string, offset, limit int) ([]model.Asset, int64, error) {
 	var tag model.TagStat
 	if err := r.db.Table("tags").Where("name = ?", tagName).First(&tag).Error; err != nil {
 		return nil, 0, err
 	}
 
-	// 查所有assets_id
+	
 	var assetIDs []uint64
 	if err := r.db.Table("assets_tags").Where("tags_id = ?", tag.ID).Pluck("assets_id", &assetIDs).Error; err != nil {
 		return nil, 0, err
@@ -751,12 +734,12 @@ func (r *AssetRepo) ListAssetsByTag(tagName string, offset, limit int) ([]model.
 		return []model.Asset{}, 0, nil
 	}
 
-	// 查总数
+	
 	var total int64
 	dbCount := r.db.Table("assets").Where("id IN ?", assetIDs)
 	dbCount.Count(&total)
 
-	// 查数据
+	
 	var assets []model.Asset
 	dbAssets := r.db.Table("assets").
 		Where("id IN ?", assetIDs).

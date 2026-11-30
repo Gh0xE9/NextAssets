@@ -1,15 +1,5 @@
 name: nextassets
 
-# Business settings live in the system_settings table and are managed on the System Settings page.
-# Infrastructure passwords live in .env next to this file (copy .env.example); never go live with defaults.
-# 业务配置存放在数据库 system_settings 表中;基础设施口令放在同目录的 .env 中。
-#
-#   cp .env.example .env && vi .env
-#   docker compose up -d --build
-#   docker compose logs backend | grep -A3 "admin account initialized"   # initial password on first start
-#
-# Images are built locally from source (nextassets-platform / nextassets-scanner); no Docker Hub images needed.
-
 services:
   postgres:
     image: postgres:16-alpine
@@ -20,7 +10,7 @@ services:
       POSTGRES_DB: nextassets
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    # 不映射到宿主机;需要本地调试时可临时加 "127.0.0.1:15432:5432"
+
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nextassets"]
       interval: 5s
@@ -44,7 +34,7 @@ services:
   nats:
     image: nats:2-alpine
     restart: unless-stopped
-    # JetStream + 节点级认证(auth callout,见 deploy/nats/nats.conf);监控端口只在容器网络内可用
+
     command: ["-c", "/etc/nats/nats.conf"]
     environment:
       NATS_TOKEN: ${NATS_TOKEN:?set NATS_TOKEN in .env}
@@ -54,8 +44,7 @@ services:
       - nats_data:/data
       - ./deploy/nats/nats.conf:/etc/nats/nats.conf:ro
     ports:
-      # 默认只对本机开放。远程扫描节点接入时,把 NATS_BIND 改为 0.0.0.0
-      # 并在防火墙中只放行扫描节点 IP。
+
       - "${NATS_BIND:-127.0.0.1}:${NATS_PORT:-14222}:4222"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8222/healthz"]
@@ -91,7 +80,7 @@ services:
       NEXTASSETS_REDIS_PORT: 6379
       NEXTASSETS_REDIS_PASSWORD: ${REDIS_PASSWORD}
       NEXTASSETS_NATS_URL: nats://nats:4222
-      # 平台以 platform 用户登录 NATS,并用账户种子为每个节点签发只限本节点主题的凭据
+
       NEXTASSETS_NATS_USER: platform
       NEXTASSETS_NATS_PASSWORD: ${NATS_TOKEN}
       NEXTASSETS_NATS_CALLOUT_SEED: ${NATS_CALLOUT_SEED:?set NATS_CALLOUT_SEED in .env (see README)}
@@ -100,11 +89,9 @@ services:
       NEXTASSETS_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       NEXTASSETS_SECRET_KEY: ${SECRET_KEY:-}
     ports:
-      # Web 平台入口(需要登录)。只给本机用时改为 127.0.0.1
+
       - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-18080}:8080"
 
-  # 本机扫描节点(可选):先在「分布式节点」页创建节点,把 ID / Token 写进 .env,
-  # 然后 docker compose --profile agent up -d scanner
   scanner:
     build:
       context: .
@@ -119,13 +106,13 @@ services:
         condition: service_healthy
     environment:
       NEXTASSETS_NATS_URL: nats://nats:4222
-      # 节点级凭据:NATS 用户 node-<ID>,密码即节点 Token(不再使用共享 NATS_TOKEN)
+
       NEXTASSETS_NODE_ID: ${SCANNER_NODE_ID:-1}
       NEXTASSETS_NODE_TOKEN: ${SCANNER_NODE_TOKEN:-}
       GEOLITE_CITY_PATH: /app/mmdb/GeoLite2-City.mmdb
       GEOLITE_ASN_PATH: /app/mmdb/GeoLite2-ASN.mmdb
     volumes:
-      # GeoLite2 数据库因 MaxMind EULA 不随仓库分发,放到 ./scanner/mmdb/
+
       - ./scanner/mmdb:/app/mmdb:ro
 
 volumes:

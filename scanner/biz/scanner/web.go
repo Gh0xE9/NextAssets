@@ -20,7 +20,6 @@ import (
 	"time"
 )
 
-// webInfo is what a single GET / (plus /favicon.ico) tells us about a web service.
 type webInfo struct {
 	URL        string
 	StatusCode int
@@ -66,8 +65,6 @@ var (
 	verRe    = regexp.MustCompile(`([\d]+(?:\.[\d]+){0,3})`)
 )
 
-// secretRules only flag the presence of likely credentials; the value is
-// masked before it leaves the scanner.
 var secretRules = []struct {
 	name string
 	re   *regexp.Regexp
@@ -80,10 +77,9 @@ var secretRules = []struct {
 	{"GitHub Token", regexp.MustCompile(`\bgh[pousr]_[0-9A-Za-z]{36}\b`)},
 }
 
-// fingerprint rules: where to look and what to match.
 type fpRule struct {
 	name   string
-	header string // header name to search ("" = none)
+	header string 
 	hre    *regexp.Regexp
 	body   *regexp.Regexp
 	title  *regexp.Regexp
@@ -139,12 +135,11 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 		Transport: tr,
 		Timeout:   timeout * 3,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse // record redirects, don't follow them off-target
+			return http.ErrUseLastResponse 
 		},
 	}
 }
 
-// probeWeb fetches "/" (and the favicon) from a confirmed HTTP(S) service.
 func probeWeb(ctx context.Context, client *http.Client, scheme, host string, port int, vhost string) *webInfo {
 	hostPort := net.JoinHostPort(host, strconv.Itoa(port))
 	base := scheme + "://" + hostPort
@@ -305,8 +300,6 @@ func findSecrets(body string) []string {
 	return out
 }
 
-// MaskSecret keeps a short prefix/suffix so an operator can recognise the
-// value without the full secret being stored.
 func MaskSecret(s string) string {
 	if len(s) <= 8 {
 		return strings.Repeat("*", len(s))

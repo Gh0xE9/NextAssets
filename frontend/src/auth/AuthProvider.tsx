@@ -22,7 +22,6 @@ export function useAuth(): AuthState {
 
 type Phase = "loading" | "anonymous" | "ready" | "error";
 
-/** Gate the whole app behind the session check; render the login page when signed out. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [phase, setPhase] = useState<Phase>("loading");
@@ -49,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  // Any API call that comes back 401 (session expired / revoked) drops to the login screen.
+  
   useEffect(() => {
     setUnauthorizedHandler(() => {
       queryClient.clear();

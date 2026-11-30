@@ -5,7 +5,7 @@ import { cancelScanTask, pauseScanTask, resumeScanTask, retryScanTask, DistScanT
 import { reportError } from "../api/client";
 
 import { $t } from "../i18n";
-/** 任务状态(含暂停 / 中断 / 等待重试) */
+
 export const TASK_STATUS_MAP: Record<string, { color: string; label: string }> = {
   pending: { color: "orange", label: $t("待执行") },
   dispatched: { color: "blue", label: $t("已下发") },
@@ -18,14 +18,12 @@ export const TASK_STATUS_MAP: Record<string, { color: string; label: string }> =
   cancelled: { color: "default", label: $t("已取消") },
 };
 
-/** 需要轮询刷新的状态 */
 export const ACTIVE_TASK_STATUS = ["pending", "dispatched", "running", "interrupted", "retry_wait"];
 
 const PAUSABLE = ["pending", "dispatched", "running", "interrupted", "retry_wait"];
 const RESUMABLE = ["paused", "interrupted", "retry_wait"];
 const CANCELLABLE = ["pending", "dispatched", "running", "paused", "interrupted", "retry_wait"];
 
-/** 暂停 / 恢复 / 重试 / 取消 */
 export function TaskControlButtons({ task, onChanged, size = "small" }: { task: DistScanTask; onChanged?: () => void; size?: "small" | "middle" }) {
   const [busy, setBusy] = useState<string | null>(null);
   const status = task.status ?? "";

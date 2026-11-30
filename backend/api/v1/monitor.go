@@ -12,7 +12,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// MonitorHandler 定时复扫、资产变化记录与通知
 type MonitorHandler struct {
 	db  *gorm.DB
 	pub *node.Publisher
@@ -53,7 +52,6 @@ func monitorView(p *node.Project) gin.H {
 	}
 }
 
-// GetMonitor 项目定时复扫配置
 func (h *MonitorHandler) GetMonitor(c *gin.Context) {
 	p, ok := h.loadProject(c)
 	if !ok {
@@ -70,7 +68,6 @@ type monitorReq struct {
 	Slice       bool     `json:"slice"`
 }
 
-// UpdateMonitor 保存定时复扫配置(开启后按间隔从现在起算下一次)
 func (h *MonitorHandler) UpdateMonitor(c *gin.Context) {
 	p, ok := h.loadProject(c)
 	if !ok {
@@ -128,7 +125,6 @@ func (h *MonitorHandler) UpdateMonitor(c *gin.Context) {
 	c.JSON(http.StatusOK, monitorView(p))
 }
 
-// RunMonitor 立即复扫一次
 func (h *MonitorHandler) RunMonitor(c *gin.Context) {
 	p, ok := h.loadProject(c)
 	if !ok {
@@ -142,7 +138,6 @@ func (h *MonitorHandler) RunMonitor(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"tasks": tasks, "count": len(tasks)})
 }
 
-// ListChanges 资产变化记录:?project_id=&asset_id=&task_id=&type=&page=&page_size=
 func (h *MonitorHandler) ListChanges(c *gin.Context) {
 	q := h.db.Model(&node.AssetChange{})
 	for _, k := range []string{"project_id", "asset_id", "task_id"} {
@@ -174,7 +169,7 @@ func (h *MonitorHandler) ListChanges(c *gin.Context) {
 	q.Count(&total)
 	var items []node.AssetChange
 	q.Order("id DESC").Offset((page - 1) * size).Limit(size).Find(&items)
-	// 统计
+	
 	type cnt struct {
 		ChangeType string
 		N          int64
@@ -192,12 +187,10 @@ func (h *MonitorHandler) ListChanges(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items, "total": total, "page": page, "page_size": size, "stats": stats})
 }
 
-// Channels 已配置的通知渠道
 func (h *MonitorHandler) Channels(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"enabled": node.GetSetting(h.db, "notify.enabled") == "true", "channels": node.NotifyChannels(h.db)})
 }
 
-// TestNotify 发送测试消息 {"channel":"dingtalk|feishu|wecom|webhook"},为空时发送到全部已配置渠道
 func (h *MonitorHandler) TestNotify(c *gin.Context) {
 	var req struct {
 		Channel string `json:"channel"`

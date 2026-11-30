@@ -307,7 +307,7 @@ function HomePage() {
         alignItems: "flex-start",
       }}
     >
-      {/* 左侧：实用工作台 */}
+      {}
       <div
         style={{
           flex: 1,
@@ -583,7 +583,7 @@ function HomePage() {
         </Row>
       </div>
 
-      {/* 右侧：纯 AI 对话面板 */}
+      {}
       <div
         style={{
           width: stackLayout ? "100%" : aiPanelWidth,

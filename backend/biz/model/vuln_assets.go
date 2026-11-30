@@ -6,7 +6,6 @@ type VulnAssets struct {
 	AssetsID int64 `json:"assets_id" gorm:"not null;column:assets_id;index:assets_id"`
 }
 
-// TableName 指定表名
 func (VulnAssets) TableName() string {
 	return "vuln_assets"
 }

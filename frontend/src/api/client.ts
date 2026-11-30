@@ -9,14 +9,13 @@ const baseURL = typeof import.meta.env.VITE_API_BASE_URL === "string" && import.
 export const api = axios.create({
   baseURL,
   timeout: 60000,
-  // 会话通过 HttpOnly Cookie 携带(同源),前端不接触 token
+  
   withCredentials: true,
   headers: { "Content-Type": "application/json", "X-Lang": lang },
 });
 
 let unauthorizedHandler: (() => void) | null = null;
 
-/** AuthProvider 注册:任意接口返回 401 时回到登录页 */
 export function setUnauthorizedHandler(fn: (() => void) | null) {
   unauthorizedHandler = fn;
 }
@@ -39,9 +38,6 @@ api.interceptors.response.use(
   }
 );
 
-/**
- * 判断该错误是否已被拦截器统一弹出过 toast（HTTP 4xx/5xx 且未标记 X-Silent）。
- */
 export function isToastHandledByInterceptor(err: unknown): boolean {
   const e = err as {
     response?: { status?: number };
@@ -51,10 +47,6 @@ export function isToastHandledByInterceptor(err: unknown): boolean {
   return Boolean(status && status >= 400 && !e?.config?.headers?.["X-Silent"]);
 }
 
-/**
- * 页面兜底错误提示：若拦截器已弹出过同样的错误（HTTP 4xx/5xx），则不再重复弹出，
- * 保证一次失败只出现一个 toast。仅在网络错误 / 静默请求等场景下弹出。
- */
 export function reportError(err: unknown, fallback = $t("操作失败")) {
   if (isToastHandledByInterceptor(err)) return;
   const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };

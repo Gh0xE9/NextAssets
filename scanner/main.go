@@ -30,7 +30,7 @@ __   _ _______ _     _ _______ _______ _______ _______ _______ _______ _______
 func main() {
 	printBanner()
 
-	// agent模式：不依赖config.yaml和MySQL，从NATS接收任务
+	
 	if len(os.Args) > 1 && os.Args[1] == "agent" {
 		config.Logger = config.NewLogger(logger.Warn, "")
 		config.LoadConfigTolerant("config.yaml")
@@ -52,10 +52,10 @@ func main() {
 		showHelp   = flag.Bool("help", false, "Show help")
 	)
 
-	// 解析命令行参数
+	
 	flag.Parse()
 
-	// 显示帮助信息
+	
 	if *showHelp || flag.NFlag() == 0 {
 		fmt.Println("Usage: ./scanner [options]")
 		fmt.Println()
@@ -79,20 +79,20 @@ func main() {
 		os.Exit(0)
 	}
 
-	// 检查必需参数
+	
 	if *hosts == "" && *domains == "" {
 		fmt.Println("Error: specify targets with -h (IP/CIDR) or -d (domains)")
 		fmt.Println("Run with -help for usage")
 		os.Exit(1)
 	}
 
-	// 检查线程数
+	
 	if *threads <= 0 {
 		fmt.Println("Error: the thread count must be greater than 0")
 		os.Exit(1)
 	}
 
-	// 端口处理
+	
 	portStr := *ports
 	if portStr == "" {
 		portStr = config.WebPorts
@@ -104,14 +104,14 @@ func main() {
 	config.Logger = config.NewLogger(logger.Warn, "")
 	db := db.InitDB()
 
-	// 显示标签信息
+	
 	if *tag != "" {
 		fmt.Printf("Using tag: %s\n", *tag)
 	}
 
-	// 处理域名扫描
+	
 	if *domains != "" {
-		// 检查是否启用子域名爆破
+		
 		enableBrute := *brute || *bruteShort
 
 		if enableBrute {
@@ -119,16 +119,16 @@ func main() {
 			fmt.Printf("Concurrency: %d\n", *threads)
 			fmt.Println("----------------------------------------")
 
-			// 执行子域名爆破扫描
+			
 			scanner.ScanDomainsWithBruteConcurrent(db, *domains, *threads, portStr, *tag)
 		} else {
 			fmt.Printf("Scanning domain: %s\n", *domains)
 			fmt.Printf("Concurrency: %d\n", *threads)
 			fmt.Println("----------------------------------------")
 
-			// 解析域名并获取IP列表
+			
 			domainList := strings.Split(*domains, ",")
-			var domainIPMap = make(map[string][]string) // 域名到IP的映射
+			var domainIPMap = make(map[string][]string) 
 
 			for _, domain := range domainList {
 				domain = strings.TrimSpace(domain)
@@ -136,14 +136,14 @@ func main() {
 					continue
 				}
 
-				// 解析域名获取IP
+				
 				ips, err := net.LookupHost(domain)
 				if err != nil {
 					fmt.Printf("Warning: cannot resolve domain %s: %v\n", domain, err)
 					continue
 				}
 
-				// 保存域名到IP的映射
+				
 				domainIPMap[domain] = ips
 				fmt.Printf("Domain %s resolved to: %v\n", domain, ips)
 			}
@@ -153,16 +153,16 @@ func main() {
 				os.Exit(1)
 			}
 
-			// 执行域名扫描
+			
 			scanner.ScanDomainsConcurrent(db, domainIPMap, *threads, portStr, *tag)
 		}
 	} else {
-		// 处理IP/CIDR扫描
+		
 		fmt.Printf("Scanning CIDR: %s\n", *hosts)
 		fmt.Printf("Concurrency: %d\n", *threads)
 		fmt.Println("----------------------------------------")
 
-		// 执行扫描，传递端口参数
+		
 		scanner.ScanMultipleCIDRsConcurrent(db, *hosts, *threads, portStr, *tag)
 	}
 

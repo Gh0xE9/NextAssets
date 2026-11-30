@@ -15,7 +15,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// resultEnvelope agent 上报结果信封
 type resultEnvelope struct {
 	Type    string          `json:"type"`
 	TaskID  uint            `json:"task_id"`
@@ -26,26 +25,20 @@ type resultEnvelope struct {
 	Sig     string          `json:"sig"`
 }
 
-// statusData type=status
-// 契约字段为 state;旧版 agent 发送 status,两者都接受
 type statusData struct {
 	State    string `json:"state"`
 	Status   string `json:"status"`
 	Progress int    `json:"progress"`
 }
 
-// doneData type=done
 type doneData struct {
 	Summary string `json:"summary"`
 }
 
-// errorData type=error
 type errorData struct {
 	Message string `json:"message"`
 }
 
-// heartbeatPayload 节点心跳
-// 节点心跳:不携带明文 token,用 sig(HMAC)证明节点身份
 type heartbeatPayload struct {
 	NodeID      uint     `json:"node_id"`
 	Hostname    string   `json:"hostname"`
@@ -59,7 +52,6 @@ type heartbeatPayload struct {
 	Sig         string   `json:"sig"`
 }
 
-// StartConsumers 启动结果消费者、心跳消费者与节点 sweeper
 func StartConsumers(db *gorm.DB) {
 	go func() {
 		for {
@@ -123,7 +115,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	// 身份校验:信封必须由任务所属节点签名,否则丢弃(防止伪造资产/漏洞/任务状态)
+	
 	var task struct {
 		Status  string
 		NodeID  *uint
@@ -139,8 +131,8 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	// 主题中的节点 ID 必须与信封一致(节点级 NATS 权限只允许发布 scan.results.<自己>.>);
-	// 节点级凭据模式下拒绝旧格式主题
+	
+	
 	if sn, ok := subjectNode(msg.Subject()); ok {
 		if sn != env.NodeID {
 			log.Printf("dropped result: subject %s does not match envelope node %d", msg.Subject(), env.NodeID)
@@ -157,7 +149,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	// 旧执行(暂停恢复 / 重试前的 attempt)的结果一律丢弃,并让它停下
+	
 	envAttempt, taskAttempt := env.Attempt, task.Attempt
 	if envAttempt <= 0 {
 		envAttempt = 1
@@ -172,7 +164,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	// 已取消/已结束的任务:丢弃状态类消息(agent 重投的残留),避免把终态改回运行中
+	
 	if task.Status == "cancelled" {
 		_ = msg.Ack()
 		return
@@ -198,12 +190,12 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		}
 	case "log":
 		line := string(env.Data)
-		// 所有扫描结果持久化:日志逐行入库(scan_task_logs),Redis 仅作实时尾读缓存
+		
 		db.Create(&ScanTaskLog{TaskID: env.TaskID, Line: line})
 		if err := data.RedisClient().RPush(ctx, fmt.Sprintf("scanlog:%d", env.TaskID), line).Err(); err == nil {
 			data.RedisClient().LTrim(ctx, fmt.Sprintf("scanlog:%d", env.TaskID), -2000, -1)
 		} else {
-			// Redis 失败时兜底追加到任务 ResultSummary
+			
 			db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 				Update("result_summary", gorm.Expr("COALESCE(result_summary, '') || ?", "\n"+line))
 		}
@@ -232,12 +224,12 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 				state = sd.Status
 			}
 			updates := map[string]interface{}{"progress": pct}
-			// 暂停后仍在途的进度消息只更新进度,不把状态改回运行中
+			
 			if state == "running" && task.Status != "paused" {
 				updates["status"] = "running"
 			}
 			db.Model(&ScanTask{}).Where("id = ?", env.TaskID).Updates(updates)
-			// started_at 只记第一次进入运行态的时间
+			
 			if state == "running" {
 				db.Model(&ScanTask{}).Where("id = ? AND started_at IS NULL", env.TaskID).Update("started_at", time.Now())
 			}
@@ -261,7 +253,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 			errMsg = ed.Message
 		}
 		if task.Status == "paused" {
-			break // 暂停导致的中止
+			break 
 		}
 		if scheduleRetry(db, env.TaskID, errMsg) {
 			break
@@ -291,7 +283,7 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 	var existing model.Asset
 	err := db.Where("hash = ?", asset.Hash).First(&existing).Error
 	if err == nil {
-		// 已存在则更新（保留主键、创建时间、人工备注;标签取并集,不丢失手工打的标签）
+		
 		asset.ID = existing.ID
 		asset.CreateTime = existing.CreateTime
 		asset.Note = existing.Note
@@ -343,7 +335,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 			_ = msg.Ack()
 			return
 		}
-		// 防重放:心跳时间与平台时间相差超过 5 分钟视为无效
+		
 		if ts, err := time.Parse(time.RFC3339, hb.Ts); err != nil || time.Since(ts) > 5*time.Minute || time.Until(ts) > 5*time.Minute {
 			log.Printf("node %d heartbeat timestamp invalid or clock skew too large: %s", hb.NodeID, hb.Ts)
 			_ = msg.Ack()
@@ -361,7 +353,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		if hb.Version != "" {
 			updates["version"] = hb.Version
 		}
-		// 主机名单独存储,不覆盖用户在界面上设置的节点名称
+		
 		if hb.Hostname != "" {
 			updates["hostname"] = hb.Hostname
 		}
@@ -374,8 +366,8 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		if err := db.Model(&node).Updates(updates).Error; err != nil {
 			log.Printf("failed to update node heartbeat: %v", err)
 		}
-		// 每次心跳都补发该节点所有已取消任务的取消通知:
-		// agent 重启后内存取消集合为空,重投的已取消任务会占槽执行——心跳补发让它们立即中止
+		
+		
 		var cancelledIDs []uint
 		recent := time.Now().Add(-7 * 24 * time.Hour)
 		db.Model(&ScanTask{}).Where("node_id = ? AND status = ? AND updated_at > ?", node.ID, "cancelled", recent).Pluck("id", &cancelledIDs)
@@ -384,7 +376,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 				_ = nc.Publish(CancelSubject(&node.ID, tid), []byte(fmt.Sprintf(`{"task_id":%d}`, tid)))
 			}
 		}
-		// 已暂停的任务同样补发(agent 重启后队列中的旧消息不会再执行)
+		
 		var paused []ScanTask
 		db.Select("id", "attempt").Where("node_id = ? AND status = ? AND updated_at > ?", node.ID, "paused", recent).Find(&paused)
 		for _, t := range paused {
@@ -402,7 +394,6 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 	return nil
 }
 
-// startNodeSweeper 每 30 秒将超过 60 秒无心跳的节点标记为 offline
 func startNodeSweeper(db *gorm.DB) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -416,7 +407,7 @@ func startNodeSweeper(db *gorm.DB) {
 			log.Printf("offline-node sweep failed: %v", err)
 		}
 		interruptNodeTasks(db, goingOffline)
-		// 超时无心跳且从未上线的节点标记 offline
+		
 		if err := db.Model(&ScannerNode{}).
 			Where("status = ? AND last_heartbeat IS NULL AND updated_at < ?", "unknown", threshold).
 			Update("status", "offline").Error; err != nil {
@@ -425,7 +416,6 @@ func startNodeSweeper(db *gorm.DB) {
 	}
 }
 
-// taskProjectID 查询任务归属项目(无关联返回 nil)
 func taskProjectID(db *gorm.DB, taskID uint) *uint {
 	var t ScanTask
 	if err := db.Select("project_id").First(&t, taskID).Error; err != nil || t.ProjectID == nil {
@@ -434,7 +424,6 @@ func taskProjectID(db *gorm.DB, taskID uint) *uint {
 	return t.ProjectID
 }
 
-// linkAssetTask 记录资产-任务来源(去重)
 func linkAssetTask(db *gorm.DB, assetID int64, taskID uint) {
 	if assetID <= 0 || taskID == 0 {
 		return
@@ -448,7 +437,6 @@ func linkAssetTask(db *gorm.DB, assetID int64, taskID uint) {
 	db.Create(&AssetTask{AssetID: assetID, TaskID: taskID, ProjectID: taskProjectID(db, taskID)})
 }
 
-// linkVulnTask 记录漏洞-任务来源
 func linkVulnTask(db *gorm.DB, vulnID int64, taskID uint) {
 	if vulnID <= 0 || taskID == 0 {
 		return
@@ -461,14 +449,12 @@ func linkVulnTask(db *gorm.DB, vulnID int64, taskID uint) {
 	db.Create(&VulnTask{VulnID: vulnID, TaskID: taskID, ProjectID: taskProjectID(db, taskID)})
 }
 
-// InvalidateDashboardCache 任务结束后清理首页统计缓存,让新资产立即可见
 func InvalidateDashboardCache() {
 	if rc := data.RedisClient(); rc != nil {
 		rc.Del(context.Background(), "dashboard:overview", "dashboard:trends", "dashboard:geographic", "dashboard:security", "assets:full_stats")
 	}
 }
 
-// mergeTags 合并逗号分隔的标签(去重,保持原顺序)
 func mergeTags(a, b string) string {
 	seen := map[string]bool{}
 	var out []string

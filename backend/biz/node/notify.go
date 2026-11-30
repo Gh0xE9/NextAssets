@@ -1,7 +1,5 @@
 package node
 
-// 资产变化通知:钉钉 / 飞书 / 企业微信群机器人与通用 Webhook
-
 import (
 	"bytes"
 	"crypto/hmac"
@@ -20,18 +18,16 @@ import (
 	"gorm.io/gorm"
 )
 
-// NotifyResult 单个渠道的发送结果
 type NotifyResult struct {
 	Channel string `json:"channel"`
 	OK      bool   `json:"ok"`
 	Error   string `json:"error,omitempty"`
 }
 
-// NotifyMessage 一条通知
 type NotifyMessage struct {
 	Title    string
-	Markdown string // 钉钉 / 企业微信
-	Text     string // 飞书 / 纯文本
+	Markdown string 
+	Text     string 
 	Payload  map[string]any
 }
 
@@ -42,7 +38,6 @@ var notifyClient = &http.Client{
 	},
 }
 
-// ValidateWebhookURL 只允许 http(s),不允许 URL 内嵌账号密码
 func ValidateWebhookURL(v string) error {
 	u, err := url.Parse(v)
 	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
@@ -51,7 +46,6 @@ func ValidateWebhookURL(v string) error {
 	return nil
 }
 
-// NotifyChannels 已配置的渠道
 func NotifyChannels(db *gorm.DB) []string {
 	s := GetSettings(db)
 	var out []string
@@ -77,7 +71,6 @@ func notifyURL(s map[string]string, ch string) string {
 	return ""
 }
 
-// SendNotify 发送到指定渠道(channel 为空时发送到全部已配置渠道)
 func SendNotify(db *gorm.DB, channel string, msg NotifyMessage) []NotifyResult {
 	s := GetSettings(db)
 	chans := NotifyChannels(db)
@@ -140,11 +133,10 @@ func postJSON(u string, body any, headers map[string]string) ([]byte, error) {
 	return rb, nil
 }
 
-// sanitizeURLErr 错误信息里不回显带 token 的完整地址
 func sanitizeURLErr(err error, u string) string {
 	s := err.Error()
 	if pu, e := url.Parse(u); e == nil {
-		// 飞书 / 企业微信 / 钉钉的令牌可能在路径或查询串里,只保留协议与主机
+		
 		s = strings.ReplaceAll(s, u, pu.Scheme+"://"+pu.Host+"/***")
 		if pu.RawQuery != "" {
 			s = strings.ReplaceAll(s, "?"+pu.RawQuery, "")
@@ -156,7 +148,6 @@ func sanitizeURLErr(err error, u string) string {
 	return s
 }
 
-// 钉钉:加签 sign = urlencode(base64(HmacSHA256(secret, timestamp+"\n"+secret)))
 func sendDingTalk(u, secret string, msg NotifyMessage) error {
 	if secret != "" {
 		ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
@@ -179,7 +170,6 @@ func sendDingTalk(u, secret string, msg NotifyMessage) error {
 	return checkErrcode(rb, "errcode", "errmsg")
 }
 
-// 飞书:签名 sign = base64(HmacSHA256(key=timestamp+"\n"+secret, msg=""))
 func sendFeishu(u, secret string, msg NotifyMessage) error {
 	body := map[string]any{
 		"msg_type": "text",
@@ -210,7 +200,6 @@ func sendFeishu(u, secret string, msg NotifyMessage) error {
 	return nil
 }
 
-// 企业微信群机器人
 func sendWeCom(u string, msg NotifyMessage) error {
 	rb, err := postJSON(u, map[string]any{
 		"msgtype":  "markdown",
@@ -222,7 +211,6 @@ func sendWeCom(u string, msg NotifyMessage) error {
 	return checkErrcode(rb, "errcode", "errmsg")
 }
 
-// 通用 Webhook:JSON 载荷;配置密钥时附带 X-NextAssets-Signature: sha256=hex(HMAC(secret, timestamp + "." + body))
 func sendWebhook(u, secret string, msg NotifyMessage) error {
 	payload := map[string]any{"title": msg.Title, "text": msg.Text}
 	for k, v := range msg.Payload {
@@ -252,7 +240,6 @@ func checkErrcode(rb []byte, codeKey, msgKey string) error {
 	return nil
 }
 
-// NotifyChanges 推送一个任务产生的资产变化
 func NotifyChanges(db *gorm.DB, t *ScanTask, changes []AssetChange) []NotifyResult {
 	if GetSetting(db, "notify.enabled") != "true" || len(NotifyChannels(db)) == 0 {
 		return nil
@@ -273,7 +260,6 @@ func NotifyChanges(db *gorm.DB, t *ScanTask, changes []AssetChange) []NotifyResu
 	return SendNotify(db, "", BuildChangeMessage(db, t, picked))
 }
 
-// NotifyLang returns the notification language setting (zh / en)
 func NotifyLang(db *gorm.DB) string {
 	if GetSetting(db, "notify.lang") == "en" {
 		return "en"
@@ -292,7 +278,6 @@ var notifyText = map[string]map[string]string{
 		"offline_detail": "not found in this rescan"},
 }
 
-// localizeValue translates stored change values (online / offline / not found) for the message language
 func localizeValue(lang, v string) string {
 	if lang != "zh" {
 		switch v {
@@ -316,7 +301,6 @@ func localizeValue(lang, v string) string {
 	return v
 }
 
-// BuildChangeMessage builds the change notification in the configured language
 func BuildChangeMessage(db *gorm.DB, t *ScanTask, changes []AssetChange) NotifyMessage {
 	lang := NotifyLang(db)
 	tx := notifyText[lang]
@@ -360,7 +344,6 @@ func BuildChangeMessage(db *gorm.DB, t *ScanTask, changes []AssetChange) NotifyM
 	}}
 }
 
-// TestNotifyMessage 测试消息
 func TestNotifyMessage(lang string) NotifyMessage {
 	now := time.Now().Format("2006-01-02 15:04:05")
 	tx, ok := notifyText[lang]

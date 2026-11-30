@@ -19,10 +19,8 @@ var (
 	awsKeyIDRe = regexp.MustCompile(`^[A-Z0-9]{16,128}$`)
 )
 
-// ValidateImageRef checks a container image reference (used by cloud-init too).
 func ValidateImageRef(v string) bool { return imageRe.MatchString(v) }
 
-// ValidateNATSURL checks a nats:// or tls:// URL without credentials or shell metacharacters.
 func ValidateNATSURL(v string) bool {
 	if strings.ContainsAny(v, " \t\r\n'\"`$\\;&|<>") {
 		return false
@@ -34,8 +32,6 @@ func ValidateNATSURL(v string) bool {
 	return u.Scheme == "nats" || u.Scheme == "tls"
 }
 
-// ValidateAIBase allows https endpoints, and plain http only on loopback
-// (for a local model server). Credentials in the URL are rejected.
 func ValidateAIBase(v string) error {
 	u, err := url.Parse(v)
 	if err != nil || u.Host == "" || u.User != nil {

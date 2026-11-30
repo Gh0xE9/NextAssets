@@ -14,11 +14,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Node tokens are stored as hex SHA-256 hashes. The hash doubles as the
-// HMAC key a node uses to sign its heartbeats and result envelopes, so the
-// plaintext token never needs to be stored or sent over NATS.
-
-// NewNodeToken returns a fresh plaintext token and its stored hash.
 func NewNodeToken() (plain, hash string, err error) {
 	b := make([]byte, 24)
 	if _, err = rand.Read(b); err != nil {
@@ -28,7 +23,6 @@ func NewNodeToken() (plain, hash string, err error) {
 	return plain, HashToken(plain), nil
 }
 
-// HashToken hashes a plaintext node token.
 func HashToken(plain string) string {
 	sum := sha256.Sum256([]byte(plain))
 	return hex.EncodeToString(sum[:])
@@ -40,7 +34,6 @@ func hmacHex(key, msg string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// envelopeSigningString must match scanner/agent/sign.go.
 func envelopeSigningString(envType string, taskID, nodeID uint, ts string, attempt int, data []byte) string {
 	if attempt > 0 {
 		return fmt.Sprintf("env|%s|%d|%d|%s|a%d|", envType, taskID, nodeID, ts, attempt) + string(data)
@@ -64,7 +57,6 @@ func validSig(keyHash, msg, sig string) bool {
 	return hmac.Equal([]byte(want), []byte(strings.ToLower(sig)))
 }
 
-// nodeKeyCache avoids a DB lookup per result message.
 var nodeKeyCache = struct {
 	sync.Mutex
 	m map[uint]cachedKey
@@ -92,15 +84,12 @@ func nodeKeyHash(db *gorm.DB, id uint) string {
 	return n.Token
 }
 
-// InvalidateNodeKey drops a cached key after token rotation or deletion.
 func InvalidateNodeKey(id uint) {
 	nodeKeyCache.Lock()
 	delete(nodeKeyCache.m, id)
 	nodeKeyCache.Unlock()
 }
 
-// MigrateNodeTokens hashes tokens left in plaintext by older versions
-// (32 hex chars) so existing nodes keep working after the upgrade.
 func MigrateNodeTokens(db *gorm.DB) {
 	var nodes []ScannerNode
 	if err := db.Select("id", "token").Find(&nodes).Error; err != nil {

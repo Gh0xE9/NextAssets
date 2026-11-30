@@ -5,7 +5,6 @@ type SSLCert struct {
 	SSLCert string `json:"ssl_cert" gorm:"type:text;not null;column:ssl_cert;comment:完整SSL证书内容（PEM格式）"`
 }
 
-// TableName 指定表名
 func (SSLCert) TableName() string {
 	return "ssl_cert"
 }

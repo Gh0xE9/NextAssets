@@ -1,4 +1,3 @@
-
 import { $t } from "../i18n";
 export type SSEDelta = {
   type: "delta" | "done" | "error";

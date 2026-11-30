@@ -16,7 +16,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// TaskRequest 创建任务请求（API 层绑定）
 type TaskRequest struct {
 	Name       string            `json:"name"`
 	Slice      bool              `json:"slice"`
@@ -35,7 +34,6 @@ type TaskRequest struct {
 	FscanOpts  map[string]string `json:"fscan_opts"`
 }
 
-// taskPayload 下发给 agent 的任务 JSON（与 agent 契约一致）
 type taskPayload struct {
 	TaskID     uint              `json:"task_id"`
 	Name       string            `json:"name,omitempty"`
@@ -55,7 +53,6 @@ type taskPayload struct {
 	Skip       []string          `json:"skip,omitempty"`
 }
 
-// Publisher 任务发布服务
 type Publisher struct {
 	db *gorm.DB
 	js jetstream.JetStream
@@ -65,7 +62,6 @@ func NewPublisher(db *gorm.DB, js jetstream.JetStream) *Publisher {
 	return &Publisher{db: db, js: js}
 }
 
-// jetstreamJS 惰性获取 JetStream 句柄：NATS 是异步连接，main 启动时句柄可能尚未就绪
 func (p *Publisher) jetstreamJS() jetstream.JetStream {
 	if p.js != nil {
 		return p.js
@@ -73,7 +69,6 @@ func (p *Publisher) jetstreamJS() jetstream.JetStream {
 	return data.JS()
 }
 
-// pickNode 选择节点：显式指定则校验在线，否则取第一个在线节点
 func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
 	var n ScannerNode
 	if nodeID != nil {
@@ -91,7 +86,6 @@ func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
 	return &n, nil
 }
 
-// incIP IPv4 地址自增
 func incIP(ip net.IP) {
 	for i := len(ip) - 1; i >= 0; i-- {
 		ip[i]++
@@ -101,8 +95,6 @@ func incIP(ip net.IP) {
 	}
 }
 
-// CreateTaskSliced 切片下发:把目标列表轮询切分给所有在线节点,
-// 每个节点生成一个子任务(同名 + 分片序号),实现多引擎并行扫描。
 func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	var nodes []ScannerNode
 	if err := p.db.Where("status = ?", "online").Order("id ASC").Find(&nodes).Error; err != nil || len(nodes) == 0 {
@@ -113,8 +105,8 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	}
 
 	created := make([]*ScanTask, 0, len(nodes))
-	// 目标切片:CIDR(/24 及更长)先展开为 IP 列表,其余原样;
-	// 然后轮询分配给在线节点
+	
+	
 	expand := []string{}
 	for _, tgt := range req.Targets {
 		if strings.Contains(tgt, "/") {
@@ -142,7 +134,7 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 		shardCount++
 	}
 	if shardCount < 2 {
-		// 只有一个节点有目标:退化为单任务
+		
 		t, err := p.CreateTask(req)
 		if err != nil {
 			return nil, err
@@ -168,14 +160,13 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	return created, nil
 }
 
-// CreateTask 创建并下发扫描任务
 func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 	node, err := p.pickNode(req.NodeID)
 	if err != nil {
 		return nil, err
 	}
 
-	// 项目校验：指定了 project_id 时必须存在
+	
 	if req.ProjectID != nil {
 		var cnt int64
 		if err := p.db.Model(&Project{}).Where("id = ?", *req.ProjectID).Count(&cnt).Error; err != nil || cnt == 0 {
@@ -252,7 +243,6 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 	return task, nil
 }
 
-// CancelTask 取消任务：发布取消消息并置为 cancelled
 func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 	var task ScanTask
 	if err := p.db.First(&task, id).Error; err != nil {
@@ -261,8 +251,8 @@ func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 	if task.Status == "completed" || task.Status == "cancelled" {
 		return &task, fmt.Errorf("task is already in final state %s", task.Status)
 	}
-	// scan.cancel.* 无 JetStream 流,必须走普通 NATS 发布(此前用 JetStream Publish
-	// 会因 no-responders 10 秒超时导致 500,取消功能实际不可用)
+	
+	
 	nc := data.NATSConn()
 	if nc == nil {
 		return nil, fmt.Errorf("NATS is not connected")
@@ -277,7 +267,6 @@ func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 	return &task, nil
 }
 
-// computeAssetHash 资产去重用 hash（ip+domain，去重主键 assets.hash）
 func computeAssetHash(a *model.Asset) string {
 	if a.Hash != "" {
 		return a.Hash

@@ -18,7 +18,6 @@ var (
 	natsOnce sync.Once
 )
 
-// NATSURL 从环境变量读取 NATS 地址
 func NATSURL() string {
 	if v := os.Getenv("NEXTASSETS_NATS_URL"); v != "" {
 		return v
@@ -26,21 +25,18 @@ func NATSURL() string {
 	return "nats://127.0.0.1:4222"
 }
 
-// InitNATS 初始化 NATS 连接（后台重试，失败不 panic）
 func InitNATS() {
 	natsOnce.Do(func() {
 		go connectNATS()
 	})
 }
 
-// NATSConn 返回当前 NATS 连接（可能为 nil）
 func NATSConn() *nats.Conn {
 	natsMu.Lock()
 	defer natsMu.Unlock()
 	return natsConn
 }
 
-// JS 返回 JetStream 句柄（可能为 nil）
 func JS() jetstream.JetStream {
 	natsMu.Lock()
 	defer natsMu.Unlock()
@@ -62,8 +58,8 @@ func connectNATS() {
 				log.Printf("NATS disconnected: %v", err)
 			}),
 		}
-		// NATS 认证:与 nats-server 的 --auth(token)或 --user/--pass 对应
-		// 节点级认证(auth callout)模式下平台以 NEXTASSETS_NATS_USER 登录(密码缺省取 NATS token)
+		
+		
 		if u := os.Getenv("NEXTASSETS_NATS_USER"); u != "" {
 			pass := os.Getenv("NEXTASSETS_NATS_PASSWORD")
 			if pass == "" {
@@ -96,7 +92,6 @@ func connectNATS() {
 	}
 }
 
-// ensureStreams 确保三个 JetStream 流存在
 func ensureStreams() error {
 	js := JS()
 	if js == nil {

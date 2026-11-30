@@ -10,7 +10,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// tokenFromRequest reads "Authorization: Bearer <jwt>" or the session cookie.
 func tokenFromRequest(c *gin.Context) (string, bool) {
 	if h := c.GetHeader("Authorization"); h != "" {
 		if t, ok := strings.CutPrefix(h, "Bearer "); ok {
@@ -23,8 +22,6 @@ func tokenFromRequest(c *gin.Context) (string, bool) {
 	return "", false
 }
 
-// sameOrigin rejects cookie-authenticated writes coming from another site
-// (defence in depth on top of SameSite=Strict).
 func sameOrigin(c *gin.Context) bool {
 	origin := c.GetHeader("Origin")
 	if origin == "" {
@@ -40,7 +37,6 @@ func sameOrigin(c *gin.Context) bool {
 	return strings.EqualFold(u.Host, c.Request.Host)
 }
 
-// Auth protects every route it is attached to. Paths in public are skipped.
 func Auth(svc *auth.Service, public ...string) gin.HandlerFunc {
 	skip := map[string]bool{}
 	for _, p := range public {
@@ -70,7 +66,6 @@ func Auth(svc *auth.Service, public ...string) gin.HandlerFunc {
 	}
 }
 
-// Audit logs every state-changing API call with the acting user.
 func Audit() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Next()

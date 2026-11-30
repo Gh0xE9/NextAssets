@@ -33,7 +33,7 @@ body {
   min-height: 100vh;
   background: #f5f7fa;
 }
-/* Header */
+
 .app-header.ant-layout-header {
   position: relative;
   flex: 0 0 auto;
@@ -58,7 +58,7 @@ body {
 
   height: 100%;
 }
-/* LOGO */
+
 .logo-section {
   position: relative;
   display: flex;
@@ -96,7 +96,7 @@ body {
     brightness(0)
     invert(1);
 }
-/* Navbar */
+
 .nav-menu {
   display: flex;
   align-items: center;
@@ -125,7 +125,7 @@ body {
     );
   border: 1px solid transparent;
 }
-/* hover */
+
 .nav-item:hover {
   color: #ffffff;
   background:
@@ -133,7 +133,7 @@ body {
   border-color:
     rgba(59, 130, 246, 0.28);
 }
-/* active */
+
 .nav-item.active {
   color: #7bb9ff;
   background:
@@ -147,7 +147,7 @@ body {
     inset 0 0 12px rgba(37,99,235,.22),
     0 0 14px rgba(37,99,235,.18);
 }
-/* active 底部蓝条 */
+
 .nav-item.active::after {
   content: "";
   position: absolute;
@@ -166,7 +166,7 @@ body {
   align-items: center;
   font-size: 14px;
 }
-/* Context: flex:1 撑满剩余视口,内容少时页面主体依然占满,消除底部留白 */
+
 .app-content.ant-layout-content {
   display: flex;
   flex-direction: column;
@@ -187,11 +187,11 @@ body {
   overflow-x: hidden;
   padding: 24px;
 }
-/* 页面内直接子元素在纵向 flex 中不被压缩 */
+
 .page-wrapper > * {
   flex-shrink: 0;
 }
-/* ===== 顶部导航:白底深字,与内容区统一 ===== */
+
 .app-header .ant-menu-horizontal {
   min-width: 0;
   line-height: 64px;
@@ -214,12 +214,12 @@ body {
   border-bottom: 2px solid transparent;
   transition: color 0.2s, background 0.2s;
 }
-/* 子菜单标题同样收紧,避免横向菜单整体宽度膨胀 */
+
 .app-header .ant-menu-horizontal > .ant-menu-submenu .ant-menu-submenu-title {
   padding: 0 10px !important;
   font-size: 13.5px;
 }
-/* 图标与文字间距收紧 */
+
 .app-header .ant-menu-horizontal .ant-menu-item .anticon,
 .app-header .ant-menu-horizontal .ant-menu-submenu-title .anticon {
   margin-inline-end: 4px !important;
@@ -249,7 +249,7 @@ body {
 .app-header .ant-menu-horizontal > .ant-menu-submenu .anticon {
   color: #1b56b0 !important;
 }
-/* 子菜单弹层:白底 + 阴影,与导航边界清晰不重叠 */
+
 .ant-menu-submenu-popup.ant-menu,
 .ant-menu-submenu-popup .ant-menu,
 .ant-menu-submenu-popup .ant-menu-sub.ant-menu-vertical {
@@ -300,7 +300,7 @@ body {
   min-width: 0;
   max-width: 100%;
 }
-/* 项目卡:整体可点击进入详情;hover 仅 border-color + 轻微上移,禁止阴影 */
+
 .project-card.ant-card {
   cursor: pointer;
   transition: border-color 0.2s ease, transform 0.2s ease;
@@ -316,7 +316,7 @@ body {
 .project-card-title:hover {
   color: #1677ff;
 }
-/* SCROLLBAR */
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -328,7 +328,7 @@ body {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
-/* RESPONSIVE */
+
 @media (max-width: 768px) {
   .app-header.ant-layout-header {
     padding: 0 16px !important;
@@ -343,7 +343,7 @@ body {
     padding: 16px;
   }
 }
-/* ---------- 登录 ---------- */
+
 .auth-splash {
   min-height: 100vh;
   display: flex;
@@ -438,7 +438,6 @@ body {
   }
 }
 
-/* ---------- 顶栏用户区 ---------- */
 .header-user {
   display: flex;
   align-items: center;
@@ -452,7 +451,6 @@ body {
   gap: 6px;
 }
 
-/* ---------- 通用 ---------- */
 .page-stack {
   display: flex;
   flex-direction: column;
@@ -498,7 +496,6 @@ body {
   min-height: 30px;
 }
 
-/* language switcher */
 .login-page { position: relative; }
 .login-lang { position: absolute; top: 16px; right: 20px; z-index: 10; }
 .header-user { gap: 4px; }

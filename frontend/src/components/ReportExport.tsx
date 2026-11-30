@@ -10,13 +10,12 @@ function fileNameFrom(disposition: string | undefined, fallback: string) {
     try {
       return decodeURIComponent(m[1]);
     } catch {
-      /* 使用默认文件名 */
+      
     }
   }
   return fallback;
 }
 
-/** 导出报告(项目或任务),Excel / PDF */
 export default function ReportExportButton({ scope, id, size }: { scope: "project" | "task"; id: number | string; size?: "small" | "middle" }) {
   const [busy, setBusy] = useState<string | null>(null);
   const base = scope === "project" ? `/api/v1/projects/${id}/report` : `/api/v1/scan-tasks/${id}/report`;
@@ -43,7 +42,7 @@ export default function ReportExportButton({ scope, id, size }: { scope: "projec
         try {
           msg = JSON.parse(await data.text()).error || msg;
         } catch {
-          /* 非 JSON 错误 */
+          
         }
       }
       message.error(msg);

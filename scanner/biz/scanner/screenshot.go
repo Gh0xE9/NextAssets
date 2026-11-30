@@ -11,7 +11,6 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// MaxScreenshotBytes keeps screenshots small enough to store with the asset.
 const MaxScreenshotBytes = 600 << 10
 
 func chromePath() string {
@@ -26,8 +25,6 @@ func chromePath() string {
 	return ""
 }
 
-// Screenshot renders url in headless Chromium and returns a data: URL (JPEG).
-// It returns "" without error when no browser is installed.
 func Screenshot(parent context.Context, url string) (string, error) {
 	path := chromePath()
 	if path == "" {

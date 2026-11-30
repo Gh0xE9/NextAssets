@@ -11,19 +11,14 @@ import (
 	"time"
 )
 
-// Service identification uses only harmless, read-only protocol probes:
-// read the greeting a server sends on connect, or send the same request a
-// normal client would (HTTP GET, TLS ClientHello, Redis PING). No payloads,
-// no authentication attempts, no state-changing commands.
-
 type serviceInfo struct {
-	Service  string // ssh, http, https, redis, mysql ...
-	Protocol string // tcp / http / https / tls
+	Service  string 
+	Protocol string 
 	Product  string
 	Version  string
 	Banner   string
 	TLS      bool
-	Unauth   bool // service answered a read-only probe without authentication
+	Unauth   bool 
 }
 
 var bannerRules = []struct {
@@ -54,12 +49,11 @@ var wellKnown = map[int]string{
 	9200: "elasticsearch", 11211: "memcached", 15672: "http", 27017: "mongodb",
 }
 
-// identify connects to ip:port and works out what is listening.
 func identify(ctx context.Context, ip string, port int, timeout time.Duration) serviceInfo {
 	addr := net.JoinHostPort(ip, strconv.Itoa(port))
 	info := serviceInfo{Protocol: "tcp"}
 
-	// 1) Server-first protocols: wait briefly for a greeting.
+	
 	if banner := readGreeting(ctx, addr, timeout); banner != "" {
 		info.Banner = banner
 		for _, r := range bannerRules {
@@ -82,13 +76,13 @@ func identify(ctx context.Context, ip string, port int, timeout time.Duration) s
 		return info
 	}
 
-	// 2) Client-first: plain HTTP.
+	
 	if resp := sendAndRead(ctx, addr, timeout, []byte("GET / HTTP/1.0\r\nHost: "+ip+"\r\nUser-Agent: NextAssets\r\nAccept: */*\r\n\r\n"), false); bytes.HasPrefix(resp, []byte("HTTP/")) {
 		info.Service, info.Protocol, info.Banner = "http", "http", firstLines(resp, 12)
 		return info
 	}
 
-	// 3) TLS handshake; if it works, try HTTP inside it.
+	
 	if ok := tlsHandshake(ctx, addr, timeout); ok {
 		info.TLS = true
 		info.Protocol = "tls"
@@ -103,7 +97,7 @@ func identify(ctx context.Context, ip string, port int, timeout time.Duration) s
 		return info
 	}
 
-	// 4) Redis answers PING with +PONG only when no password is required.
+	
 	if resp := sendAndRead(ctx, addr, timeout, []byte("PING\r\n"), false); len(resp) > 0 {
 		s := string(resp)
 		switch {
@@ -199,7 +193,6 @@ func firstLines(b []byte, n int) string {
 	return sanitize([]byte(strings.Join(lines, "\n")))
 }
 
-// sanitize keeps printable text so binary greetings stay readable in the UI.
 func sanitize(b []byte) string {
 	var sb strings.Builder
 	for _, r := range string(b) {

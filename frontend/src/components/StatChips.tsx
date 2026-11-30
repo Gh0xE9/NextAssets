@@ -11,9 +11,6 @@ export interface StatChipItem {
   loading?: boolean;
 }
 
-/**
- * 统计指标卡片行：与现有暗色描边风格保持一致的通用组件。
- */
 export default function StatChips({
   items,
   loading = false,

@@ -33,7 +33,6 @@ func (h *TasksHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("/:id/retry", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.ResumeTask(id, "manual") }))
 }
 
-// control 暂停 / 恢复 / 重试的公共处理
 func (h *TasksHandler) control(fn func(uint) (*node.ScanTask, error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
@@ -54,14 +53,13 @@ func (h *TasksHandler) control(fn func(uint) (*node.ScanTask, error)) gin.Handle
 	}
 }
 
-// Create 创建并下发扫描任务
 func (h *TasksHandler) Create(c *gin.Context) {
 	var req node.TaskRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters: targets is required"})
 		return
 	}
-	// slice=true:目标切片轮询分配给所有在线节点,多引擎并行
+	
 	if req.Slice {
 		tasks, err := h.pub.CreateTaskSliced(&req)
 		if err != nil {
@@ -79,14 +77,13 @@ func (h *TasksHandler) Create(c *gin.Context) {
 	c.JSON(http.StatusOK, task)
 }
 
-// List 任务列表（最新优先，带节点名）
 func (h *TasksHandler) List(c *gin.Context) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "50"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	// Count 与 Find 必须用独立的查询链,复用同一链会导致条件/语句污染(GORM session 复用问题)
+	
 	buildQuery := func() *gorm.DB {
 		q := h.db.Model(&node.ScanTask{})
 		if ps := c.Query("project_id"); ps != "" {
@@ -114,7 +111,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query tasks"})
 		return
 	}
-	// 附加节点名
+	
 	nodeIDs := make(map[uint]bool)
 	for _, t := range tasks {
 		if t.NodeID != nil {
@@ -134,7 +131,7 @@ func (h *TasksHandler) List(c *gin.Context) {
 			}
 		}
 	}
-	// 附加项目名
+	
 	projectIDs := make(map[uint]bool)
 	for _, t := range tasks {
 		if t.ProjectID != nil {
@@ -166,7 +163,6 @@ func (h *TasksHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"total": total, "items": out})
 }
 
-// Get 任务详情（含 redis scanlog:<id> 最近 200 行日志）
 func (h *TasksHandler) Get(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -178,14 +174,14 @@ func (h *TasksHandler) Get(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
 		return
 	}
-	// 日志以数据库为准(全量持久化),Redis 仅作实时尾读补充
+	
 	var logs []string
 	key := fmt.Sprintf("scanlog:%d", id)
 	ctx := context.Background()
 	var logCount int64
 	h.db.Model(&node.ScanTaskLog{}).Where("task_id = ?", id).Count(&logCount)
 	if logCount > 0 {
-		// 时间正序返回(最新在底部,配合前端自动滚动);最多取最近 500 行
+		
 		var rows []node.ScanTaskLog
 		var offset int64 = 0
 		if logCount > 500 {
@@ -198,7 +194,7 @@ func (h *TasksHandler) Get(c *gin.Context) {
 	} else if res, err := data.RedisClient().LRange(ctx, key, -200, -1).Result(); err == nil {
 		logs = res
 	}
-	// 与列表保持一致:附带节点名与项目名
+	
 	nodeName, projectName := "", ""
 	if task.NodeID != nil {
 		var n node.ScannerNode
@@ -220,7 +216,6 @@ func (h *TasksHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"task": out, "logs": logs})
 }
 
-// extractLogMessage 从信封 JSON 中提取纯文本消息(非 JSON 行原样返回)
 func extractLogMessage(line string) string {
 	var wrapper struct {
 		Message string `json:"message"`
@@ -231,7 +226,6 @@ func extractLogMessage(line string) string {
 	return line
 }
 
-// Cancel 取消任务
 func (h *TasksHandler) Cancel(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {

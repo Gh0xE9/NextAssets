@@ -57,7 +57,7 @@ interface FieldDef {
 }
 
 const FIELD_DEFS: FieldDef[] = [
-  // 腾讯云弹性节点
+  
   { key: "cloud.secret_id", label: "SecretId", group: "cloud", type: "secret", placeholder: $t("腾讯云 API SecretId") },
   { key: "cloud.secret_key", label: "SecretKey", group: "cloud", type: "secret", placeholder: $t("腾讯云 API SecretKey"), extra: $t("建议使用只具备 CVM 创建/销毁权限的子账号") },
   { key: "cloud.region", label: $t("默认区域"), group: "cloud", placeholder: "ap-guangzhou" },
@@ -65,7 +65,7 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "cloud.image_id", label: $t("镜像 ID"), group: "cloud", placeholder: "img-l8ogq96v" },
   { key: "cloud.vpc_id", label: "VPC ID", group: "cloud", placeholder: $t("vpc-xxxxxx(可选)") },
   { key: "cloud.security_group_id", label: $t("安全组 ID"), group: "cloud", placeholder: $t("sg-xxxxxx(可选)") },
-  // 扫描节点
+  
   {
     key: "scanner.image",
     label: $t("扫描节点镜像"),
@@ -80,12 +80,12 @@ const FIELD_DEFS: FieldDef[] = [
     placeholder: "nats://203.0.113.10:14222",
     extra: $t("扫描节点连接平台使用的地址;生成节点部署命令和云节点开通时使用"),
   },
-  // AI 助手
+  
   { key: "ai.enabled", label: $t("启用 AI 助手"), group: "ai", type: "switch", extra: $t("开启后 AI 助手将调用下方配置的模型") },
   { key: "ai.api_base", label: "API Base", group: "ai", placeholder: "https://api.openai.com/v1", extra: $t("OpenAI 兼容接口地址(含 /v1),必须为 https;本机模型可用 http://localhost") },
   { key: "ai.api_key", label: "API Key", group: "ai", type: "secret", placeholder: "sk-..." },
   { key: "ai.model", label: $t("模型"), group: "ai", placeholder: "gpt-4o-mini" },
-  // 默认扫描参数
+  
   { key: "scan.default_ports", label: $t("默认端口"), group: "scan", placeholder: $t("留空使用内置 Web 端口集"), extra: $t("新建任务时的默认端口,例如 80,443,8000-9000") },
   { key: "scan.default_threads", label: $t("默认并发线程"), group: "scan", type: "number", placeholder: "200", min: 1, max: 2000 },
   { key: "scan.default_timeout", label: $t("默认超时(秒)"), group: "scan", type: "number", placeholder: "3600", min: 0, max: 604800, extra: $t("0 表示不限时") },
@@ -123,7 +123,7 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "notify.wecom_webhook", label: $t("企业微信机器人 Webhook"), group: "notify", type: "secret", placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
   { key: "notify.webhook_url", label: $t("通用 Webhook 地址"), group: "notify", type: "secret", placeholder: "https://example.internal/hooks/nextassets", extra: "POST JSON:event / project / task_id / changes[]" },
   { key: "notify.webhook_secret", label: $t("通用 Webhook 签名密钥"), group: "notify", type: "secret", extra: $t("设置后请求头带 X-NextAssets-Signature: sha256=HMAC(密钥, 时间戳.body)") },
-  // AWS 资产源
+  
   { key: "aws.access_key_id", label: "Access Key ID", group: "aws", type: "secret", placeholder: "AKIA..." },
   { key: "aws.secret_access_key", label: "Secret Access Key", group: "aws", type: "secret", extra: $t("建议使用只读 IAM 用户,最小权限策略见 README") },
   { key: "aws.regions", label: $t("同步区域"), group: "aws", placeholder: "us-east-1,ap-northeast-1", extra: $t("逗号分隔,同步时逐个区域调用 DescribeInstances / DescribeAddresses") },
@@ -150,7 +150,6 @@ interface AWSSyncResult {
   regions: { region: string; instances: number; eips: number; error?: string }[];
 }
 
-/** 表单值 <-> 后端字符串值 */
 function toFormValue(def: FieldDef | undefined, raw: string | undefined) {
   if (!def) return raw ?? "";
   if (def.type === "switch") return raw === "true";
@@ -212,7 +211,7 @@ function PlatformSettingsPage() {
 
   const [testingAI, setTestingAI] = useState(false);
 
-  // ---- AWS ----
+  
   const [testingAWS, setTestingAWS] = useState(false);
   const [syncingAWS, setSyncingAWS] = useState(false);
   const [awsProject, setAwsProject] = useState<number | undefined>();
@@ -293,7 +292,7 @@ function PlatformSettingsPage() {
       const def = FIELD_DEFS.find((f) => f.key === k);
       const out = toApiValue(def, v);
       if (out === undefined) return;
-      if (def?.type === "secret" && out === "") return; // 留空 = 保持不变
+      if (def?.type === "secret" && out === "") return; 
       payload[k] = out;
     });
     try {

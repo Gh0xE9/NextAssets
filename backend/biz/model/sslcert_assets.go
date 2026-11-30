@@ -6,7 +6,6 @@ type SSLCertAssets struct {
 	AssetsID int64 `json:"assets_id" gorm:"not null;column:assets_id;index:assets_id"`
 }
 
-// TableName 指定表名
 func (SSLCertAssets) TableName() string {
 	return "sslcert_assets"
 }

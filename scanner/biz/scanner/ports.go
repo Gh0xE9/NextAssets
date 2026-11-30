@@ -7,11 +7,8 @@ import (
 	"strings"
 )
 
-// MaxPortsPerHost caps how many ports a single host can be asked to scan, so
-// a typo such as "1-655350" cannot turn into an unbounded job.
 const MaxPortsPerHost = 65535
 
-// ParsePorts parses "80,443,8000-8100" into a sorted, de-duplicated list.
 func ParsePorts(spec string) ([]int, error) {
 	seen := map[int]bool{}
 	for _, part := range strings.Split(spec, ",") {

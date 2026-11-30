@@ -51,7 +51,6 @@ type AssetDetailResponse = {
   sensitive_info_count?: number;
 };
 
-
 function AssetDetailPage() {
   const params = useParams();
   const id = Number(params.id);
@@ -141,7 +140,6 @@ function AssetDetailPage() {
     }
   }
 
-
   useEffect(() => {
     if (!id) return;
     load();
@@ -184,7 +182,7 @@ function AssetDetailPage() {
     }
   }
 
-  // 轮询敏感信息扫描进度（使用任务的progressID）
+  
   useEffect(() => {
     if (!id || !asset || !asset.task_id) return;
     
@@ -193,10 +191,10 @@ function AssetDetailPage() {
       try {
         const res = await api.get(`/api/progress/${progressId}`);
         if (res.data && (res.data.status === "running" || res.data.status === "completed" || res.data.status === "failed")) {
-          // 只显示与敏感信息扫描相关的进度
+          
           if (res.data.message && (res.data.message.includes("敏感信息") || res.data.message.includes("HTML") || res.data.message.includes("JS文件") || /sensitive|JS file/i.test(res.data.message))) {
             setSensitiveInfoProgress(res.data);
-            // 如果已完成或失败，5秒后清除进度
+            
             if (res.data.status === "completed" || res.data.status === "failed") {
               setTimeout(() => {
                 setSensitiveInfoProgress(null);
@@ -209,10 +207,10 @@ function AssetDetailPage() {
           setSensitiveInfoProgress(null);
         }
       } catch (error) {
-        // 进度不存在，清除
+        
         setSensitiveInfoProgress(null);
       }
-    }, 2000); // 每2秒轮询一次
+    }, 2000); 
     
     return () => clearInterval(interval);
   }, [id, asset]);
@@ -541,7 +539,7 @@ function AssetDetailPage() {
               defaultActiveKey="api"
               type="card"
               style={{ height: "100%", display: "flex", flexDirection: "column" }}
-              // 这里的 className 确保 Antd 内部内容区能撑满高度
+              
               className="custom-scan-tabs"
               items={[
                 {
@@ -549,7 +547,7 @@ function AssetDetailPage() {
                   label: <>{$t("API端点")} <Badge count={apiEndpoints.length} size="small" /></>,
                   children: (
                     <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
-                      {/* 筛选区域 */}
+                      {}
                       <Space style={{ marginBottom: 12 }}>
                         <span>{$t("状态码：")}</span>
                         <Select
@@ -573,14 +571,14 @@ function AssetDetailPage() {
                       </Space>
                       {(() => {
                         const filtered = apiEndpoints.filter((ep) => {
-                          // 状态码筛选
+                          
                           if (apiStatusFilter) {
                             const code = ep.status_code ?? 0;
                             if (apiStatusFilter === "2xx" && (code < 200 || code >= 300)) return false;
                             if (apiStatusFilter === "4xx" && (code < 400 || code >= 500)) return false;
                             if (apiStatusFilter === "5xx" && code < 500) return false;
                           }
-                          // 关键词筛选（URL / 标题 / 响应节选）
+                          
                           if (apiKeyword.trim()) {
                             const kw = apiKeyword.trim().toLowerCase();
                             const text =

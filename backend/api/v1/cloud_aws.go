@@ -11,7 +11,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// awsClientFactory is replaceable in tests.
 var awsClientFactory = cloudaws.NewClientFactory
 
 func (h *CloudHandler) registerAWSRoutes(r gin.IRoutes) {
@@ -19,7 +18,6 @@ func (h *CloudHandler) registerAWSRoutes(r gin.IRoutes) {
 	r.POST("/aws/sync", h.AWSSync)
 }
 
-// AWSTest verifies the stored credentials with ec2:DescribeRegions.
 func (h *CloudHandler) AWSTest(c *gin.Context) {
 	cfg, err := cloudaws.ConfigFromSettings(h.db)
 	if err != nil {
@@ -41,8 +39,6 @@ type awsSyncReq struct {
 	Regions   string `json:"regions"`
 }
 
-// AWSSync imports EC2 instances and Elastic IPs from the configured regions
-// into assets.
 func (h *CloudHandler) AWSSync(c *gin.Context) {
 	var req awsSyncReq
 	_ = c.ShouldBindJSON(&req)

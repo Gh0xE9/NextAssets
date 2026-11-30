@@ -50,8 +50,8 @@ func TestRunWebDeep(t *testing.T) {
 	if len(res.SourceMaps) != 1 || res.SourceMaps[0].SourceCount != 2 || res.SourceMaps[0].Via != "comment" {
 		t.Fatalf("sourcemaps = %+v", res.SourceMaps)
 	}
-	// rate limit: every request waits >= deepMinInterval
-	n := 2 + 1 + len(DirWordlist) + 2 + 2 // cors + baseline + words + crawl + js/map
+	
+	n := 2 + 1 + len(DirWordlist) + 2 + 2 
 	if min := time.Duration(n-1) * deepMinInterval; time.Since(start) < min*8/10 {
 		t.Fatalf("finished in %s, rate limit not applied (expected >= %s)", time.Since(start), min)
 	}

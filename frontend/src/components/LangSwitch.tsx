@@ -4,7 +4,6 @@ import { lang, setLang, type Lang } from "../i18n";
 
 const LABELS: Record<Lang, string> = { zh: "中文", en: "English" };
 
-/** Language switcher (zh / en); switching reloads the page in the chosen language. */
 export default function LangSwitch({ compact = false }: { compact?: boolean }) {
   return (
     <Dropdown

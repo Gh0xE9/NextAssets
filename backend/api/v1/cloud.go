@@ -44,7 +44,7 @@ func (h *CloudHandler) newCvmClient(region string) (*cvm.Client, error) {
 		return nil, fmt.Errorf("Tencent Cloud credentials are missing; set cloud.secret_id / cloud.secret_key in System Settings")
 	}
 
-	// region 为空时的兜底在 handler 层处理
+	
 	credential := common.NewCredential(id, key)
 	cpf := profile.NewClientProfile()
 	return cvm.NewClient(credential, region, cpf)
@@ -57,7 +57,6 @@ type provisionReq struct {
 	ScannerImage string `json:"scanner_image"`
 }
 
-// Provision 批量开通扫描节点云主机：先为每台创建 ScannerNode（token 一次下发），再调 RunInstances
 func (h *CloudHandler) Provision(c *gin.Context) {
 	var req provisionReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -82,7 +81,7 @@ func (h *CloudHandler) Provision(c *gin.Context) {
 	if scannerImage == "" {
 		scannerImage = node.GetSetting(h.db, "scanner.image")
 	}
-	// 这些值会写进新主机上以 root 执行的脚本:先严格校验格式
+	
 	if !ValidateImageRef(scannerImage) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid scanner image"})
 		return
@@ -138,7 +137,7 @@ func (h *CloudHandler) Provision(c *gin.Context) {
 
 		resp, err := client.RunInstances(runReq)
 		if err != nil {
-			// 开通失败:回收刚建的节点记录,避免留下永远离线的空节点
+			
 			h.db.Delete(&node.ScannerNode{}, n.ID)
 			results = append(results, provisioned{NodeID: 0, Error: cloudErr(err)})
 			continue
@@ -158,7 +157,6 @@ type terminateReq struct {
 	InstanceIDs []string `json:"instance_ids" binding:"required,min=1"`
 }
 
-// Terminate 销毁云主机实例
 func (h *CloudHandler) Terminate(c *gin.Context) {
 	var req terminateReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -187,12 +185,11 @@ func (h *CloudHandler) Terminate(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Termination request submitted", "instance_ids": req.InstanceIDs})
 }
 
-// Instances 列出 tag instance-name=nextassets-scanner 的实例
 func (h *CloudHandler) Instances(c *gin.Context) {
 	region := c.DefaultQuery("region", "ap-guangzhou")
 	client, err := h.newCvmClient(region)
 	if err != nil {
-		// 未配置腾讯云凭证时返回空列表(前端正常渲染,提示在配置里补凭证)
+		
 		c.JSON(http.StatusOK, gin.H{"total": 0, "items": []any{}, "configured": false, "message": "Tencent Cloud credentials are not configured; fill in SecretId / SecretKey in System Settings"})
 		return
 	}
@@ -239,12 +236,10 @@ func (h *CloudHandler) Instances(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"total": len(out), "items": out, "configured": true})
 }
 
-// shellQuote 单引号转义,保证值在 bash 中按字面量处理
 func shellQuote(v string) string {
 	return "'" + strings.ReplaceAll(v, "'", `'"'"'`) + "'"
 }
 
-// cloudErr 只返回云厂商错误码,不回显完整上游响应
 func cloudErr(err error) string {
 	msg := err.Error()
 	if i := strings.Index(msg, "Code="); i >= 0 {
@@ -257,12 +252,10 @@ func cloudErr(err error) string {
 	return "Cloud API call failed"
 }
 
-// buildCloudInit 生成 cloud-init 脚本：安装 docker 并常驻运行 scanner agent。
-// 所有参数先经过格式校验,再以单引号转义写入 env 文件,脚本只引用该文件。
 func buildCloudInit(natsURL, nodeID, nodeToken, scannerImage string) string {
 	natsToken := os.Getenv("NEXTASSETS_NATS_TOKEN")
 	if node.PerNodeNATS() {
-		natsToken = "" // 节点级凭据模式:节点用 node-<id> + 节点 Token 登录 NATS,不下发共享 token
+		natsToken = "" 
 	}
 	var env strings.Builder
 	fmt.Fprintf(&env, "NEXTASSETS_NATS_URL=%s\n", natsURL)

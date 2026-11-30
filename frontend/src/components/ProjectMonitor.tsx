@@ -23,7 +23,6 @@ function intervalText(min: number) {
   return $t("每 {0} 分钟", min);
 }
 
-/** 变更记录表(项目内或全局) */
 export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: number | string; reloadKey?: number }) {
   const navigate = useNavigate();
   const [rows, setRows] = useState<AssetChangeRow[]>([]);
@@ -120,7 +119,6 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
   );
 }
 
-/** 项目定时复扫配置 + 变更记录 */
 export default function ProjectMonitorPanel({ projectId }: { projectId: number | string }) {
   const [cfg, setCfg] = useState<ProjectMonitor | null>(null);
   const [open, setOpen] = useState(false);

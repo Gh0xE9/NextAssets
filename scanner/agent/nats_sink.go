@@ -16,8 +16,6 @@ const (
 	flushInterval  = 500 * time.Millisecond
 )
 
-// natsSink 实现 scanner.Sink：将扫描结果打包为信封，
-// 小消息批量缓冲，异步发布到 scan.results.<node_id>.<task_id>。
 type natsSink struct {
 	js      nats.JetStream
 	subject string
@@ -51,7 +49,6 @@ func newNATSSink(js nats.JetStream, taskID, nodeID int64, key []byte, attempt in
 	return s
 }
 
-// scanResultsSubject 结果主题带节点 ID:节点级 NATS 凭据只允许发布 scan.results.<自己>.>
 func scanResultsSubject(nodeID, taskID int64) string {
 	return fmt.Sprintf("scan.results.%d.%d", nodeID, taskID)
 }
@@ -78,7 +75,6 @@ func (s *natsSink) kick() {
 	}
 }
 
-// flushLoop 后台刷新协程：批量异步发布。
 func (s *natsSink) flushLoop() {
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
@@ -104,14 +100,13 @@ func (s *natsSink) flush() {
 	s.mu.Unlock()
 
 	for _, payload := range batch {
-		// 异步发布；发布失败仅记录（平台可用心跳/重扫弥补）
+		
 		if _, err := s.js.PublishAsync(s.subject, payload); err != nil {
 			log.Printf("[agent] publish to %s failed: %v", s.subject, err)
 		}
 	}
 }
 
-// Close 停止flush循环并把剩余缓冲发出。
 func (s *natsSink) Close() {
 	s.doneOnce.Do(func() {
 		close(s.stopCh)
@@ -152,7 +147,6 @@ func (s *natsSink) vulnCount() int {
 	return s.vulns
 }
 
-// Checkpoint 记录一个已完成的目标(与资产走同一有序批次,平台收到断点时该目标的结果已在前面)
 func (s *natsSink) Checkpoint(key string) {
 	s.enqueue("checkpoint", map[string]any{"key": key})
 }

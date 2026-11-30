@@ -159,7 +159,7 @@ function App() {
       <Layout className="app-layout">
         <Header className="app-header">
           <div className="header-inner">
-            {/* LOGO */}
+            {}
             <div className="logo-section">
               <Title level={4} style={{ margin: 0 }}>
                 <div className="logo-wrapper logo-chip">
@@ -173,7 +173,7 @@ function App() {
               </Title>
             </div>
 
-            {/* 桌面导航 */}
+            {}
             {screens.md ? (
               <Menu
                 mode="horizontal"
@@ -200,7 +200,7 @@ function App() {
             </div>
           </div>
 
-          {/* 移动端抽屉 */}
+          {}
           <Drawer
             title={$t("导航")}
             placement="right"

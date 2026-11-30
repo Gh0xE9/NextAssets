@@ -60,14 +60,14 @@ func (h *AssetHandler) Create(c *gin.Context) {
 	}
 	asset := req.Asset
 	if asset.Hash == "" {
-		// 手工创建时前端提供确定性 hash;兜底再算一次
+		
 		asset.Hash = fmt.Sprintf("%x", md5.Sum([]byte(asset.IP+"|"+asset.Domain)))
 	}
 	if err := h.svc.CreateAsset(&asset); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Create failed"})
 		return
 	}
-	// 手工创建的资产直接挂到当前项目(无扫描任务来源)
+	
 	if req.ProjectID != nil && h.db != nil {
 		var n int64
 		h.db.Model(&node.AssetTask{}).Where("asset_id = ? AND project_id = ?", asset.ID, *req.ProjectID).Count(&n)
@@ -203,11 +203,11 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 		Query string `json:"query"`
 	}
 	var req StatsReq
-	_ = c.ShouldBindJSON(&req) // 兼容 GET 无 body
+	_ = c.ShouldBindJSON(&req) 
 	ctx := context.Background()
 	redisCli := data.RedisClient()
 
-	// 只有在有 query 参数时才使用缓存
+	
 	if req.Query != "" {
 		cacheKey := fmt.Sprintf("assets:full_stats:%x", md5.Sum([]byte(req.Query)))
 		if val, err := redisCli.Get(ctx, cacheKey).Result(); err == nil {
@@ -227,7 +227,7 @@ func (h *AssetHandler) FullStats(c *gin.Context) {
 		}
 		c.JSON(200, stats)
 	} else {
-		// 没有 query 参数时直接查询，不使用缓存
+		
 		stats, err := h.svc.GetFullStats()
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Statistics failed"})
@@ -247,7 +247,6 @@ func checkPageParam(page, size, offset int) error {
 	return nil
 }
 
-// ListDomains 获取唯一域名，分页+模糊查询+超时+limit
 func (h *AssetHandler) ListDomains(c *gin.Context) {
 	query := c.Query("query")
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
@@ -271,7 +270,6 @@ func (h *AssetHandler) ListDomains(c *gin.Context) {
 	c.JSON(200, gin.H{"total": total, "list": domains})
 }
 
-// GetDomainsByIP 通过IP查找所有绑定的域名
 func (h *AssetHandler) GetDomainsByIP(c *gin.Context) {
 	ctx := context.Background()
 	redisCli := data.RedisClient()
@@ -296,7 +294,6 @@ func (h *AssetHandler) GetDomainsByIP(c *gin.Context) {
 	c.JSON(200, resp)
 }
 
-// GetIPsByDomain 通过域名查找所有唯一IP及数量
 func (h *AssetHandler) GetIPsByDomain(c *gin.Context) {
 	ctx := context.Background()
 	redisCli := data.RedisClient()
@@ -326,11 +323,10 @@ func (h *AssetHandler) GetIPsByDomain(c *gin.Context) {
 	c.JSON(200, resp)
 }
 
-// QueryAssets 支持 POST JSON body
 func (h *AssetHandler) ListTags(c *gin.Context) {
 	query := c.Query("query")
 	if query == "" {
-		// 查询所有标签及数量
+		
 		tags, err := h.svc.GetTags()
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Failed to load tags"})
@@ -340,7 +336,7 @@ func (h *AssetHandler) ListTags(c *gin.Context) {
 		return
 	}
 
-	// 查询某标签下的资产（精确匹配标签名）
+	
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("size", "10"))
 	offset := (page - 1) * size
@@ -366,7 +362,7 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	}
 	var req QueryReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		// 兼容 GET query string
+		
 		req.Query = c.Query("query")
 		req.Page, _ = strconv.Atoi(c.DefaultQuery("page", "1"))
 		req.Size, _ = strconv.Atoi(c.DefaultQuery("size", "20"))
@@ -377,7 +373,7 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 		req.Size = 20
 	}
 
-	// 优先使用游标分页，性能更好
+	
 	if req.LastID > 0 {
 		assets, err := h.svc.QueryAssetsSeek(req.Query, req.LastID, req.Size)
 		if err != nil {
@@ -397,13 +393,13 @@ func (h *AssetHandler) QueryAssets(c *gin.Context) {
 	}
 	offset := (req.Page - 1) * req.Size
 
-	// 严格限制分页参数，避免性能问题
+	
 	if err := checkPageParam(req.Page, req.Size, offset); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	// 移除缓存，实时查询
+	
 	assets, total, err := h.svc.QueryAssets(req.Query, offset, req.Size)
 	if err != nil {
 		var qe *biz.QueryError

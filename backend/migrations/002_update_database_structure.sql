@@ -1,13 +1,6 @@
--- 数据库结构更新迁移文件
--- 更新时间: 2025-07-13
--- 描述: 更新数据库表结构，添加新字段和索引
-
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
--- ----------------------------
--- Table structure for assets
--- ----------------------------
 DROP TABLE IF EXISTS `assets`;
 CREATE TABLE `assets` (
   `id` int NOT NULL AUTO_INCREMENT COMMENT '主键，自增ID',
@@ -43,9 +36,6 @@ CREATE TABLE `assets` (
   KEY `idx_ip_int` (`ip_int`)
 ) ENGINE=InnoDB AUTO_INCREMENT=601466 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资产表';
 
--- ----------------------------
--- Table structure for ssl_cert
--- ----------------------------
 DROP TABLE IF EXISTS `ssl_cert`;
 CREATE TABLE `ssl_cert` (
   `id` int NOT NULL AUTO_INCREMENT COMMENT '主键，自增ID',
@@ -53,9 +43,6 @@ CREATE TABLE `ssl_cert` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='SSL证书信息表';
 
--- ----------------------------
--- Table structure for sslcert_assets
--- ----------------------------
 DROP TABLE IF EXISTS `sslcert_assets`;
 CREATE TABLE `sslcert_assets` (
   `id` int NOT NULL AUTO_INCREMENT COMMENT '主键，自增ID',
@@ -68,9 +55,6 @@ CREATE TABLE `sslcert_assets` (
   CONSTRAINT `sslcert_assets_ibfk_2` FOREIGN KEY (`assets_id`) REFERENCES `assets` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='SSL证书与资产关联表';
 
--- ----------------------------
--- Table structure for vuln
--- ----------------------------
 DROP TABLE IF EXISTS `vuln`;
 CREATE TABLE `vuln` (
   `id` int NOT NULL AUTO_INCREMENT COMMENT '主键，自增ID',
@@ -83,9 +67,6 @@ CREATE TABLE `vuln` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='漏洞信息表';
 
--- ----------------------------
--- Table structure for vuln_assets
--- ----------------------------
 DROP TABLE IF EXISTS `vuln_assets`;
 CREATE TABLE `vuln_assets` (
   `id` int NOT NULL AUTO_INCREMENT COMMENT '主键，自增ID',

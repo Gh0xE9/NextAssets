@@ -110,14 +110,14 @@ function ScanTaskPage() {
     loadTasks();
   }, [loadTasks]);
 
-  // 新任务创建后自动刷新
+  
   useEffect(() => {
     const handler = () => loadTasks(true);
     window.addEventListener(TASK_CREATED_EVENT, handler);
     return () => window.removeEventListener(TASK_CREATED_EVENT, handler);
   }, [loadTasks]);
 
-  // 存在运行中任务时每 5 秒自动刷新
+  
   const hasActive = tasks.some((t) =>
     ACTIVE_TASK_STATUS.includes(t.status ?? "")
   );
@@ -237,7 +237,7 @@ function ScanTaskPage() {
 
   return (
     <div style={{ width: "100%", minWidth: 0 }}>
-      {/* 页头 */}
+      {}
       <div
         style={{
           display: "flex",
@@ -265,7 +265,7 @@ function ScanTaskPage() {
         </Space>
       </div>
 
-      {/* 快速筛选行 */}
+      {}
       <Card size="small" style={{ marginBottom: 16 }}>
         <Row gutter={[16, 12]} align="middle">
           <Col xs={24} sm={12} md={6}>
@@ -335,7 +335,7 @@ function ScanTaskPage() {
         </Row>
       </Card>
 
-      {/* 任务列表 */}
+      {}
       <Card style={{ minWidth: 0 }}>
         <Table
           dataSource={filteredTasks}
@@ -358,7 +358,7 @@ function ScanTaskPage() {
         />
       </Card>
 
-      {/* 新建扫描（共享组件） */}
+      {}
       <TaskCreateModal open={wizardOpen} onClose={() => setWizardOpen(false)} />
     </div>
   );

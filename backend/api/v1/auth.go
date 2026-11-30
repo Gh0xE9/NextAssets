@@ -9,7 +9,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AuthHandler login / session endpoints.
 type AuthHandler struct {
 	svc *auth.Service
 }
@@ -45,7 +44,6 @@ func setSession(c *gin.Context, token string, exp time.Time) {
 	})
 }
 
-// POST /api/v1/auth/login
 func (h *AuthHandler) Login(c *gin.Context) {
 	var req loginReq
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -70,13 +68,11 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	})
 }
 
-// POST /api/v1/auth/logout
 func (h *AuthHandler) Logout(c *gin.Context) {
 	http.SetCookie(c.Writer, &http.Cookie{Name: auth.CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(http.StatusOK, gin.H{"message": "Signed out"})
 }
 
-// GET /api/v1/auth/me
 func (h *AuthHandler) Me(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"username":             c.GetString("username"),
@@ -89,7 +85,6 @@ type changePwReq struct {
 	NewPassword string `json:"new_password" binding:"required"`
 }
 
-// POST /api/v1/auth/password
 func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	var req changePwReq
 	if err := c.ShouldBindJSON(&req); err != nil {

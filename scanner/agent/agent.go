@@ -1,6 +1,3 @@
-// Package agent 实现 NextAssets 分布式扫描节点（agent模式）：
-// 通过 NATS JetStream 接收平台下发的扫描任务，执行扫描管线并通过
-// NATS 回传资产/漏洞/日志/进度/结果。
 package agent
 
 import (
@@ -24,10 +21,9 @@ const (
 	version                   = "1.2.0"
 	heartbeatInterval         = 15 * time.Second
 	defaultTaskTimeout        = 24 * time.Hour
-	defaultMaxConcurrentTasks = 4 // 单节点默认并发任务数,可用 NEXTASSETS_MAX_TASKS 覆盖
+	defaultMaxConcurrentTasks = 4 
 )
 
-// Task 平台下发的扫描任务，字段与平台契约一致。
 type Task struct {
 	TaskID     int64    `json:"task_id"`
 	NodeID     int64    `json:"node_id"`
@@ -37,30 +33,27 @@ type Task struct {
 	Brute      bool     `json:"brute"`
 	Tags       []string `json:"tags"`
 	Screenshot bool     `json:"screenshot"`
-	DirScan    bool     `json:"dir_scan,omitempty"` // 内置字典目录探测(限速)
-	Crawl      bool     `json:"crawl,omitempty"`    // 同源爬虫(限深度/页数)
-	Attempt    int      `json:"attempt,omitempty"`  // 第几次执行(暂停恢复 / 失败重试递增)
-	Skip       []string `json:"skip,omitempty"`     // 断点续扫:已完成的目标键,直接跳过
+	DirScan    bool     `json:"dir_scan,omitempty"` 
+	Crawl      bool     `json:"crawl,omitempty"`    
+	Attempt    int      `json:"attempt,omitempty"`  
+	Skip       []string `json:"skip,omitempty"`     
 
-	skipped    int            // 本次执行跳过的目标数(进度计算用)
+	skipped    int            
 	TimeoutSec int            `json:"timeout_sec"`
-	Engine     string         `json:"engine,omitempty"`     // "nextassets"(默认) | "fscan"
-	FscanOpts  map[string]any `json:"fscan_opts,omitempty"` // fscan 引擎附加参数
+	Engine     string         `json:"engine,omitempty"`     
+	FscanOpts  map[string]any `json:"fscan_opts,omitempty"` 
 }
 
-// Envelope 结果信封：发布到 scan.results.<node_id>.<task_id>。
 type Envelope struct {
-	Type    string          `json:"type"` // asset | vuln | log | status | checkpoint | paused | done | error
+	Type    string          `json:"type"` 
 	TaskID  int64           `json:"task_id"`
 	NodeID  int64           `json:"node_id"`
 	Attempt int             `json:"attempt,omitempty"`
 	Ts      string          `json:"ts"`
 	Data    json.RawMessage `json:"data"`
-	Sig     string          `json:"sig"` // HMAC-SHA256, see sign.go
+	Sig     string          `json:"sig"` 
 }
 
-// Heartbeat 节点心跳：发布到 nodes.heartbeat.<node_id>。
-// The plaintext token is never sent; Sig proves possession of it.
 type Heartbeat struct {
 	NodeID      int64    `json:"node_id"`
 	Hostname    string   `json:"hostname"`
@@ -69,12 +62,11 @@ type Heartbeat struct {
 	ActiveTasks int      `json:"active_tasks"`
 	MaxTasks    int      `json:"max_tasks"`
 	Engines     string   `json:"engines"`
-	Tasks       []string `json:"tasks,omitempty"` // 正在执行的任务 "id:attempt"
+	Tasks       []string `json:"tasks,omitempty"` 
 	Ts          string   `json:"ts"`
 	Sig         string   `json:"sig"`
 }
 
-// Agent 一个扫描节点实例。
 type Agent struct {
 	nodeID     int64
 	nodeToken  string
@@ -88,7 +80,7 @@ type Agent struct {
 
 	activeTasks atomic.Int64
 
-	// 运行中任务的控制注册表 + 已取消/暂停的最高 attempt(重投的旧消息直接丢弃)
+	
 	cancelMu    sync.Mutex
 	cancelledMu sync.RWMutex
 	cancelled   map[uint64]int
@@ -98,7 +90,6 @@ type Agent struct {
 	attempts  map[int64]int
 }
 
-// Run 是agent模式的入口：连接NATS（带退避重试）、订阅任务、发送心跳。
 func Run() error {
 	a := &Agent{
 		nodeToken:  os.Getenv("NEXTASSETS_NODE_TOKEN"),
@@ -128,7 +119,7 @@ func Run() error {
 		url = "nats://127.0.0.1:4222"
 	}
 
-	// NATS连接，带指数退避重试
+	
 	opts := []nats.Option{
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(2 * time.Second),
@@ -137,11 +128,11 @@ func Run() error {
 			log.Printf("[agent] NATS reconnecting: %v", e)
 		}),
 	}
-	// NATS 认证:
-	//   - 设置了 NEXTASSETS_NATS_TOKEN:旧的共享 token 模式
-	//   - 否则使用节点级凭据:用户 node-<id>,密码为节点 Token(平台 auth callout 校验,
-	//     只授权本节点自己的任务/结果/心跳/取消主题)
-	// 私有 inbox 前缀让 JetStream 应答只投递到本节点可订阅的主题
+	
+	
+	
+	
+	
 	opts = append(opts, nats.CustomInboxPrefix(fmt.Sprintf("_INBOX_node%d", a.nodeID)), nats.Name(fmt.Sprintf("scanner-node-%d", a.nodeID)))
 	if token := os.Getenv("NEXTASSETS_NATS_TOKEN"); token != "" {
 		opts = append(opts, nats.Token(token))
@@ -173,8 +164,8 @@ func Run() error {
 	}
 	a.js = js
 
-	// 订阅控制通知（普通NATS订阅：scan.cancel.<node_id>.<task_id>）
-	// 载荷 {"task_id","action":"cancel|pause|supersede","attempt"}:缺省 action 视为 cancel
+	
+	
 	if _, err := a.nc.Subscribe(fmt.Sprintf("scan.cancel.%d.*", a.nodeID), func(m *nats.Msg) {
 		parts := strings.Split(m.Subject, ".")
 		if len(parts) != 4 {
@@ -212,11 +203,11 @@ func Run() error {
 		return fmt.Errorf("failed to subscribe to the cancel subject: %w", err)
 	}
 
-	// 订阅任务（JetStream durable consumer）
+	
 	taskSubj := fmt.Sprintf("scan.tasks.%d", a.nodeID)
 	durable := fmt.Sprintf("scanner-node-%d", a.nodeID)
-	// 启动时重建 durable 消费者:上次中断未 ack 的任务立即重投
-	// (WorkQueue retention 下,已完成的任务消息早已随 ack 删除,不会重跑)
+	
+	
 	if err := js.DeleteConsumer("SCAN_TASKS", durable); err == nil {
 		log.Printf("[agent] recreated durable consumer %s (unfinished tasks will be redelivered)", durable)
 	}
@@ -229,7 +220,7 @@ func Run() error {
 	a.maxTasks = maxTasks
 	sem := make(chan struct{}, maxTasks)
 	if _, err := js.Subscribe(taskSubj, func(m *nats.Msg) {
-		// 平台已取消的任务:直接 ack 丢弃,避免占用并发槽
+		
 		var probe struct {
 			TaskID  uint64 `json:"task_id"`
 			Attempt int    `json:"attempt"`
@@ -245,8 +236,8 @@ func Run() error {
 			}
 			log.Printf("[agent] received task %d (waiting for a free slot)", probe.TaskID)
 		}
-		// 并发槽获取:等待期间轮询取消表(后端每 15s 心跳重发已取消任务),
-		// 被取消的任务立即 ack 释放槽位,僵尸阻塞不再可能
+		
+		
 		acquired := false
 		for !acquired {
 			if a.isStopped(probe.TaskID, probe.Attempt) {
@@ -270,10 +261,10 @@ func Run() error {
 	}
 	log.Printf("[agent] subscribed to task subject: %s (durable=%s)", taskSubj, durable)
 
-	// 心跳
+	
 	go a.heartbeatLoop()
 
-	select {} // 阻塞运行
+	select {} 
 }
 
 func hostname() string {
@@ -284,7 +275,6 @@ func hostname() string {
 	return h
 }
 
-// outboundIP 通过UDP dial获取出站IP（不实际发包）。
 func outboundIP() string {
 	if v := os.Getenv("NEXTASSETS_NODE_IP"); v != "" {
 		return v
@@ -300,7 +290,7 @@ func outboundIP() string {
 func (a *Agent) heartbeatLoop() {
 	ticker := time.NewTicker(heartbeatInterval)
 	defer ticker.Stop()
-	a.publishHeartbeat() // 启动即发一次
+	a.publishHeartbeat() 
 	for range ticker.C {
 		a.publishHeartbeat()
 	}
@@ -327,15 +317,15 @@ func (a *Agent) publishHeartbeat() {
 }
 
 func (a *Agent) handleTaskMessage(m *nats.Msg) {
-	// 开始执行即 ack:中断(节点重启/掉线)由平台根据心跳任务列表判定,
-	// 再按断点(已完成目标)续扫,不再整任务重投重跑
+	
+	
 	_ = m.Ack()
 	var t Task
 	if err := json.Unmarshal(m.Data, &t); err != nil {
 		log.Printf("[agent] failed to parse task: %v", err)
 		return
 	}
-	// 节点ID以本机env为准，防止误派发
+	
 	if t.NodeID == 0 {
 		t.NodeID = a.nodeID
 	}
@@ -379,7 +369,6 @@ func (a *Agent) handleTaskMessage(m *nats.Msg) {
 	}
 }
 
-// taskCtl 运行中任务的控制句柄
 type taskCtl struct {
 	ch      chan struct{}
 	attempt int
@@ -387,7 +376,6 @@ type taskCtl struct {
 	why     string
 }
 
-// stop 以给定原因中止任务(只生效一次)
 func (c *taskCtl) stop(why string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

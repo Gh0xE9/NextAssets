@@ -52,8 +52,6 @@ func envOrDefaultInt(key string, def int) int {
 	return def
 }
 
-// Init 仅从环境变量读取基础设施连接信息（数据库 / Redis）。
-// 业务配置一律存放在数据库 system_settings 表中，通过前端「系统设置」页管理。
 func Init() {
 	Cfg = &Config{
 		Server: Server{

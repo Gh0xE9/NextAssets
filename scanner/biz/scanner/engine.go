@@ -1,11 +1,3 @@
-// Package scanner is the built-in "nextassets" engine: TCP connect port
-// discovery, service identification with read-only probes, HTTP/TLS
-// metadata (title, headers, fingerprints, certificate, favicon hash),
-// optional page screenshots and GeoIP enrichment.
-//
-// It only ever touches the hosts and ports the operator put in the task.
-// It does not brute-force credentials, send exploit payloads or follow
-// redirects to other hosts.
 package scanner
 
 import (
@@ -24,26 +16,23 @@ import (
 	"github.com/Gh0xE9/NextAssets/scanner/utils"
 )
 
-// ScreenshotEnabled turns on headless-browser screenshots of web services.
 var ScreenshotEnabled bool
 
-// Sink receives results as they are found.
 type Sink interface {
 	Asset(a model.Asset) error
 	Vuln(v model.Vuln) error
 	Log(msg string) error
 }
 
-// Options tunes one host scan.
 type Options struct {
 	Ports       []int
-	Threads     int           // concurrent connection attempts per host
-	DialTimeout time.Duration // per connection attempt
+	Threads     int           
+	DialTimeout time.Duration 
 	Tags        string
-	Domain      string // optional vhost / domain the IP was resolved from
+	Domain      string 
 	Screenshot  bool
-	DirScan     bool // passive built-in wordlist, rate limited
-	Crawl       bool // same-origin crawler, bounded
+	DirScan     bool 
+	Crawl       bool 
 }
 
 func (o *Options) normalise() {
@@ -58,14 +47,12 @@ func (o *Options) normalise() {
 	}
 }
 
-// HostResult summarises a host scan.
 type HostResult struct {
 	OpenPorts int
 	Assets    int
 	Vulns     int
 }
 
-// ScanHost scans one IP and reports every open port as an asset.
 func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResult, error) {
 	opt.normalise()
 	var res HostResult
@@ -88,7 +75,7 @@ func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResul
 
 	geo, _ := utils.GetGeoInfo(ip)
 	asn, _ := utils.GetASN(ip)
-	// Identify services with bounded parallelism.
+	
 	type item struct {
 		port int
 		a    *model.Asset
@@ -128,7 +115,6 @@ func ScanHost(ctx context.Context, sink Sink, ip string, opt Options) (HostResul
 	return res, ctx.Err()
 }
 
-// discoverPorts does a TCP connect scan.
 func discoverPorts(ctx context.Context, ip string, ports []int, threads int, timeout time.Duration) []int {
 	var (
 		mu   sync.Mutex
@@ -181,7 +167,6 @@ func portsSummary(ports []int) string {
 	return "[" + strings.Join(s, ",") + "]"
 }
 
-// describePort builds the asset record for one open port.
 func describePort(ctx context.Context, ip string, port int, opt Options, geo *utils.GeoInfo, asn string) (*model.Asset, []model.Vuln) {
 	timeout := opt.DialTimeout * 2
 	if timeout < 2*time.Second {
@@ -332,8 +317,6 @@ func describePort(ctx context.Context, ip string, port int, opt Options, geo *ut
 	return a, vulns
 }
 
-// ScanSingleWithSink keeps the original agent entry point: scan one target
-// with the given port spec and return how many assets were reported.
 func ScanSingleWithSink(sink Sink, ip, domain, ports, tags string) (int, error) {
 	pl, err := ParsePorts(ports)
 	if err != nil {

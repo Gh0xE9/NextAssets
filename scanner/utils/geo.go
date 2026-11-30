@@ -10,8 +10,6 @@ import (
 	"github.com/oschwald/geoip2-golang"
 )
 
-// geoCityPath/geoASNPath 返回mmdb路径，可通过环境变量覆盖；
-// 文件缺失时不致命：地理字段为空/unknown，扫描继续。
 func geoCityPath() string {
 	if v := os.Getenv("GEOLITE_CITY_PATH"); v != "" {
 		return v
@@ -38,7 +36,7 @@ func getGeoDB() (*geoip2.Reader, error) {
 	geoDBOnce.Do(func() {
 		geoDB, err = geoip2.Open(geoCityPath())
 		if err != nil {
-			// 如果数据库文件不存在或损坏，记录错误但不panic
+			
 			fmt.Printf("Warning: cannot open the GeoIP city database: %v\n", err)
 			geoDB = nil
 		}
@@ -51,7 +49,7 @@ func getASNDB() (*geoip2.Reader, error) {
 	asnDBOnce.Do(func() {
 		asnDB, err = geoip2.Open(geoASNPath())
 		if err != nil {
-			// 如果数据库文件不存在或损坏，记录错误但不panic
+			
 			fmt.Printf("Warning: cannot open the GeoIP ASN database: %v\n", err)
 			asnDB = nil
 		}
@@ -70,7 +68,7 @@ type GeoInfo struct {
 func GetGeoInfo(ipStr string) (*GeoInfo, error) {
 	db, err := getGeoDB()
 	if err != nil || db == nil {
-		// 如果数据库不可用，返回默认的地理信息
+		
 		return &GeoInfo{
 			Country:     "unknown",
 			CountryIcon: "unknown",
@@ -82,7 +80,7 @@ func GetGeoInfo(ipStr string) (*GeoInfo, error) {
 	ip := net.ParseIP(ipStr)
 	record, err := db.City(ip)
 	if err != nil {
-		// 如果查询失败，返回默认的地理信息
+		
 		return &GeoInfo{
 			Country:     "unknown",
 			CountryIcon: "unknown",
@@ -108,13 +106,13 @@ func GetGeoInfo(ipStr string) (*GeoInfo, error) {
 func GetASN(ipStr string) (string, error) {
 	db, err := getASNDB()
 	if err != nil || db == nil {
-		// 如果数据库不可用，返回默认的ASN信息
+		
 		return "unknown", nil
 	}
 	ip := net.ParseIP(ipStr)
 	record, err := db.ASN(ip)
 	if err != nil {
-		// 如果查询失败，返回默认的ASN信息
+		
 		return "unknown", nil
 	}
 	return fmt.Sprintf("%d %s", record.AutonomousSystemNumber, record.AutonomousSystemOrganization), nil

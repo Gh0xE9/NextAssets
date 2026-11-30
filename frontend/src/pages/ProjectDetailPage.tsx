@@ -89,7 +89,6 @@ function vulnLevelTag(v: DistVuln) {
   return <Tag color={info.color}>{info.label}</Tag>;
 }
 
-/** 提取资产端口列表：优先 ports 字段，其次 context JSON 中的端口信息 */
 function extractPorts(asset: DistAsset): string[] {
   const out: string[] = [];
   const pushVal = (v: unknown) => {
@@ -119,7 +118,7 @@ function extractPorts(asset: DistAsset): string[] {
         });
       }
     } catch (err) {
-      /* context 不是合法 JSON，忽略 */
+      
     }
   }
   return Array.from(new Set(out)).slice(0, 12);
@@ -253,7 +252,7 @@ function ProjectDetailPage() {
     return () => window.removeEventListener(TASK_CREATED_EVENT, handler);
   }, [loadTasks, loadMeta]);
 
-  // 运行中任务 5 秒自动刷新
+  
   const hasActive = tasks.some((t) => ACTIVE_TASK_STATUS.includes(t.status ?? ""));
   useEffect(() => {
     if (!hasActive) return;
@@ -501,7 +500,7 @@ function ProjectDetailPage() {
 
   return (
     <div style={{ width: "100%", minWidth: 0 }}>
-      {/* 页头 */}
+      {}
       <div
         style={{
           display: "flex",
@@ -559,10 +558,10 @@ function ProjectDetailPage() {
         </Space>
       </div>
 
-      {/* 统计卡片 */}
+      {}
       <StatChips items={statItems} loading={statsLoading} />
 
-      {/* Tabs */}
+      {}
       <Card variant="outlined" style={{ minWidth: 0 }}>
         <div
           style={{
@@ -666,14 +665,14 @@ function ProjectDetailPage() {
         )}
       </Card>
 
-      {/* 创建任务（固定当前项目） */}
+      {}
       <TaskCreateModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         fixedProjectId={projectId}
       />
 
-      {/* 编辑项目 */}
+      {}
       <Modal
         title={$t("编辑项目")}
         open={editOpen}

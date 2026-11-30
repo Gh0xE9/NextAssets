@@ -1,8 +1,3 @@
-// Package cloudaws imports AWS EC2 instances and Elastic IPs as assets.
-//
-// It uses the official AWS SDK for Go v2 and only calls read-only
-// Describe* APIs (ec2:DescribeInstances, ec2:DescribeAddresses,
-// ec2:DescribeRegions).
 package cloudaws
 
 import (
@@ -18,30 +13,23 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/ec2/types"
 )
 
-// EC2API is the subset of the EC2 client used here. *ec2.Client satisfies
-// it; tests use a mock.
 type EC2API interface {
 	DescribeInstances(ctx context.Context, in *ec2.DescribeInstancesInput, optFns ...func(*ec2.Options)) (*ec2.DescribeInstancesOutput, error)
 	DescribeAddresses(ctx context.Context, in *ec2.DescribeAddressesInput, optFns ...func(*ec2.Options)) (*ec2.DescribeAddressesOutput, error)
 	DescribeRegions(ctx context.Context, in *ec2.DescribeRegionsInput, optFns ...func(*ec2.Options)) (*ec2.DescribeRegionsOutput, error)
 }
 
-// Config holds the connection settings.
 type Config struct {
 	AccessKeyID     string
 	SecretAccessKey string
 	SessionToken    string
 	Regions         []string
-	// Endpoint overrides the EC2 endpoint (e.g. a LocalStack URL for testing).
+	
 	Endpoint string
 }
 
-// ClientFactory builds an EC2 client for one region.
 type ClientFactory func(region string) EC2API
 
-// NewClientFactory returns a factory backed by the real SDK client. Only the
-// static credentials from settings are used; environment variables and
-// shared config files on the platform host are deliberately ignored.
 func NewClientFactory(c Config) ClientFactory {
 	creds := aws.NewCredentialsCache(credentials.NewStaticCredentialsProvider(c.AccessKeyID, c.SecretAccessKey, c.SessionToken))
 	return func(region string) EC2API {
@@ -54,9 +42,8 @@ func NewClientFactory(c Config) ClientFactory {
 	}
 }
 
-// Resource is one discovered address.
 type Resource struct {
-	Kind          string `json:"kind"` // ec2 | eip
+	Kind          string `json:"kind"` 
 	Region        string `json:"region"`
 	IP            string `json:"ip"`
 	PrivateIP     string `json:"private_ip,omitempty"`
@@ -68,10 +55,9 @@ type Resource struct {
 	AllocationID  string `json:"allocation_id,omitempty"`
 	AssociationID string `json:"association_id,omitempty"`
 	VpcID         string `json:"vpc_id,omitempty"`
-	Private       bool   `json:"private,omitempty"` // IP is the private address (no public IP)
+	Private       bool   `json:"private,omitempty"` 
 }
 
-// Running reports whether the resource should be treated as online.
 func (r Resource) Running() bool {
 	if r.Kind == "eip" {
 		return r.AssociationID != ""
@@ -79,7 +65,6 @@ func (r Resource) Running() bool {
 	return r.State == "running"
 }
 
-// Title is a human-readable label used as the asset title.
 func (r Resource) Title() string {
 	switch r.Kind {
 	case "eip":
@@ -104,9 +89,6 @@ func tagName(tags []types.Tag) string {
 	return ""
 }
 
-// CollectRegion lists instances and Elastic IPs in one region. Instances in
-// the terminated state are skipped. Instances without a public IPv4 address
-// are included with their private address only when includePrivate is set.
 func CollectRegion(ctx context.Context, api EC2API, region string, includePrivate bool) ([]Resource, error) {
 	var out []Resource
 
@@ -166,11 +148,11 @@ func CollectRegion(ctx context.Context, api EC2API, region string, includePrivat
 			}
 		}
 	}
-	// An instance whose public IP is an Elastic IP appears twice (once as
-	// eip, once as ec2); keep the richer ec2 record and drop the eip one.
-	// The allocation ID is copied onto the ec2 record. Elastic IPs are
-	// collected first, so ec2 records in out are updated before they are
-	// appended to dedup.
+	
+	
+	
+	
+	
 	ec2Idx := map[string]int{}
 	for i, r := range out {
 		if r.Kind == "ec2" {
@@ -192,8 +174,6 @@ func CollectRegion(ctx context.Context, api EC2API, region string, includePrivat
 	return dedup, nil
 }
 
-// ListRegions returns the regions enabled for the account (used to verify
-// credentials).
 func ListRegions(ctx context.Context, api EC2API) ([]string, error) {
 	out, err := api.DescribeRegions(ctx, &ec2.DescribeRegionsInput{})
 	if err != nil {
@@ -207,8 +187,6 @@ func ListRegions(ctx context.Context, api EC2API) ([]string, error) {
 	return rs, nil
 }
 
-// ParseRegions splits a comma/space separated region list and validates
-// each entry (e.g. us-east-1, ap-northeast-1, us-gov-west-1).
 func ParseRegions(v string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
@@ -226,7 +204,6 @@ func ParseRegions(v string) ([]string, error) {
 	return out, nil
 }
 
-// ValidRegion checks the shape of a region name.
 func ValidRegion(r string) bool {
 	if len(r) < 9 || len(r) > 32 {
 		return false
@@ -249,8 +226,6 @@ func ValidRegion(r string) bool {
 	return last[0] >= '0' && last[0] <= '9'
 }
 
-// ValidateEndpoint accepts an empty value, an https URL, or plain http on
-// loopback (LocalStack). Credentials in the URL are rejected.
 func ValidateEndpoint(v string) error {
 	if v == "" {
 		return nil

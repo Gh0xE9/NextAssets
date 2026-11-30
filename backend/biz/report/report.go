@@ -1,5 +1,3 @@
-// Package report 按项目或任务汇总扫描结果,导出 Excel(xlsx)与 PDF 报告。
-// 报告只包含资产、漏洞名称/等级/描述与变化记录,不包含请求/响应原文。
 package report
 
 import (
@@ -16,20 +14,17 @@ import (
 	"gorm.io/gorm"
 )
 
-// KV 键值行
 type KV struct{ K, V string }
 
-// Table 一张表
 type Table struct {
 	Title   string
 	Headers []string
-	Widths  []float64 // 相对列宽
+	Widths  []float64 
 	Rows    [][]string
 }
 
-// Report 报告内容(xlsx 与 PDF 共用)
 type Report struct {
-	Lang        string // "zh" or "en"
+	Lang        string 
 	Title       string
 	Subtitle    string
 	FileBase    string
@@ -96,7 +91,6 @@ var statusLabel = map[string]string{
 
 var vulnStatus = map[int8]string{0: "已验证", 1: "验证中", 2: "验证失败"}
 
-// riskLabel shows a stored risk level in the report language
 func riskLabel(lang, r string) string {
 	if lang != "en" {
 		return r
@@ -242,7 +236,6 @@ func safeName(s string) string {
 	return clip(r.Replace(s), 60)
 }
 
-// ProjectReport 项目报告
 func ProjectReport(db *gorm.DB, projectID uint, lang string) (*Report, error) {
 	var p node.Project
 	if err := db.First(&p, projectID).Error; err != nil {
@@ -308,7 +301,6 @@ func ProjectReport(db *gorm.DB, projectID uint, lang string) (*Report, error) {
 	return r, nil
 }
 
-// TaskReport 任务报告
 func TaskReport(db *gorm.DB, taskID uint, lang string) (*Report, error) {
 	var t node.ScanTask
 	if err := db.First(&t, taskID).Error; err != nil {

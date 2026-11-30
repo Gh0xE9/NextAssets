@@ -31,7 +31,6 @@ func (h *NodesHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("/:id/revoke", h.Revoke)
 }
 
-// nodeView 节点列表视图:附带任务统计,永不包含 token
 type nodeView struct {
 	node.ScannerNode
 	TotalTasks     int64 `json:"total_tasks"`
@@ -69,7 +68,6 @@ func (h *NodesHandler) withStats(nodes []node.ScannerNode) []nodeView {
 	return out
 }
 
-// List 节点列表
 func (h *NodesHandler) List(c *gin.Context) {
 	var nodes []node.ScannerNode
 	if err := h.db.Order("id ASC").Find(&nodes).Error; err != nil {
@@ -79,7 +77,6 @@ func (h *NodesHandler) List(c *gin.Context) {
 	c.JSON(http.StatusOK, h.withStats(nodes))
 }
 
-// Get 单个节点
 func (h *NodesHandler) Get(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -100,18 +97,17 @@ type createNodeReq struct {
 	Remark string `json:"remark"`
 }
 
-// connectInfo 节点接入所需信息(只在创建/重置 token 时返回)
 func connectInfo(db *gorm.DB, n *node.ScannerNode, token string) gin.H {
 	info := gin.H{
 		"id":            n.ID,
 		"name":          n.Name,
 		"region":        n.Region,
-		"token":         token, // 仅此一次返回,平台只保存哈希
+		"token":         token, 
 		"nats_url":      node.GetSetting(db, "platform.public_nats_url"),
 		"scanner_image": node.GetSetting(db, "scanner.image"),
 	}
 	if node.PerNodeNATS() {
-		// 节点级凭据:NATS 用户 node-<id>,密码即节点 Token,只能访问自己的主题
+		
 		info["nats_auth"] = "node"
 		info["nats_user"] = node.NodeNATSUser(n.ID)
 	} else {
@@ -126,7 +122,6 @@ func validNodeName(name string) bool {
 	return name != "" && len([]rune(name)) <= 100
 }
 
-// Create 创建节点，token 只在响应中返回一次
 func (h *NodesHandler) Create(c *gin.Context) {
 	var req createNodeReq
 	if err := c.ShouldBindJSON(&req); err != nil || !validNodeName(req.Name) {
@@ -152,7 +147,6 @@ type updateNodeReq struct {
 	Remark *string `json:"remark"`
 }
 
-// Update 修改节点名称/区域/备注
 func (h *NodesHandler) Update(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -190,7 +184,6 @@ func (h *NodesHandler) Update(c *gin.Context) {
 	h.Get(c)
 }
 
-// Delete 删除节点(有运行中任务时拒绝)
 func (h *NodesHandler) Delete(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -212,7 +205,6 @@ func (h *NodesHandler) Delete(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Deleted", "nats_kicked": kicked})
 }
 
-// Tasks 节点下的任务列表
 func (h *NodesHandler) Tasks(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -227,7 +219,6 @@ func (h *NodesHandler) Tasks(c *gin.Context) {
 	c.JSON(http.StatusOK, tasks)
 }
 
-// Revoke 重新生成节点 token（旧 token 立即失效）
 func (h *NodesHandler) Revoke(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {

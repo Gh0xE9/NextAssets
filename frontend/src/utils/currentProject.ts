@@ -1,4 +1,3 @@
-// 全局"当前项目"状态:localStorage 持久化 + 跨页面同步事件
 const KEY = "currentProjectId";
 export const CURRENT_PROJECT_EVENT = "current-project-changed";
 
@@ -19,13 +18,12 @@ export function setCurrentProjectId(id: number | null) {
     else localStorage.setItem(KEY, String(id));
     window.dispatchEvent(new CustomEvent(CURRENT_PROJECT_EVENT, { detail: id }));
   } catch {
-    /* ignore */
+    
   }
 }
 
 import { useEffect, useState } from "react";
 
-/** 订阅当前项目变化的 React hook */
 export function useCurrentProject(): [number | null, (id: number | null) => void] {
   const [id, setId] = useState<number | null>(() => getCurrentProjectId());
   useEffect(() => {

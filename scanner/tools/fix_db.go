@@ -32,7 +32,7 @@ func main() {
 		log.Fatalf("database connection failed: %v", err)
 	}
 
-	// 1. 自动迁移表结构
+	
 	fmt.Println("1. Running auto-migration...")
 	err = db.AutoMigrate(&model.Assets{})
 	if err != nil {
@@ -41,7 +41,7 @@ func main() {
 		fmt.Println("OK auto-migration done")
 	}
 
-	// 2. 修复IP字段的inet_aton问题
+	
 	fmt.Println("2. Repairing the IP column...")
 	err = db.Exec("ALTER TABLE assets ALTER COLUMN ip TYPE varchar(45)").Error
 	if err != nil {
@@ -54,7 +54,7 @@ func main() {
 		log.Printf("warning: failed to repair the IP NOT NULL constraint: %v", err)
 	}
 
-	// 3. 修复地理位置字段类型
+	
 	fmt.Println("3. Repairing the geolocation columns...")
 	geoFields := map[string]string{
 		"country":      "varchar(255)",
@@ -73,7 +73,7 @@ func main() {
 		}
 	}
 
-	// 4. 检查表结构
+	
 	fmt.Println("4. Checking the table structure...")
 	var result []map[string]interface{}
 	err = db.Raw("SELECT column_name, data_type, character_maximum_length FROM information_schema.columns WHERE table_name = 'assets' ORDER BY ordinal_position").Scan(&result).Error
@@ -90,7 +90,7 @@ func main() {
 		}
 	}
 
-	// 5. 验证修复结果
+	
 	fmt.Println("5. Verifying the repair...")
 	var count int64
 	err = db.Model(&model.Assets{}).Count(&count).Error

@@ -8,8 +8,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// AssetWebResult 被动 Web 检查结果(目录探测 / 爬虫 / CORS / Source Map),
-// 扫描器把它们放在资产 context 里上报,平台入库时拆到本表,context 只保留计数。
 type AssetWebResult struct {
 	ID        uint      `json:"id" gorm:"primaryKey;autoIncrement"`
 	AssetID   int64     `json:"asset_id" gorm:"index:idx_awr_asset_kind,priority:1"`
@@ -22,10 +20,8 @@ type AssetWebResult struct {
 
 func (AssetWebResult) TableName() string { return "asset_web_results" }
 
-// WebKinds 资产 context 键 -> 结果种类
 var WebKinds = map[string]string{"dirscan": "dirscan", "spider": "spider", "cors": "cors", "sourcemaps": "sourcemap"}
 
-// splitWebResults 从资产 context 中取出被动 Web 检查结果并替换为计数
 func splitWebResults(contextJSON string) (string, map[string][]json.RawMessage) {
 	if contextJSON == "" {
 		return contextJSON, nil
@@ -61,7 +57,6 @@ func splitWebResults(contextJSON string) (string, map[string][]json.RawMessage) 
 	return string(b), out
 }
 
-// storeWebResults 用本次扫描结果替换该资产同种类的旧结果
 func storeWebResults(db *gorm.DB, assetID int64, taskID uint, parts map[string][]json.RawMessage) {
 	if assetID == 0 || len(parts) == 0 {
 		return
@@ -92,7 +87,6 @@ func storeWebResults(db *gorm.DB, assetID int64, taskID uint, parts map[string][
 	}
 }
 
-// ListWebResults 返回资产某类结果,每行 = 存储的 JSON + id/asset_id/created_at
 func ListWebResults(db *gorm.DB, assetID string, kind string) []map[string]any {
 	var rows []AssetWebResult
 	db.Where("asset_id = ? AND kind = ?", assetID, kind).Order("id ASC").Limit(1000).Find(&rows)

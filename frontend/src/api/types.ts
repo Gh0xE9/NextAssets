@@ -94,7 +94,6 @@ export interface FingerprintRule {
   updated_at?: string;
 }
 
-
 export interface SnapshotComponent {
   product_name_cn: string;
   product_name_en: string;
@@ -109,10 +108,10 @@ export interface SnapshotComponent {
 export interface SnapshotService {
   name: string;
   version: string;
-  response: string; // 包含 Banner 和 JARM
+  response: string; 
   server: string;
   status_code: number;
-  cert?: string;    // 原始证书字符串
+  cert?: string;    
   http?: {
     body: string;
     response_headers: string;
@@ -134,7 +133,7 @@ export interface SnapshotLocation {
   isp: string;
   province_cn: string;
   province_en: string;
-  scene_cn: string; // 如：数据中心
+  scene_cn: string; 
   scene_en: string;
   gps: [number, number];
   radius: number;
@@ -151,7 +150,6 @@ export interface ChangeLog {
   diff?: Record<string, { old: unknown; new: unknown }>;
   created_at: string;
 }
-
 
 export interface APIEndpoint {
   id: number;
@@ -183,12 +181,12 @@ export interface DirectoryScan {
   asset_id: number;
   url: string;
   title?: string;
-  length?: number; // 兼容旧字段
-  status?: number; // 兼容旧字段
-  status_code?: number; // 后端返回status_code
-  response_length?: number; // 后端返回response_length
-  response_preview?: string; // 兼容旧字段
-  response?: string; // 后端返回response
+  length?: number; 
+  status?: number; 
+  status_code?: number; 
+  response_length?: number; 
+  response_preview?: string; 
+  response?: string; 
   content_type?: string;
   location?: string;
   created_at: string;

@@ -16,9 +16,6 @@ function readStoredMode(key: string, fallback: ViewMode): ViewMode {
   }
 }
 
-/**
- * localStorage 持久化的「块状 | 列表」视图切换状态（按页面 key 隔离）。
- */
 export function useViewMode(key: string, fallback: ViewMode = "card") {
   const [mode, setMode] = useState<ViewMode>(() => readStoredMode(key, fallback));
 
@@ -28,7 +25,7 @@ export function useViewMode(key: string, fallback: ViewMode = "card") {
       try {
         window.localStorage.setItem(STORAGE_PREFIX + key, value);
       } catch {
-        /* ignore */
+        
       }
     },
     [key]
@@ -37,9 +34,6 @@ export function useViewMode(key: string, fallback: ViewMode = "card") {
   return [mode, changeMode] as const;
 }
 
-/**
- * 统一样式的视图切换 Segmented：块状（AppstoreOutlined）| 列表（BarsOutlined）。
- */
 export function ViewModeSegmented({
   value,
   onChange,

@@ -11,7 +11,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// ReportHandler 报告导出:?format=xlsx|pdf
 type ReportHandler struct{ db *gorm.DB }
 
 func NewReportHandler(db *gorm.DB) *ReportHandler { return &ReportHandler{db: db} }

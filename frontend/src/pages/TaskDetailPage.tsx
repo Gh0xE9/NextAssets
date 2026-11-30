@@ -77,7 +77,6 @@ function SourceTasksTags({ tasks }: { tasks?: SourceTaskRef[] }) {
 
 const EMPTY = <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无数据")} />;
 
-/** task.params 可能是 JSON 字符串(后端 ScanTask.Params)或对象;解析失败时回退为空对象 */
 function parseTaskParams(raw: unknown): Record<string, unknown> {
   if (typeof raw === "string" && raw.trim()) {
     try {
@@ -86,7 +85,7 @@ function parseTaskParams(raw: unknown): Record<string, unknown> {
         return obj as Record<string, unknown>;
       }
     } catch {
-      /* 非法 JSON 时忽略,走顶层字段兜底 */
+      
     }
     return {};
   }
@@ -171,7 +170,7 @@ function TaskDetailPage() {
     loadVulns();
   }, [refresh, loadAssets, loadVulns]);
 
-  // 运行中每 5 秒自动轮询
+  
   const status = task?.status ?? "";
   const isRunning = ACTIVE_TASK_STATUS.includes(status);
   useEffect(() => {
@@ -184,7 +183,7 @@ function TaskDetailPage() {
     return () => clearInterval(timer);
   }, [isRunning, refresh, loadAssets, loadVulns]);
 
-  // 日志自动滚动到底部
+  
   useEffect(() => {
     if (tab === "logs" && logBoxRef.current) {
       logBoxRef.current.scrollTop = logBoxRef.current.scrollHeight;
@@ -285,7 +284,7 @@ title: $t("国家"),
 
   const percent = typeof task?.progress === "number" ? Math.min(100, Math.max(0, Math.round(task.progress))) : 0;
 
-  // 解析 task.params(JSON 字符串),端口/线程/超时/引擎等参数优先取自 params
+  
   const taskParams = useMemo(() => parseTaskParams(task?.params), [task?.params]);
 
   const paramValue = (key: string): unknown => {
@@ -342,7 +341,7 @@ title: $t("国家"),
       </div>
 
       <Spin spinning={loading}>
-        {/* 进度环 + 基本信息 */}
+        {}
         <Card size="small" variant="outlined" style={{ marginBottom: 16 }}>
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 24 }}>
             <div style={{ flex: "0 0 auto" }}>
@@ -396,7 +395,7 @@ title: $t("国家"),
                       try {
                         const arr = JSON.parse(t);
                         if (Array.isArray(arr)) return arr.join(", ");
-                      } catch (err) { /* 保留原文 */ }
+                      } catch (err) {  }
                       return t;
                     }
                     return "-";
@@ -439,7 +438,7 @@ title: $t("国家"),
           )}
         </Card>
 
-        {/* 资产/漏洞统计条 */}
+        {}
         <StatChips
           items={[
             { key: "assets", title: $t("发现资产"), value: assets.length, color: "#722ed1" },

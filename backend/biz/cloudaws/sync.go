@@ -14,7 +14,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// Setting keys.
 const (
 	KeyAccessKeyID     = "aws.access_key_id"
 	KeySecretAccessKey = "aws.secret_access_key"
@@ -23,8 +22,6 @@ const (
 	KeyIncludePrivate  = "aws.include_private"
 )
 
-// ConfigFromSettings reads the AWS settings (secrets are decrypted by
-// node.GetSetting).
 func ConfigFromSettings(db *gorm.DB) (Config, error) {
 	c := Config{
 		AccessKeyID:     node.GetSetting(db, KeyAccessKeyID),
@@ -45,7 +42,6 @@ func ConfigFromSettings(db *gorm.DB) (Config, error) {
 	return c, nil
 }
 
-// RegionResult is the per-region outcome of a sync.
 type RegionResult struct {
 	Region    string `json:"region"`
 	Instances int    `json:"instances"`
@@ -53,7 +49,6 @@ type RegionResult struct {
 	Error     string `json:"error,omitempty"`
 }
 
-// Result summarizes a sync run.
 type Result struct {
 	Regions []RegionResult `json:"regions"`
 	Found   int            `json:"found"`
@@ -61,9 +56,6 @@ type Result struct {
 	Updated int            `json:"updated"`
 }
 
-// Sync collects resources from every region and upserts them into assets.
-// Asset hashes use the same ip|domain key as scan results, so a later scan
-// of the same address enriches the same asset.
 func Sync(ctx context.Context, db *gorm.DB, newClient ClientFactory, regions []string, includePrivate bool, projectID *uint) (Result, error) {
 	var res Result
 	for _, region := range regions {
@@ -155,7 +147,7 @@ func upsert(db *gorm.DB, r Resource, projectID *uint) (bool, error) {
 		if existing.Context == "" || json.Unmarshal([]byte(existing.Context), &ctxMap) != nil {
 			upd["context"] = contextFor(r)
 		} else {
-			// keep scan results; only refresh the aws block
+			
 			ctxMap["aws"] = r
 			if _, ok := ctxMap["title"]; !ok {
 				ctxMap["title"] = r.Title()

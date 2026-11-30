@@ -2,7 +2,7 @@ import { Card, Typography } from "antd";
 import { ChangeHistoryTable } from "../components/ProjectMonitor";
 
 import { $t } from "../i18n";
-/** 全部项目的资产变化记录 */
+
 export default function AssetChangesPage() {
   return (
     <div>

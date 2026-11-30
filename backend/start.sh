@@ -2,7 +2,6 @@
 
 echo "Starting the NextAssets backend..."
 
-# check that the frontend files exist
 if [ ! -f "./dict/index.html" ]; then
     echo "Error: frontend files not found."
     echo "Make sure dict/index.html exists."
@@ -19,5 +18,4 @@ echo "Frontend files OK"
 echo "Frontend directory: ./dict/"
 echo "The server will start on http://localhost:8080"
 
-# start the backend
 go run main.go 

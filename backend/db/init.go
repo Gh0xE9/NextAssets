@@ -8,9 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// InitDatabase 初始化数据库，创建所有表结构和索引
 func InitDatabase(db *gorm.DB) error {
-	// 检查是否需要初始化
+	
 	if !needInitDatabase(db) {
 		log.Println("database already initialized; skipping")
 		return upgradeSchema(db)
@@ -18,7 +17,7 @@ func InitDatabase(db *gorm.DB) error {
 
 	log.Println("new database detected; initializing...")
 
-	// 自动迁移所有模型
+	
 	models := []interface{}{
 		&model.Asset{},
 		&model.SSLCert{},
@@ -34,7 +33,7 @@ func InitDatabase(db *gorm.DB) error {
 		log.Printf("table %T migrated", m)
 	}
 
-	// 创建tags表
+	
 	tagsTable := `CREATE TABLE IF NOT EXISTS tags (
 		id BIGSERIAL PRIMARY KEY,
 		name VARCHAR(100) NULL DEFAULT NULL,
@@ -46,12 +45,12 @@ func InitDatabase(db *gorm.DB) error {
 		return fmt.Errorf("failed to create the tags table: %v", err)
 	}
 
-	// tags表name唯一索引
+	
 	if err := db.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_name ON tags (name)").Error; err != nil {
 		return fmt.Errorf("failed to create the tags unique index: %v", err)
 	}
 
-	// 创建assets_tags表并加外键
+	
 	assetsTagsTable := `CREATE TABLE IF NOT EXISTS assets_tags (
 		id SERIAL PRIMARY KEY,
 		assets_id BIGINT NULL DEFAULT NULL,
@@ -64,7 +63,7 @@ func InitDatabase(db *gorm.DB) error {
 		return fmt.Errorf("failed to create the assets_tags table: %v", err)
 	}
 
-	// assets_tags表普通索引
+	
 	if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_assets_tags_assets_id ON assets_tags (assets_id)").Error; err != nil {
 		return fmt.Errorf("failed to create the assets_tags index: %v", err)
 	}
@@ -72,7 +71,7 @@ func InitDatabase(db *gorm.DB) error {
 		return fmt.Errorf("failed to create the assets_tags index: %v", err)
 	}
 
-	// 创建自定义索引（如果不存在）
+	
 	if err := createCustomIndexes(db); err != nil {
 		return fmt.Errorf("failed to create custom indexes: %v", err)
 	}
@@ -81,46 +80,44 @@ func InitDatabase(db *gorm.DB) error {
 	return nil
 }
 
-// needInitDatabase 检查是否需要初始化数据库
 func needInitDatabase(db *gorm.DB) bool {
-	// 检查assets表是否存在
+	
 	var count int64
 	err := db.Raw("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = CURRENT_SCHEMA() AND table_name = 'assets'").Scan(&count).Error
 
 	if err != nil {
 		log.Printf("error checking database tables: %v", err)
-		// 如果查询失败，假设需要初始化
+		
 		return true
 	}
 
-	// 如果assets表不存在，说明数据库是新的，需要初始化
+	
 	if count == 0 {
 		return true
 	}
 
-	// 检查assets表是否有数据（可选，用于判断是否为新数据库）
+	
 	var assetCount int64
 	err = db.Model(&model.Asset{}).Count(&assetCount).Error
 	if err != nil {
 		log.Printf("error checking the assets table: %v", err)
-		// 如果查询失败，假设表已存在，不需要初始化
+		
 		return false
 	}
 
-	// 如果assets表存在但没有数据，可以选择是否初始化
-	// 这里我们假设表存在就不需要初始化，即使没有数据
+	
+	
 	return false
 }
 
-// createCustomIndexes 创建自定义索引
 func createCustomIndexes(db *gorm.DB) error {
-	// 首先检查并创建ip_int生成列
+	
 	var columnExists int64
 	err := db.Raw("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = CURRENT_SCHEMA() AND table_name = 'assets' AND column_name = 'ip_int'").Scan(&columnExists).Error
 	if err != nil {
 		log.Printf("error checking the ip_int column: %v", err)
 	} else if columnExists == 0 {
-		// 创建ip_int生成列（PostgreSQL 12+，等价于MySQL的INET_ATON）
+		
 		alterSQL := "ALTER TABLE assets ADD COLUMN ip_int BIGINT GENERATED ALWAYS AS ((ip::inet - '0.0.0.0'::inet)) STORED"
 		if err := db.Exec(alterSQL).Error; err != nil {
 			log.Printf("failed to create the ip_int generated column: %v", err)
@@ -129,7 +126,7 @@ func createCustomIndexes(db *gorm.DB) error {
 		}
 	}
 
-	// 定义需要创建的索引
+	
 	indexes := []struct {
 		name string
 		sql  string
@@ -190,7 +187,7 @@ func createCustomIndexes(db *gorm.DB) error {
 			name: "idx_ip_int",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_ip_int ON assets (ip_int)",
 		},
-		// PostgreSQL不支持前缀索引（MySQL的 domain(10)），改用普通索引
+		
 		{
 			name: "idx_domain_prefix",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_domain_prefix ON assets (domain)",
@@ -211,7 +208,7 @@ func createCustomIndexes(db *gorm.DB) error {
 			name: "idx_create_time_id",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_create_time_id ON assets (create_time DESC, id DESC)",
 		},
-		// 新增统计查询优化索引
+		
 		{
 			name: "idx_ip_country_code",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_ip_country_code ON assets (ip, country_code)",
@@ -228,7 +225,7 @@ func createCustomIndexes(db *gorm.DB) error {
 			name: "idx_country_ip_status",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_country_ip_status ON assets (country, ip, status)",
 		},
-		// 新增高级优化索引
+		
 		{
 			name: "idx_ip_country_province",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_ip_country_province ON assets (ip, country, province)",
@@ -249,7 +246,7 @@ func createCustomIndexes(db *gorm.DB) error {
 			name: "idx_country_icon_country",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_country_icon_country ON assets (country_icon, country)",
 		},
-		// 覆盖索引优化
+		
 		{
 			name: "idx_cover_ip_country",
 			sql:  "CREATE INDEX IF NOT EXISTS idx_cover_ip_country ON assets (ip, country, country_code, country_icon)",
@@ -265,7 +262,7 @@ func createCustomIndexes(db *gorm.DB) error {
 	}
 
 	for _, idx := range indexes {
-		// IF NOT EXISTS 已在SQL中处理，直接创建
+		
 		if err := db.Exec(idx.sql).Error; err != nil {
 			log.Printf("failed to create index %s: %v", idx.name, err)
 		} else {
@@ -277,7 +274,6 @@ func createCustomIndexes(db *gorm.DB) error {
 	return nil
 }
 
-// CheckDatabaseConnection 检查数据库连接
 func CheckDatabaseConnection(db *gorm.DB) error {
 	sqlDB, err := db.DB()
 	if err != nil {
@@ -292,7 +288,6 @@ func CheckDatabaseConnection(db *gorm.DB) error {
 	return nil
 }
 
-// upgradeSchema 已有数据库的增量升级:只补充新增列,不改动已有数据
 func upgradeSchema(db *gorm.DB) error {
 	m := db.Migrator()
 	if !m.HasColumn(&model.Asset{}, "Note") {

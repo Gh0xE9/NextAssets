@@ -1,16 +1,13 @@
-
 import { $t } from "../i18n";
-// 资产目标智能解析：把用户粘贴的混合文本拆分为可下发的扫描目标。
-// 支持:IPv4、CIDR 网段(自动展开统计主机数)、域名、URL(规范化提取 host)。
 
 export type TargetKind = "ip" | "cidr" | "domain" | "url";
 
 export interface ParsedTarget {
   raw: string;
   kind: TargetKind;
-  value: string; // 规范化后的目标(下发给扫描器)
-  hosts?: number; // CIDR 展开后的主机数
-  invalid?: string; // 无法识别时的提示
+  value: string; 
+  hosts?: number; 
+  invalid?: string; 
 }
 
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
@@ -31,7 +28,6 @@ function cidrHosts(cidr: string): number | undefined {
   return 2 ** hostBits - 2;
 }
 
-/** 拆分并识别一段粘贴文本中的所有扫描目标 */
 export function parseTargets(text: string): ParsedTarget[] {
   const tokens = (text ?? "")
     .split(/[\n,;\s]+/)
@@ -42,7 +38,7 @@ export function parseTargets(text: string): ParsedTarget[] {
   const out: ParsedTarget[] = [];
 
   for (const raw of tokens) {
-    // URL:提取 host(域名或 IP),保留下发为纯 host,协议/路径交给 HTTP 探测
+    
     if (/^https?:\/\//i.test(raw)) {
       let host = "";
       try {
@@ -59,7 +55,7 @@ export function parseTargets(text: string): ParsedTarget[] {
       continue;
     }
 
-    // CIDR
+    
     if (raw.includes("/")) {
       const hosts = cidrHosts(raw);
       if (hosts !== undefined) {
@@ -72,7 +68,7 @@ export function parseTargets(text: string): ParsedTarget[] {
       continue;
     }
 
-    // IPv4
+    
     if (isIPv4(raw)) {
       if (seen.has(raw)) continue;
       seen.add(raw);
@@ -80,7 +76,7 @@ export function parseTargets(text: string): ParsedTarget[] {
       continue;
     }
 
-    // 域名
+    
     if (DOMAIN_RE.test(raw)) {
       if (seen.has(raw.toLowerCase())) continue;
       seen.add(raw.toLowerCase());
@@ -94,7 +90,6 @@ export function parseTargets(text: string): ParsedTarget[] {
   return out;
 }
 
-/** 解析结果摘要(用于输入框下方的实时预览) */
 export function summarizeTargets(parsed: ParsedTarget[]): {
   ips: number;
   cidrs: number;
@@ -119,7 +114,6 @@ export function summarizeTargets(parsed: ParsedTarget[]): {
   return { ips, cidrs, cidrHosts, domains, invalid, totalHosts: ips + cidrHosts + domains };
 }
 
-/** 提交时下发的目标列表(仅取有效目标) */
 export function validTargetValues(parsed: ParsedTarget[]): string[] {
   return parsed.filter((t) => !t.invalid).map((t) => t.value);
 }

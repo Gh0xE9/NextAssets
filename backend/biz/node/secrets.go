@@ -12,16 +12,14 @@ import (
 	"sync"
 )
 
-// SecretKeys are settings that hold credentials. The settings API never
-// returns their values, only whether they are set.
 var SecretKeys = map[string]bool{
 	"cloud.secret_id":  true,
 	"cloud.secret_key": true,
 	"ai.api_key":       true,
-	// AWS credentials are write-only as well
+	
 	"aws.access_key_id":     true,
 	"aws.secret_access_key": true,
-	// 机器人 Webhook 地址里带 access_token / key,同样只写不读
+	
 	"notify.dingtalk_webhook": true,
 	"notify.dingtalk_secret":  true,
 	"notify.feishu_webhook":   true,
@@ -31,8 +29,6 @@ var SecretKeys = map[string]bool{
 	"notify.webhook_secret":   true,
 }
 
-// encryptedKeys are additionally encrypted at rest when
-// NEXTASSETS_SECRET_KEY is configured.
 var encryptedKeys = map[string]bool{
 	"cloud.secret_id":  true,
 	"cloud.secret_key": true,
@@ -113,8 +109,6 @@ func decryptValue(key, v string) string {
 	return string(pt)
 }
 
-// MaskSecret renders a stored credential for display: "" when unset,
-// otherwise a fixed mask plus the last 4 characters.
 func MaskSecret(v string) string {
 	if v == "" {
 		return ""
@@ -126,7 +120,6 @@ func MaskSecret(v string) string {
 	return "********" + string(r[len(r)-4:])
 }
 
-// IsMasked reports whether a submitted value is the unchanged mask.
 func IsMasked(v string) bool {
 	return strings.HasPrefix(v, "********")
 }

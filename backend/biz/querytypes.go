@@ -7,18 +7,11 @@ import (
 	"unicode"
 )
 
-// 查询DSL条件结构体
-// 用于简单条件拼接
-// 复杂表达式用 Expr AST
-
 type QueryCond struct {
 	Field string
 	Op    string
 	Value string
 }
-
-// 复杂DSL表达式AST结构体
-// 用于递归生成SQL
 
 type Expr interface{}
 
@@ -33,14 +26,9 @@ type NotExpr struct {
 }
 type CondExpr struct {
 	Field string
-	Op    string      // =, !=, ~, IN, NOT IN, >, <, >=, <=
-	Value interface{} // string or []string
+	Op    string      
+	Value interface{} 
 }
-
-// Token类型
-
-// TokenType 定义
-// 用于DSL分词和解析
 
 type TokenType int
 
@@ -49,21 +37,21 @@ const (
 	TokenIdent
 	TokenString
 	TokenNumber
-	TokenLParen // (
-	TokenRParen // )
-	TokenComma  // ,
-	TokenAnd    // &&
-	TokenOr     // ||
-	TokenNot    // !
-	TokenEq     // =
-	TokenNeq    // !=
-	TokenLike   // ~
-	TokenIn     // IN
-	TokenNotIn  // NOT IN
-	TokenGt     // >
-	TokenLt     // <
-	TokenGte    // >=
-	TokenLte    // <=
+	TokenLParen 
+	TokenRParen 
+	TokenComma  
+	TokenAnd    
+	TokenOr     
+	TokenNot    
+	TokenEq     
+	TokenNeq    
+	TokenLike   
+	TokenIn     
+	TokenNotIn  
+	TokenGt     
+	TokenLt     
+	TokenGte    
+	TokenLte    
 )
 
 type Token struct {
@@ -71,7 +59,6 @@ type Token struct {
 	Value string
 }
 
-// TokenType转字符串
 func (tt TokenType) String() string {
 	switch tt {
 	case TokenEOF:
@@ -116,7 +103,6 @@ func (tt TokenType) String() string {
 	return "?"
 }
 
-// ParseQueryDSL 解析DSL字符串为简单条件数组
 func ParseQueryDSL(query string) ([]QueryCond, error) {
 	var conds []QueryCond
 	for _, part := range strings.Split(query, "&&") {
@@ -134,7 +120,6 @@ func ParseQueryDSL(query string) ([]QueryCond, error) {
 	return conds, nil
 }
 
-// Tokenizer 分词器
 func Tokenize(input string) ([]Token, error) {
 	runes := []rune(input)
 	var tokens []Token
@@ -151,7 +136,7 @@ func Tokenize(input string) ([]Token, error) {
 			break
 		}
 		ch := runes[i]
-		// 标点
+		
 		switch ch {
 		case '(':
 			tokens = append(tokens, Token{TokenLParen, "("})
@@ -166,7 +151,7 @@ func Tokenize(input string) ([]Token, error) {
 			i++
 			continue
 		}
-		// 双字符运算符
+		
 		if i+1 < len(runes) {
 			if runes[i] == '&' && runes[i+1] == '&' {
 				tokens = append(tokens, Token{TokenAnd, "&&"})
@@ -194,7 +179,7 @@ func Tokenize(input string) ([]Token, error) {
 				continue
 			}
 		}
-		// 单字符运算符
+		
 		if ch == '=' {
 			tokens = append(tokens, Token{TokenEq, "="})
 			i++
@@ -220,11 +205,11 @@ func Tokenize(input string) ([]Token, error) {
 			i++
 			continue
 		}
-		// 关键字IN/NOT IN
+		
 		if i+1 < len(runes) && (runes[i] == 'I' || runes[i] == 'i') && (runes[i+1] == 'N' || runes[i+1] == 'n') {
 			j := i + 2
 			if j < len(runes) && unicode.IsLetter(runes[j]) {
-				// 不是IN
+				
 			} else {
 				tokens = append(tokens, Token{TokenIn, "IN"})
 				i += 2
@@ -236,7 +221,7 @@ func Tokenize(input string) ([]Token, error) {
 			i += 6
 			continue
 		}
-		// 字符串
+		
 		if ch == '"' {
 			j := i + 1
 			for j < len(runes) && runes[j] != '"' {
@@ -255,7 +240,7 @@ func Tokenize(input string) ([]Token, error) {
 				return nil, fmt.Errorf("unterminated string")
 			}
 		}
-		// 标识符/字段
+		
 		if unicode.IsLetter(ch) || ch == '_' {
 			j := i + 1
 			for j < len(runes) && (unicode.IsLetter(runes[j]) || unicode.IsDigit(runes[j]) || runes[j] == '_' || runes[j] == '.') {
@@ -266,7 +251,7 @@ func Tokenize(input string) ([]Token, error) {
 			i = j
 			continue
 		}
-		// 数字
+		
 		if unicode.IsDigit(ch) {
 			j := i + 1
 			for j < len(runes) && unicode.IsDigit(runes[j]) {
@@ -283,9 +268,6 @@ func Tokenize(input string) ([]Token, error) {
 	return tokens, nil
 }
 
-// Parser 递归下降表达式解析器
-// 支持优先级：括号 > NOT > AND > OR
-// 支持 IN, NOT IN, !=, =, ~, >, <, >=, <=
 type parser struct {
 	tokens []Token
 	pos    int
@@ -312,15 +294,14 @@ func (p *parser) expect(tt TokenType) Token {
 	return tok
 }
 
-// ParseExpr 入口
 func ParseExpr(tokens []Token) (expr Expr, err error) {
-	// 空查询:返回 nil 表示不加条件
+	
 	if len(tokens) == 0 || (len(tokens) == 1 && tokens[0].Type == TokenEOF) {
 		return nil, nil
 	}
 	p := &parser{tokens: tokens}
 	defer func() {
-		// 语法错误必须返回错误,不能退化成「无条件」导致返回全部资产
+		
 		if r := recover(); r != nil {
 			expr = nil
 			err = QueryErrorf("query syntax error: %v", r)
@@ -333,7 +314,6 @@ func ParseExpr(tokens []Token) (expr Expr, err error) {
 	return expr, nil
 }
 
-// or_expr := and_expr { '||' and_expr }
 func (p *parser) parseOr() Expr {
 	left := p.parseAnd()
 	for p.peek().Type == TokenOr {
@@ -344,7 +324,6 @@ func (p *parser) parseOr() Expr {
 	return left
 }
 
-// and_expr := not_expr { '&&' not_expr }
 func (p *parser) parseAnd() Expr {
 	left := p.parseNot()
 	for p.peek().Type == TokenAnd {
@@ -355,7 +334,6 @@ func (p *parser) parseAnd() Expr {
 	return left
 }
 
-// not_expr := [ '!' ] primary
 func (p *parser) parseNot() Expr {
 	if p.peek().Type == TokenNot {
 		p.next()
@@ -364,7 +342,6 @@ func (p *parser) parseNot() Expr {
 	return p.parsePrimary()
 }
 
-// primary := '(' or_expr ')' | cond_expr
 func (p *parser) parsePrimary() Expr {
 	tok := p.peek()
 	if tok.Type == TokenLParen {
@@ -376,7 +353,6 @@ func (p *parser) parsePrimary() Expr {
 	return p.parseCond()
 }
 
-// cond_expr := ident op value | ident IN (value,...) | ident NOT IN (value,...)
 func (p *parser) parseCond() Expr {
 	field := p.expect(TokenIdent).Value
 	tok := p.peek()
@@ -421,7 +397,7 @@ func (p *parser) parseCond() Expr {
 		default:
 			panic("unknown operator: " + tok.Value)
 		}
-		// 支持字符串或数字
+		
 		valTok := p.next()
 		if valTok.Type == TokenString || valTok.Type == TokenNumber {
 			val = valTok.Value
@@ -432,23 +408,19 @@ func (p *parser) parseCond() Expr {
 	return &CondExpr{Field: field, Op: op, Value: val}
 }
 
-// assetColumns assets 表上可直接查询的列
 var assetColumns = map[string]bool{
 	"id": true, "ip": true, "domain": true, "status": true, "hash": true, "tags": true,
 	"create_time": true, "update_time": true, "country_code": true, "province": true, "country": true,
 }
 
-// dslAliasFields DSL 中带点号的内置字段(映射到 context JSON)
 var dslAliasFields = map[string]bool{"ip.port": true, "web.title": true, "web.similar_icon": true}
 
 var contextKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 
-// IsContextField 字段是否落在 context JSON 上(需要限制分页量)
 func IsContextField(field string) bool {
 	return !assetColumns[field]
 }
 
-// IsSafeQuery 校验查询字段:列名、内置别名或合法的 context 键;拒绝空条件
 func IsSafeQuery(conds []QueryCond) bool {
 	for _, cond := range conds {
 		if cond.Field == "" {
@@ -460,9 +432,6 @@ func IsSafeQuery(conds []QueryCond) bool {
 	}
 	return true
 }
-
-// 区域树结构体
-// 用于资产统计和地理分布
 
 type RegionNode struct {
 	Id       string        `json:"id"`
@@ -546,7 +515,6 @@ type Activity struct {
 	IP     string `json:"ip"`
 }
 
-// QueryError DSL 语法/字段错误(返回 400,而不是 500)
 type QueryError struct{ Msg string }
 
 func (e *QueryError) Error() string { return e.Msg }

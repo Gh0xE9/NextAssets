@@ -1,18 +1,5 @@
 package scanner
 
-// Passive web checks that run after the "/" probe of a confirmed web service:
-//
-//   - directory scan: a small built-in list of common, well-known paths,
-//     rate-limited, GET only, status/length/title recorded (no bodies kept)
-//   - crawler: same-origin links only, bounded depth and page count
-//   - CORS: one GET per Origin, only the response headers are inspected
-//   - source maps: JS files are checked for a SourceMap header or a
-//     sourceMappingURL comment; a found map is only listed (file count and
-//     the first source names), never reconstructed
-//
-// Nothing here sends payloads, guesses credentials or leaves the
-// scheme://host:port that the operator put in the task.
-
 import (
 	"context"
 	"encoding/json"
@@ -25,8 +12,6 @@ import (
 	"time"
 )
 
-// WebDeepResult is stored in the asset context under the keys below and
-// split into its own table by the platform.
 type WebDeepResult struct {
 	Dirs       []DirHit       `json:"dirscan,omitempty"`
 	Pages      []SpiderPage   `json:"spider,omitempty"`
@@ -68,13 +53,12 @@ type CORSCheck struct {
 type SourceMapHit struct {
 	URL         string   `json:"url"`
 	SourceJSURL string   `json:"source_js_url"`
-	Via         string   `json:"via"` // header | comment | suffix
+	Via         string   `json:"via"` 
 	Length      int      `json:"response_length"`
 	SourceCount int      `json:"source_count"`
 	Sources     []string `json:"sources,omitempty"`
 }
 
-// DirWordlist is intentionally short: common, public, well-known paths.
 var DirWordlist = []string{
 	"robots.txt", "sitemap.xml", "humans.txt", ".well-known/security.txt",
 	"favicon.ico", "crossdomain.xml",
@@ -91,7 +75,7 @@ const (
 	deepMaxPages    = 30
 	deepMaxDepth    = 2
 	deepMaxJS       = 15
-	deepMinInterval = 150 * time.Millisecond // <= ~6.6 req/s per web service
+	deepMinInterval = 150 * time.Millisecond 
 	deepBodyLimit   = 512 << 10
 )
 
@@ -193,9 +177,6 @@ func pageTitle(b []byte) string {
 	return ""
 }
 
-// RunWebDeep runs the passive checks against base ("scheme://host:port").
-// jsSeed are script URLs already seen on "/". dirScan/crawl gate the two
-// request-heavy checks; CORS and source map detection always run.
 func RunWebDeep(ctx context.Context, hc *http.Client, base, vhost string, jsSeed []string, dirScan, crawl bool) *WebDeepResult {
 	bu, err := url.Parse(base)
 	if err != nil {
@@ -237,8 +218,6 @@ func RunWebDeep(ctx context.Context, hc *http.Client, base, vhost string, jsSeed
 
 func (r *deepRunner) root() string { return strings.TrimRight(r.base.String(), "/") }
 
-// cors sends two GETs to "/" with a foreign Origin and with "null" and
-// classifies the CORS response headers.
 func (r *deepRunner) cors() []CORSCheck {
 	target := r.root() + "/"
 	var out []CORSCheck
@@ -258,7 +237,7 @@ func (r *deepRunner) cors() []CORSCheck {
 		creds := strings.EqualFold(strings.TrimSpace(c.AllowCredentials), "true")
 		switch {
 		case c.AllowOrigin == "":
-			// no CORS for this origin: nothing to record beyond the check
+			
 		case c.AllowOrigin == "null" && origin == "null" && creds:
 			c.Misconfigured, c.Severity = true, "中"
 			c.Reason = "The server accepts Origin: null with credentials allowed; sandboxed iframes or local file pages can read signed-in users' responses."
@@ -281,7 +260,7 @@ func (r *deepRunner) cors() []CORSCheck {
 
 func (r *deepRunner) dirScan() []DirHit {
 	root := r.root()
-	// soft-404 baseline: a random path that should not exist
+	
 	base404, _ := r.get(root+"/nextassets-404-check-"+fmt.Sprint(time.Now().UnixNano()%1e9), nil, false)
 	var out []DirHit
 	for _, p := range DirWordlist {
@@ -296,7 +275,7 @@ func (r *deepRunner) dirScan() []DirHit {
 			continue
 		}
 		if base404 != nil && f.status == base404.status && base404.status != 404 && absDiff(f.length, base404.length) < 32 {
-			continue // catch-all page
+			continue 
 		}
 		h := DirHit{URL: root + "/" + p, StatusCode: f.status, Length: f.length, ContentType: f.ctype, Location: f.loc}
 		if strings.Contains(strings.ToLower(f.ctype), "html") {
@@ -387,7 +366,6 @@ func partialSources(b []byte) []string {
 	return out
 }
 
-// SensitivePaths are wordlist entries whose plain accessibility is a finding.
 var SensitivePaths = map[string]string{
 	".git/HEAD": "Git repository metadata", ".svn/entries": "SVN metadata", ".DS_Store": "macOS directory index file",
 	".env": "Environment file", "WEB-INF/web.xml": "Java web deployment descriptor", "phpinfo.php": "phpinfo page",
@@ -447,7 +425,7 @@ func (r *deepRunner) sourceMaps(jsList []string) []SourceMapHit {
 				Sources []string `json:"sources"`
 			}
 			if json.Unmarshal(mf.body, &sm) != nil {
-				// large maps are truncated at deepBodyLimit; "sources" comes first
+				
 				sm.Sources = partialSources(mf.body)
 			}
 			if len(sm.Sources) == 0 {

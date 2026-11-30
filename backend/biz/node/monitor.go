@@ -1,13 +1,5 @@
 package node
 
-// 资产变化监控
-//
-//   - 入库时:已有资产标题变化 → title_change;离线资产再次出现 → online;
-//     项目已有基线(此前有已完成任务)时,项目中首次出现的资产 → new_port
-//   - 任务完成时:项目内、目标与端口范围都被本任务覆盖、但本任务没扫到的在线资产 → offline(资产置为离线)
-//   - 有变化且开启通知时,推送到钉钉 / 飞书 / 企业微信 / Webhook
-//   - 项目可开启定时复扫:到期自动按项目监控目标下发任务
-
 import (
 	"encoding/json"
 	"fmt"
@@ -21,7 +13,6 @@ import (
 	"gorm.io/gorm"
 )
 
-// AssetChange 资产变化记录
 type AssetChange struct {
 	ID         uint      `json:"id" gorm:"primaryKey;autoIncrement"`
 	ProjectID  *uint     `json:"project_id" gorm:"index"`
@@ -38,13 +29,11 @@ type AssetChange struct {
 
 func (AssetChange) TableName() string { return "asset_changes" }
 
-// ChangeTypeLabels change type labels per language (zh / en)
 var ChangeTypeLabels = map[string]map[string]string{
 	"zh": {"new_port": "新增端口", "offline": "资产下线", "online": "资产恢复", "title_change": "标题变化"},
 	"en": {"new_port": "New port", "offline": "Asset offline", "online": "Asset back online", "title_change": "Title changed"},
 }
 
-// changeLabel returns the label of a change type in the given language (falls back to English)
 func ChangeLabel(lang, k string) string {
 	if m, ok := ChangeTypeLabels[lang]; ok {
 		if v, ok := m[k]; ok {
@@ -80,14 +69,12 @@ func (c assetCtx) port() int {
 	return 0
 }
 
-// projectHasBaseline 项目在本任务之前已有完成的任务
 func projectHasBaseline(db *gorm.DB, projectID uint, taskID uint) bool {
 	var n int64
 	db.Model(&ScanTask{}).Where("project_id = ? AND id <> ? AND status = ?", projectID, taskID, "completed").Count(&n)
 	return n > 0
 }
 
-// recordIngestChanges 资产入库时检测变化(existing 为入库前的旧记录,nil 表示新资产)
 func recordIngestChanges(db *gorm.DB, taskID uint, existing *model.Asset, asset *model.Asset) {
 	pid := taskProjectID(db, taskID)
 	nc := parseAssetCtx(asset.Context)
@@ -108,7 +95,7 @@ func recordIngestChanges(db *gorm.DB, taskID uint, existing *model.Asset, asset 
 	if pid == nil || !projectHasBaseline(db, *pid, taskID) {
 		return
 	}
-	// 项目中首次出现(此前没有任何本项目任务扫到过)
+	
 	var seen int64
 	db.Model(&AssetTask{}).Where("asset_id = ? AND project_id = ? AND task_id <> ?", asset.ID, *pid, taskID).Count(&seen)
 	if seen == 0 {
@@ -119,7 +106,6 @@ func recordIngestChanges(db *gorm.DB, taskID uint, existing *model.Asset, asset 
 	}
 }
 
-// ParsePortSpec 解析 "80,443,8000-8100" 为端口集合
 func ParsePortSpec(spec string) map[int]bool {
 	out := map[int]bool{}
 	for _, part := range strings.Split(strings.ReplaceAll(spec, " ", ""), ",") {
@@ -188,7 +174,6 @@ func (ts targetSet) covers(ip, domain string) bool {
 	return false
 }
 
-// detectOffline 任务完成后:覆盖范围内、此前在线、本次未扫到的资产 → 下线
 func detectOffline(db *gorm.DB, taskID uint) int {
 	var t ScanTask
 	if err := db.First(&t, taskID).Error; err != nil || t.ProjectID == nil {
@@ -201,7 +186,7 @@ func detectOffline(db *gorm.DB, taskID uint) int {
 	_ = json.Unmarshal([]byte(t.Params), &params)
 	ports := ParsePortSpec(params.Ports)
 	if len(ports) == 0 {
-		return 0 // 未指定端口时无法确定覆盖范围
+		return 0 
 	}
 	var targets []string
 	_ = json.Unmarshal([]byte(t.Targets), &targets)
@@ -225,7 +210,6 @@ func detectOffline(db *gorm.DB, taskID uint) int {
 	return n
 }
 
-// onTaskCompleted 任务完成后的变化检测与通知
 func onTaskCompleted(db *gorm.DB, taskID uint) {
 	detectOffline(db, taskID)
 	var changes []AssetChange
@@ -269,16 +253,12 @@ func summarizeChanges(lang string, changes []AssetChange) string {
 	return strings.Join(parts, sep)
 }
 
-// ---------- 定时复扫 ----------
-
-// MonitorTargets 解析项目监控目标
 func (p *Project) Targets() []string {
 	var out []string
 	_ = json.Unmarshal([]byte(p.MonitorTargets), &out)
 	return out
 }
 
-// RunProjectMonitor 立即按项目监控配置下发一次复扫
 func (pub *Publisher) RunProjectMonitor(projectID uint) ([]*ScanTask, error) {
 	var p Project
 	if err := pub.db.First(&p, projectID).Error; err != nil {
@@ -325,7 +305,6 @@ func (pub *Publisher) RunProjectMonitor(projectID uint) ([]*ScanTask, error) {
 	return tasks, err
 }
 
-// runMonitors 到期项目自动复扫(同一项目上一轮复扫未结束时顺延)
 func runMonitors(db *gorm.DB, pub *Publisher) {
 	var due []Project
 	db.Where("monitor_enabled = ? AND monitor_next_run IS NOT NULL AND monitor_next_run <= ?", true, time.Now()).Limit(10).Find(&due)
@@ -345,5 +324,4 @@ func runMonitors(db *gorm.DB, pub *Publisher) {
 	}
 }
 
-// ACTIVE_STATUSES 未结束的任务状态
 var ACTIVE_STATUSES = []string{"pending", "dispatched", "running", "paused", "interrupted", "retry_wait"}

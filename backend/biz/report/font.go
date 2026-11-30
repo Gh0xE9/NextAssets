@@ -10,9 +10,6 @@ import (
 	"sync"
 )
 
-// PDF 需要一个包含中文字形的 TrueType 字体。查找顺序:
-// 环境变量 NEXTASSETS_PDF_FONT(.ttf 或 .ttc)→ 常见系统字体路径。
-// Docker 镜像安装了 font-wqy-zenhei。CFF 轮廓的 OTF(如 Noto CJK)不受支持。
 var fontCandidates = []string{
 	"/usr/share/fonts/wqy-zenhei/wqy-zenhei.ttc",
 	"/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
@@ -32,7 +29,6 @@ var (
 	fontErr  error
 )
 
-// LoadCJKFont 返回 TTF 字体数据(TTC 时抽取第一个字体)
 func LoadCJKFont() ([]byte, string, error) {
 	fontOnce.Do(func() {
 		var tried []string
@@ -62,7 +58,6 @@ func LoadCJKFont() ([]byte, string, error) {
 	return fontData, fontPath, fontErr
 }
 
-// toTTF 校验 TrueType 轮廓;TTC 抽取第 0 个字体为独立 TTF
 func toTTF(b []byte) ([]byte, error) {
 	if len(b) < 12 {
 		return nil, errors.New("file too small")
