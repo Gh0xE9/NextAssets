@@ -240,7 +240,7 @@ function App() {
           <div className="page-wrapper">
             <Suspense
               fallback={
-                <div style={{ padding: 16 }}>
+                <div className="page-fill" style={{ padding: 8 }}>
                   <Skeleton active paragraph={{ rows: 8 }} />
                 </div>
               }
@@ -269,12 +269,14 @@ function App() {
                 <Route
                   path="*"
                   element={
-                    <Result
-                      status="404"
-                      title={$t("页面不存在")}
-                      subTitle={$t("您访问的页面不存在或已被移动。")}
-                      extra={<Link to="/"><Button type="primary">{$t("返回首页")}</Button></Link>}
-                    />
+                    <div className="page-fill page-center">
+                      <Result
+                        status="404"
+                        title={$t("页面不存在")}
+                        subTitle={$t("您访问的页面不存在或已被移动。")}
+                        extra={<Link to="/"><Button type="primary">{$t("返回首页")}</Button></Link>}
+                      />
+                    </div>
                   }
                 />
               </Routes>

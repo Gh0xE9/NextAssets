@@ -974,6 +974,8 @@
  "国家/地区": "Countries / regions",
  "离线资产": "Inactive assets",
  "无法加载首页数据": "Failed to load the dashboard",
- "腾讯云与 AWS 弹性扫描节点一键拉起与销毁": "One-click creation and removal of Tencent Cloud and AWS elastic scanner nodes"
-
+ "腾讯云与 AWS 弹性扫描节点一键拉起与销毁": "One-click creation and removal of Tencent Cloud and AWS elastic scanner nodes",
+ "1-1024 + 常见端口": "1-1024 + common ports",
+ "（共 {0} 个端口）": "({0} ports)",
+ "导出失败：服务器没有返回文件": "Export failed: the server did not return a file"
 }

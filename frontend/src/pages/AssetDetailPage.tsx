@@ -11,8 +11,6 @@ import {
   Space,
   Spin,
   Empty,
-  Row,
-  Col,
   Divider,
   Timeline,
   Alert,
@@ -218,14 +216,18 @@ function AssetDetailPage() {
 
   if (loading) {
     return (
-      <div style={{ textAlign: "center", padding: 50 }}>
+      <div className="page-fill page-center">
         <Spin size="large" />
       </div>
     );
   }
 
   if (!asset) {
-    return <Empty description={$t("资产不存在")} />;
+    return (
+      <div className="page-fill page-center">
+        <Empty description={$t("资产不存在")} />
+      </div>
+    );
   }
 
   const latestSnapshot = snapshots[0]?.data || {};
@@ -271,8 +273,8 @@ function AssetDetailPage() {
     org.toLowerCase().includes("cloudflare");
 
   return (
-    <div style={{ height: "calc(100vh - 112px)", minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <div style={{ flex: "0 0 auto", marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+    <div className="page-fill asset-detail-page">
+      <div className="page-toolbar">
         <Space>
           <Link to="/assets">
             <Button type="link" icon={<ArrowLeftOutlined />}>{$t("返回列表")}</Button>
@@ -296,16 +298,9 @@ function AssetDetailPage() {
       <div
         ref={layoutRef}
         className="asset-detail-layout"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          display: "flex",
-          overflow: "hidden",
-          alignItems: "stretch",
-        }}
       >
         {!leftCollapsed ? (
-        <div style={{ width: leftPanelWidth, minWidth: leftPanelWidth, maxWidth: leftPanelWidth, height: "100%", overflow: "auto", paddingRight: 12, flex: "0 0 auto" }}>
+        <div className="asset-detail-left" style={{ width: leftPanelWidth, minWidth: leftPanelWidth, maxWidth: leftPanelWidth }}>
           {asset.note && (
             <Card size="small" title={$t("备注")} style={{ marginBottom: 16 }} extra={<a onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>{$t("编辑")}</a>}>
               <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{asset.note}</div>
@@ -409,41 +404,42 @@ function AssetDetailPage() {
             </Descriptions>
           </Card>
 
-          <Card title={$t("扫描状况概览")} style={{ marginBottom: 16 }}>
-            <Descriptions column={1} size="small">
-              <Descriptions.Item label={$t("API端点")}><Badge count={apiEndpoints.length} showZero /></Descriptions.Item>
-              <Descriptions.Item label={$t("敏感信息")}><Badge count={sensitiveInfos.length} showZero /></Descriptions.Item>
-              <Descriptions.Item label={$t("JS端点")}><Badge count={jsEndpoints.length} showZero /></Descriptions.Item>
-              <Descriptions.Item label={$t("目录扫描")}><Badge count={directoryScans.length} showZero /></Descriptions.Item>
-              <Descriptions.Item label={$t("指纹")}><Badge count={fingerprints.length} showZero /></Descriptions.Item>
-              <Descriptions.Item label={$t("爬虫")}><Badge count={spiderResults.length} showZero /></Descriptions.Item>
-              <Descriptions.Item label="CORS"><Badge count={corsResults.length} showZero /></Descriptions.Item>
-              <Descriptions.Item label="JS Source Map"><Badge count={jsSourceMaps.length} showZero /></Descriptions.Item>
-            </Descriptions>
+          <Card title={$t("扫描状况概览")} className="page-fill-card">
+            <div className="scan-overview-list">
+              {[
+                { key: "api", label: $t("API端点"), count: apiEndpoints.length },
+                { key: "sensitive", label: $t("敏感信息"), count: sensitiveInfos.length },
+                { key: "js", label: $t("JS端点"), count: jsEndpoints.length },
+                { key: "dir", label: $t("目录扫描"), count: directoryScans.length },
+                { key: "fp", label: $t("指纹"), count: fingerprints.length },
+                { key: "spider", label: $t("爬虫"), count: spiderResults.length },
+                { key: "cors", label: "CORS", count: corsResults.length },
+                { key: "sourcemap", label: "JS Source Map", count: jsSourceMaps.length },
+              ].map((item) => {
+                const corsVulnerable = item.key === "cors" && corsResults.some((c) => c.is_vulnerable);
+                const corsOk = item.key === "cors" && item.count > 0 && !corsVulnerable;
+                const color = item.count === 0 ? "#bfbfbf" : corsOk ? "#52c41a" : corsVulnerable ? "#ff4d4f" : "#1677ff";
+                return (
+                <div key={item.key} className="scan-overview-item">
+                  <span className="scan-overview-label">{item.label}</span>
+                  <Badge count={item.count} showZero overflowCount={999} color={color} />
+                </div>
+                );
+              })}
+            </div>
           </Card>
         </div>
         ) : null}
         <div
-          style={{
-            width: 18,
-            minWidth: 18,
-            maxWidth: 18,
-            display: "flex",
-            justifyContent: "center",
-            alignItems: "center",
-            minHeight: 0,
-            height: "100%",
-            flex: "0 0 auto",
-            cursor: leftCollapsed ? "default" : "col-resize",
-            position: "relative",
-          }}
+          className="asset-detail-resizer"
+          style={{ cursor: leftCollapsed ? "default" : "col-resize" }}
           onMouseDown={(event) => {
             if (leftCollapsed) return;
             event.preventDefault();
             setIsDraggingLeftPanel(true);
           }}
         >
-          <div style={{ width: 1, height: "100%", background: "#e2e8f0" }} />
+          <div className="asset-detail-resizer-line" />
           <Button
             shape="circle"
             type="default"
@@ -464,10 +460,8 @@ function AssetDetailPage() {
             }}
           />
         </div>
-        <div style={{ flex: 1, minWidth: 0, height: "100%", display: "flex", flexDirection: "column", overflow: "hidden", paddingLeft: 12 }}>
-                  <Row gutter={16} style={{ minHeight: 0 }}>
-        <Col xs={24} lg={24} style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-          <Card title={$t("响应信息")} style={{ marginBottom: 16 }}>
+        <div className="asset-detail-right">
+          <Card title={$t("响应信息")} className="asset-response-card">
             <Tabs 
               activeKey={activeTab} 
               onChange={(key) => setActiveTab(key as string)} 
@@ -479,7 +473,7 @@ function AssetDetailPage() {
                   children: fullResponse ? (
                     <div style={{ position: 'relative' }}>
                       <Paragraph>
-                        <pre style={{ background: "#f5f5f5", padding: 12, borderRadius: 4, fontSize: 11, maxHeight: 300, overflow: 'auto' }}>
+                        <pre style={{ background: "#f5f5f5", padding: 12, borderRadius: 4, fontSize: 11, overflow: "auto" }}>
                           {fullResponse}
                         </pre>
                       </Paragraph>
@@ -531,23 +525,21 @@ function AssetDetailPage() {
               ]} 
             />
           </Card>
-          <Card 
-            title={$t("扫描结果")} 
-            style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}
-            styles={{ body: { flex: 1, overflow: "hidden", display: "flex", flexDirection: "column", padding: "0 16px" } }}
+          <Card
+            title={$t("扫描结果")}
+            className="page-fill-card asset-scan-card"
+            styles={{ body: { padding: "0 16px 16px", overflow: "hidden", display: "flex", flexDirection: "column" } }}
           >
             <Tabs
               defaultActiveKey="api"
               type="card"
-              style={{ height: "100%", display: "flex", flexDirection: "column" }}
-              
-              className="custom-scan-tabs"
+              className="custom-scan-tabs fill-tabs"
               items={[
                 {
                   key: "api",
                   label: <>{$t("API端点")} <Badge count={apiEndpoints.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       {}
                       <Space style={{ marginBottom: 12 }}>
                         <span>{$t("状态码：")}</span>
@@ -661,7 +653,7 @@ function AssetDetailPage() {
                   key: "sensitive",
                   label: <>{$t("敏感信息")} <Badge count={sensitiveInfos.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       {sensitiveInfoProgress && (
                         <div style={{ marginBottom: 16 }}><Progress percent={Math.round((sensitiveInfoProgress.current / (sensitiveInfoProgress.total || 1)) * 100)} size="small" /></div>
                       )}
@@ -697,7 +689,7 @@ function AssetDetailPage() {
                   key: "js",
                   label: <>{$t("JS端点")} <Badge count={jsEndpoints.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       {jsIntel ? (
                         <Alert
                           type="info"
@@ -779,7 +771,7 @@ function AssetDetailPage() {
                   key: "directory",
                   label: <>{$t("目录扫描")} <Badge count={directoryScans.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       <Space style={{ marginBottom: 12 }}>
                         <span>{$t("状态码：")}</span>
                         <Select value={directoryScanFilter} onChange={setDirectoryScanFilter} style={{ width: 120 }}
@@ -804,7 +796,7 @@ function AssetDetailPage() {
                   key: "spider",
                   label: <>{$t("爬虫")} <Badge count={spiderResults.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{$t("同源爬取,最多 2 层 / 30 页,不跟随外部链接")}</Text>
                       <Table
                         dataSource={spiderResults} rowKey="id" size="small" pagination={{ pageSize: 20 }}
@@ -825,7 +817,7 @@ function AssetDetailPage() {
                   key: "cors",
                   label: <>CORS <Badge count={corsResults.filter((c) => c.is_vulnerable).length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{$t("发送带外部 Origin 与 null Origin 的 GET 请求,只检查响应头")}</Text>
                       <Table
                         dataSource={corsResults} rowKey="id" size="small" pagination={false}
@@ -846,7 +838,7 @@ function AssetDetailPage() {
                   key: "sourcemap",
                   label: <>Source Map <Badge count={jsSourceMaps.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{$t("检查同源 JS 的 SourceMap 响应头、sourceMappingURL 注释与 .map 后缀,仅列出源文件名,不还原源码")}</Text>
                       <Table
                         dataSource={jsSourceMaps} rowKey="id" size="small" pagination={false}
@@ -867,7 +859,7 @@ function AssetDetailPage() {
                   key: "fingerprint",
                   label: <>{$t("指纹")} <Badge count={fingerprints.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       {fingerprints.length === 0 && <Empty description={$t("暂无指纹数据")} />}
                       {fingerprints.map(fp => (
                         <Card key={fp.id} size="small" style={{ marginBottom: 8 }}>
@@ -881,7 +873,7 @@ function AssetDetailPage() {
                   key: "changes",
                   label: <>{$t("变更")} <Badge count={changes.length} size="small" /></>,
                   children: (
-                    <div style={{ height: "100%", overflowY: "auto", paddingTop: 16 }}>
+                    <div className="scan-tab-body">
                       <Timeline>
                         {changes.map(c => {
                           const color = { new_port: "green", offline: "red", online: "cyan", title_change: "orange" }[c.change_type] ?? "blue";
@@ -905,8 +897,6 @@ function AssetDetailPage() {
               ].filter((t) => !(t.key === "changes" && changes.length === 0))}
             />
           </Card>
-        </Col>
-                  </Row>
         </div>
       </div>
       <Modal

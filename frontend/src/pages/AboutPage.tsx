@@ -20,7 +20,7 @@ export default function AboutPage() {
   }, []);
 
   return (
-    <div style={{ maxWidth: 1080, margin: "0 auto" }}>
+    <div className="page-fill page-fill-scroll about-page-inner" style={{ maxWidth: 1080, margin: "0 auto" }}>
       <Card
         style={{
           borderRadius: 12,

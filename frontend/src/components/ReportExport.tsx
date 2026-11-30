@@ -25,8 +25,23 @@ export default function ReportExportButton({ scope, id, size }: { scope: "projec
     const hide = message.loading($t("正在生成报告…"), 0);
     try {
       const res = await api.get<Blob>(base, { params: { format, lang }, responseType: "blob", timeout: 180000, headers: { "X-Silent": "1" } });
+      const blob = res.data;
+      const contentType = String(res.headers["content-type"] ?? blob?.type ?? "");
+      if (!(blob instanceof Blob) || blob.size === 0) {
+        throw new Error($t("导出失败：服务器没有返回文件"));
+      }
+      if (contentType.includes("application/json") || contentType.includes("text/plain") || contentType.includes("text/html")) {
+        let msg = $t("导出失败");
+        try {
+          const parsed = JSON.parse(await blob.text()) as { error?: string; message?: string };
+          msg = parsed.error || parsed.message || msg;
+        } catch {
+          
+        }
+        throw new Error(msg);
+      }
       const name = fileNameFrom(res.headers["content-disposition"] as string | undefined, `NextAssets_report.${format}`);
-      const url = URL.createObjectURL(res.data);
+      const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = name;
@@ -37,13 +52,17 @@ export default function ReportExportButton({ scope, id, size }: { scope: "projec
       message.success($t("已导出 {0}", name));
     } catch (err) {
       let msg = $t("导出失败");
-      const data = (err as { response?: { data?: Blob } }).response?.data;
+      const data = (err as { response?: { data?: Blob | { error?: string; message?: string } }; message?: string }).response?.data;
       if (data instanceof Blob) {
         try {
           msg = JSON.parse(await data.text()).error || msg;
         } catch {
           
         }
+      } else if (data && typeof data === "object") {
+        msg = data.error || data.message || msg;
+      } else if ((err as { message?: string }).message) {
+        msg = (err as { message: string }).message;
       }
       message.error(msg);
     } finally {
@@ -55,6 +74,7 @@ export default function ReportExportButton({ scope, id, size }: { scope: "projec
   return (
     <Dropdown
       trigger={["click"]}
+      getPopupContainer={() => document.body}
       menu={{
         items: [
           { key: "xlsx", icon: <FileExcelOutlined style={{ color: "#16a34a" }} />, label: $t("导出 Excel(.xlsx)") },

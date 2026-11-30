@@ -21,11 +21,11 @@ export default function StatChips({
   if (!Array.isArray(items) || items.length === 0) return null;
   return (
     <div
+      className="stat-chips"
       style={{
         display: "flex",
         flexWrap: "wrap",
         gap: 16,
-        marginBottom: 16,
         width: "100%",
       }}
     >

@@ -457,8 +457,10 @@ export function countryLabel(country?: string | null): string {
 }
 
 export function assetFirstSeen(a: DistAsset): string | null {
-  if (a.first_seen) return a.first_seen;
+  const direct = a.first_seen ?? a.first_seen_at ?? a.create_time;
+  if (typeof direct === "string" && direct) return direct;
   const times = (a.source_tasks ?? []).map((t) => t.first_seen).filter(Boolean) as string[];
   if (times.length) return times.sort()[0];
-  return (a.create_time as string | undefined) ?? null;
+  const fallback = a.last_seen ?? a.last_seen_at;
+  return typeof fallback === "string" && fallback ? fallback : null;
 }

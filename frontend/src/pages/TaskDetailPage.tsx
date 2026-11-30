@@ -10,6 +10,7 @@ import {
   Spin,
   Table,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
 import { ReloadOutlined, ThunderboltOutlined } from "@ant-design/icons";
@@ -28,6 +29,8 @@ import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../comp
 import ReportExportButton from "../components/ReportExport";
 import { $t, $td } from "../i18n";
 import { formatDateTime } from "../utils/format";
+import { summarizePortList } from "../utils/ports";
+import EllipsisText from "../components/EllipsisText";
 const { Text } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
@@ -197,15 +200,20 @@ function TaskDetailPage() {
       dataIndex: "ip",
       key: "ip",
       width: 160,
-      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
+      ellipsis: { showTitle: false },
+      render: (v?: string | null, r?: DistAsset) => (
+        <EllipsisText value={v} to={r?.id != null ? `/assets/${r.id}` : undefined} />
+      ),
     },
     {
       title: $t("域名"),
       dataIndex: "domain",
       key: "domain",
       width: 220,
-      ellipsis: true,
-      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
+      ellipsis: { showTitle: false },
+      render: (v?: string | null, r?: DistAsset) => (
+        <EllipsisText value={v} to={r?.id != null ? `/assets/${r.id}` : undefined} />
+      ),
     },
     {
       title: $t("端口 / 服务"),
@@ -220,8 +228,8 @@ function TaskDetailPage() {
       title: $t("标题"),
       key: "brief_title",
       width: 200,
-      ellipsis: true,
-      render: (_: unknown, r: DistAsset) => assetBrief(r).title || <Text type="secondary">-</Text>,
+      ellipsis: { showTitle: false },
+      render: (_: unknown, r: DistAsset) => <EllipsisText value={assetBrief(r).title} />,
     },
     {
 title: $t("国家"),
@@ -312,18 +320,11 @@ title: $t("国家"),
   const summaryEntries: Array<[string, unknown]> =
     summary && typeof summary === "object" ? Object.entries(summary) : [];
 
+  const portsSummary = summarizePortList(paramText("ports") === "-" ? "" : paramText("ports"));
+
   return (
-    <div style={{ width: "100%", minWidth: 0 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: 16,
-          flexWrap: "wrap",
-          gap: 12,
-        }}
-      >
+    <div className="page-fill">
+      <div className="page-toolbar">
         <Space align="center" size={8} wrap>
           <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate(-1)}>{$t("返回")}</Button>
           <Text type="secondary">/</Text>
@@ -341,9 +342,9 @@ title: $t("国家"),
         </Space>
       </div>
 
-      <Spin spinning={loading}>
+      <Spin spinning={loading} className="page-fill-spin">
         {}
-        <Card size="small" variant="outlined" style={{ marginBottom: 16 }}>
+        <Card size="small" variant="outlined" className="page-static">
           <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 24 }}>
             <div style={{ flex: "0 0 auto" }}>
               <Progress
@@ -373,7 +374,25 @@ title: $t("国家"),
                     "-"
                   )}
                 </Descriptions.Item>
-                <Descriptions.Item label={$t("端口")}>{paramText("ports")}</Descriptions.Item>
+                <Descriptions.Item label={$t("端口")}>
+                  {portsSummary.count === 0 ? (
+                    "-"
+                  ) : portsSummary.full && portsSummary.preview !== portsSummary.full ? (
+                    <Tooltip
+                      title={
+                        <div style={{ maxWidth: 420, maxHeight: 240, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                          {portsSummary.full}
+                        </div>
+                      }
+                    >
+                      <span style={{ wordBreak: "break-word" }}>
+                        {portsSummary.preview} {$t("（共 {0} 个端口）", portsSummary.count)}
+                      </span>
+                    </Tooltip>
+                  ) : (
+                    <span style={{ wordBreak: "break-word" }}>{portsSummary.preview}</span>
+                  )}
+                </Descriptions.Item>
                 <Descriptions.Item label={$t("状态")}>{statusTag(status)}</Descriptions.Item>
                 <Descriptions.Item label={$t("创建时间")}>{fmtTime(task?.created_at)}</Descriptions.Item>
                 <Descriptions.Item label={$t("开始")}>{fmtTime(task?.started_at)}</Descriptions.Item>
@@ -448,7 +467,7 @@ title: $t("国家"),
           ]}
         />
 
-        <Card variant="outlined" style={{ minWidth: 0 }}>
+        <Card variant="outlined" className="page-fill-card">
           <Space wrap style={{ marginBottom: 16 }}>
             {[
               { key: "assets", label: $t("资产（{0}）", assets.length) },
@@ -475,6 +494,12 @@ title: $t("国家"),
               pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
               locale={{ emptyText: EMPTY }}
               scroll={{ x: "max-content" }}
+              onRow={(r) => ({
+                onClick: () => {
+                  if (r.id != null) navigate(`/assets/${r.id}`);
+                },
+                style: r.id != null ? { cursor: "pointer" } : undefined,
+              })}
             />
           )}
           {tab === "vulns" && (
@@ -491,9 +516,8 @@ title: $t("国家"),
           {tab === "logs" && (
             <div
               ref={logBoxRef}
+              className="task-log-box"
               style={{
-                maxHeight: 480,
-                overflow: "auto",
                 fontFamily: "monospace",
                 fontSize: 12,
                 background: "rgba(0,0,0,0.02)",

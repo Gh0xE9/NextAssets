@@ -47,6 +47,7 @@ import {
 
 import { $t } from "../i18n";
 import { formatDateTime } from "../utils/format";
+import { clipLabel } from "../utils/clipLabel";
 dayjs.extend(utc);
 dayjs.extend(timezone);
 dayjs.tz.setDefault("Asia/Shanghai");
@@ -124,7 +125,7 @@ function HomePage() {
       .sort((a, b) => b.asset_count - a.asset_count)
       .slice(0, 8)
       .map((p) => ({
-        name: (p.project_name || $t("项目{0}", p.project_id)).slice(0, 10),
+        name: clipLabel(p.project_name || $t("项目{0}", p.project_id)),
         fullName: p.project_name || $t("项目 {0}", p.project_id),
         [$t("资产")]: p.asset_count,
         [$t("任务")]: p.task_count,
@@ -135,7 +136,7 @@ function HomePage() {
   const taskChartData = useMemo(() => {
     if (!overview?.top_tasks?.length) return [];
     return overview.top_tasks.slice(0, 8).map((t) => ({
-      name: (t.task_name || $t("任务{0}", t.task_id)).slice(0, 10),
+      name: clipLabel(t.task_name || $t("任务{0}", t.task_id)),
       fullName: t.task_name,
       [$t("资产")]: t.asset_count,
       Token: t.token_usage || 0,
@@ -143,12 +144,16 @@ function HomePage() {
   }, [overview]);
 
   const formatAssetDisplay = (asset: AssetSummary) => {
+    const port = asset.port != null && String(asset.port).trim() !== "" ? String(asset.port) : "";
+    const withPort = (host: string) => (port ? `${host}:${port}` : host);
     const parts: string[] = [];
     if (asset.domain) {
-      parts.push(asset.domain);
+      parts.push(withPort(asset.domain));
       if (asset.ip) parts.push(`(${asset.ip})`);
     } else if (asset.ip) {
-      parts.push(asset.ip);
+      parts.push(withPort(asset.ip));
+    } else if (port) {
+      parts.push(`:${port}`);
     }
     if (asset.title) parts.push(`- ${asset.title}`);
     return parts.length > 0 ? parts.join(" ") : asset.unique_key;
@@ -159,6 +164,9 @@ function HomePage() {
     xField: $t("资产"),
     yField: "name",
     color: CHART_COLORS,
+    autoFit: true,
+    appendPadding: [8, 12, 8, 8],
+    axis: { y: { labelAutoHide: false, labelAutoEllipsis: true, size: 96, labelFontSize: 11 } },
     tooltip: { formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [`${d.fullName ?? d.name}`, $t("资产: {0}", d[$t("资产")])] },
   }), [projectChartData]);
 
@@ -167,6 +175,9 @@ function HomePage() {
     xField: $t("资产"),
     yField: "name",
     color: CHART_COLORS,
+    autoFit: true,
+    appendPadding: [8, 12, 8, 8],
+    axis: { y: { labelAutoHide: false, labelAutoEllipsis: true, size: 96, labelFontSize: 11 } },
     tooltip: { formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [`${d.fullName ?? d.name}`, $t("资产: {0}", d[$t("资产")])] },
   }), [taskChartData]);
 
@@ -285,27 +296,8 @@ function HomePage() {
   }, [onlineAgentCount, overview]);
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: stackLayout ? "column" : "row",
-        gap: 16,
-        width: "100%",
-        minWidth: 0,
-        alignItems: "flex-start",
-      }}
-    >
-      {}
-      <div
-        style={{
-          flex: 1,
-          minWidth: 0,
-          width: "100%",
-          display: "flex",
-          flexDirection: "column",
-          gap: 16,
-        }}
-      >
+    <div className={`page-fill home-page${stackLayout ? " home-page-stack" : ""}`}>
+      <div className="home-page-main">
         <Card size="small">
           <Space direction="vertical" size={12} style={{ width: "100%" }}>
             <Row align="middle" justify="space-between" gutter={[12, 12]}>
@@ -468,7 +460,7 @@ function HomePage() {
                         style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", minWidth: 0 }}
                       >
                         <LinkOutlined style={{ flexShrink: 0 }} />
-                        <Text ellipsis style={{ flex: 1, minWidth: 0 }}>{formatAssetDisplay(item)}</Text>
+                        <Text ellipsis={{ tooltip: formatAssetDisplay(item) }} style={{ flex: 1, minWidth: 0 }}>{formatAssetDisplay(item)}</Text>
                         <Tag color="green" style={{ flexShrink: 0, marginInlineEnd: 0 }}>{$t("新增")}</Tag>
                       </Link>
                     </List.Item>
@@ -579,16 +571,10 @@ function HomePage() {
 
       {}
       <div
+        className="home-page-ai"
         style={{
           width: stackLayout ? "100%" : aiPanelWidth,
           flex: stackLayout ? "0 0 auto" : `0 0 ${aiPanelWidth}px`,
-          minWidth: 0,
-          height: stackLayout ? "clamp(460px, 65vh, 640px)" : "calc(100vh - 112px)",
-          position: stackLayout ? "static" : "sticky",
-          top: 0,
-          display: "flex",
-          overflow: "hidden",
-          borderRadius: 18,
         }}
       >
         <div style={{ flex: 1, minHeight: 0, height: "100%", width: "100%" }}>

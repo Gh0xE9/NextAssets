@@ -237,18 +237,8 @@ function ScanTaskPage() {
   ];
 
   return (
-    <div style={{ width: "100%", minWidth: 0 }}>
-      {}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          marginBottom: 16,
-          flexWrap: "wrap",
-          gap: 12,
-        }}
-      >
+    <div className="page-fill">
+      <div className="page-toolbar">
         <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
           <ThunderboltOutlined style={{ fontSize: 22, color: "#1677ff" }} />
           <span style={{ fontSize: 20, fontWeight: 600 }}>{$t("任务中心")}</span>
@@ -267,7 +257,7 @@ function ScanTaskPage() {
       </div>
 
       {}
-      <Card size="small" style={{ marginBottom: 16 }}>
+      <Card size="small" className="page-static">
         <Row gutter={[16, 12]} align="middle">
           <Col xs={24} sm={12} md={6}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -337,7 +327,7 @@ function ScanTaskPage() {
       </Card>
 
       {}
-      <Card style={{ minWidth: 0 }}>
+      <Card className="page-fill-card">
         <Table
           dataSource={filteredTasks}
           columns={columns}

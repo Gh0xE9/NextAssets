@@ -61,7 +61,7 @@ const TOP1000_PORTS =
 
 const PORT_PRESETS = [
   { value: "80,443,8080,8443", label: $t("常用Web 80,443,8080,8443") },
-  { value: "top1000", label: "Top1000" },
+  { value: "top1000", label: $t("1-1024 + 常见端口") },
   { value: "1-65535", label: $t("全端口 1-65535") },
   { value: "3306,5432,6379,9200,27017", label: $t("数据库 3306,5432,6379,9200,27017") },
   { value: "22,80,135,139,443,445,3389", label: $t("内网常见 22,80,135,139,443,445,3389") },
@@ -70,6 +70,9 @@ const PORT_PRESETS = [
 const PORT_LABEL_TO_VALUE: Record<string, string> = Object.fromEntries(
   PORT_PRESETS.map((p) => [p.label, p.value === "top1000" ? "Top1000" : p.value]),
 );
+PORT_LABEL_TO_VALUE.Top1000 = "Top1000";
+PORT_LABEL_TO_VALUE["1-1024 + 常见端口"] = "Top1000";
+
 
 const TIMEOUT_OPTIONS = [
   { value: 0, label: $t("不限时（直至完成/手动取消）") },
@@ -174,8 +177,12 @@ function TaskCreateModal({ open, onClose, fixedProjectId }: TaskCreateModalProps
 
   const resolvedPorts = useMemo(() => {
     if (portMode === "__custom__") return customPorts.join(",");
-    if (portMode === "Top1000") return TOP1000_PORTS;
-    return PORT_LABEL_TO_VALUE[portMode] ?? portMode;
+    if (portMode === "Top1000" || portMode === "top1000" || portMode === $t("1-1024 + 常见端口") || portMode === "1-1024 + 常见端口") {
+      return TOP1000_PORTS;
+    }
+    const mapped = PORT_LABEL_TO_VALUE[portMode];
+    if (mapped === "Top1000" || mapped === "top1000") return TOP1000_PORTS;
+    return mapped ?? portMode;
   }, [portMode, customPorts]);
 
   const effectiveTimeout = timeoutMode === "custom" ? customTimeout : (timeoutMode as number);

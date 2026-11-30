@@ -40,6 +40,7 @@ import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 
 import { $t, $td, lang } from "../i18n";
 import { formatDateTime } from "../utils/format";
+import EllipsisText from "../components/EllipsisText";
 const { Text, Title } = Typography;
 
 interface V1Asset {
@@ -560,36 +561,37 @@ function AssetListPage() {
             dataIndex: "ip",
             key: "ip",
             width: 140,
-            render: (v?: string) => v || "-",
+            ellipsis: { showTitle: false },
+            render: (v?: string, r?: V1Asset) => <EllipsisText value={v} to={r ? `/assets/${r.id}` : undefined} />,
           },
           {
             title: $t("域名"),
             dataIndex: "domain",
             key: "domain",
             width: 200,
-            ellipsis: true,
-            render: (v?: string, r?: V1Asset) =>
-              v && r ? <Link to={`/assets/${r.id}`}>{v}</Link> : "-",
+            ellipsis: { showTitle: false },
+            render: (v?: string, r?: V1Asset) => <EllipsisText value={v} to={r ? `/assets/${r.id}` : undefined} />,
           },
           {
             title: $t("端口"),
             key: "port",
             width: 90,
-            render: (_: unknown, r: V1Asset) => contextPort(r) || "-",
+            ellipsis: { showTitle: false },
+            render: (_: unknown, r: V1Asset) => <EllipsisText value={contextPort(r)} />,
           },
           {
             title: $t("服务"),
             key: "service",
             width: 130,
-            ellipsis: true,
-            render: (_: unknown, r: V1Asset) => contextService(r) || "-",
+            ellipsis: { showTitle: false },
+            render: (_: unknown, r: V1Asset) => <EllipsisText value={contextService(r)} />,
           },
           {
             title: $t("标题"),
             key: "title",
             width: 200,
-            ellipsis: true,
-            render: (_: unknown, r: V1Asset) => contextTitle(r) || "-",
+            ellipsis: { showTitle: false },
+            render: (_: unknown, r: V1Asset) => <EllipsisText value={contextTitle(r)} />,
           },
           {
             title: $t("国家"),
@@ -633,7 +635,7 @@ function AssetListPage() {
     <>
       {tableToolbar}
       {loading ? (
-        <div style={{ textAlign: "center", padding: 80 }}>
+        <div className="page-center" style={{ padding: 80 }}>
           <Spin size="large" />
         </div>
       ) : tableData.length === 0 ? (
@@ -647,8 +649,8 @@ function AssetListPage() {
                 style={{ height: "100%" }}
                 styles={{ body: { padding: 16 } }}
                 title={
-                  <Link to={`/assets/${asset.id}`} style={{ minWidth: 0 }}>
-                    <Text strong ellipsis style={{ maxWidth: 180 }}>
+                  <Link to={`/assets/${asset.id}`} style={{ minWidth: 0, maxWidth: "100%" }}>
+                    <Text strong ellipsis={{ tooltip: asset.domain || asset.ip || `#${asset.id}` }} style={{ maxWidth: 180 }}>
                       {asset.domain || asset.ip || `#${asset.id}`}
                     </Text>
                   </Link>
@@ -700,18 +702,8 @@ function AssetListPage() {
     );
 
   return (
-    <div style={{ width: "100%", minWidth: 0 }}>
-      {}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 12,
-          marginBottom: 16,
-        }}
-      >
+    <div className="page-fill">
+      <div className="page-toolbar">
         <Title level={4} style={{ margin: 0 }}>
           {$t("资产中心")}
         </Title>
@@ -748,8 +740,9 @@ function AssetListPage() {
       <StatChips items={statItems} loading={projectsQuery.isLoading || nodesQuery.isLoading} />
 
       {}
-      <Card styles={{ body: { padding: 16 } }}>
+      <Card className="page-fill-card" styles={{ body: { padding: 16 } }}>
         <Tabs
+          className="fill-tabs"
           activeKey={activeTab}
           onChange={setActiveTab}
           items={[

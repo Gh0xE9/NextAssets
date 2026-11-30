@@ -1,6 +1,7 @@
 import { reportError } from "../api/client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import EllipsisText from "../components/EllipsisText";
 import { useCurrentProject, setCurrentProjectId } from "../utils/currentProject";
 import {
   Button,
@@ -236,30 +237,33 @@ function ProjectDetailPage() {
     loadProjectInfo();
     loadMeta();
     loadTasks();
-  }, [loadProjectInfo, loadMeta, loadTasks]);
-
-  useEffect(() => {
-    if (tab === "assets" && assets.length === 0 && !assetsLoading) loadAssets();
-    if (tab === "vulns" && vulns.length === 0 && !vulnsLoading) loadVulns();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+    loadAssets();
+    loadVulns();
+  }, [loadProjectInfo, loadMeta, loadTasks, loadAssets, loadVulns]);
 
   useEffect(() => {
     const handler = () => {
       loadTasks(true);
       loadMeta();
+      loadAssets();
+      loadVulns();
     };
     window.addEventListener(TASK_CREATED_EVENT, handler);
     return () => window.removeEventListener(TASK_CREATED_EVENT, handler);
-  }, [loadTasks, loadMeta]);
+  }, [loadTasks, loadMeta, loadAssets, loadVulns]);
 
   
   const hasActive = tasks.some((t) => ACTIVE_TASK_STATUS.includes(t.status ?? ""));
   useEffect(() => {
     if (!hasActive) return;
-    const timer = setInterval(() => loadTasks(true), 5000);
+    const timer = setInterval(() => {
+      loadTasks(true);
+      loadAssets();
+      loadVulns();
+      loadMeta();
+    }, 5000);
     return () => clearInterval(timer);
-  }, [hasActive, loadTasks]);
+  }, [hasActive, loadTasks, loadAssets, loadVulns, loadMeta]);
 
   const handleEditSave = async () => {
     if (projectId == null) return;
@@ -401,15 +405,20 @@ function ProjectDetailPage() {
       dataIndex: "ip",
       key: "ip",
       width: 150,
-      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
+      ellipsis: { showTitle: false },
+      render: (v?: string | null, r?: DistAsset) => (
+        <EllipsisText value={v} to={r?.id != null ? `/assets/${r.id}` : undefined} />
+      ),
     },
     {
       title: $t("域名"),
       dataIndex: "domain",
       key: "domain",
       width: 220,
-      ellipsis: true,
-      render: (v?: string | null) => (v ? $td(v) : <Text type="secondary">-</Text>),
+      ellipsis: { showTitle: false },
+      render: (v?: string | null, r?: DistAsset) => (
+        <EllipsisText value={v} to={r?.id != null ? `/assets/${r.id}` : undefined} />
+      ),
     },
     {
       title: $t("国家"),
@@ -443,8 +452,7 @@ function ProjectDetailPage() {
       title: $t("首次发现"),
       key: "first_seen",
       width: 165,
-      render: (_: unknown, r: DistAsset) =>
-        fmtTime(r.first_seen ?? (r as { last_seen?: string | null }).last_seen),
+      render: (_: unknown, r: DistAsset) => fmtTime(assetFirstSeen(r)),
     },
   ];
 
@@ -500,18 +508,8 @@ function ProjectDetailPage() {
   ];
 
   return (
-    <div style={{ width: "100%", minWidth: 0 }}>
-      {}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          marginBottom: 16,
-          flexWrap: "wrap",
-          gap: 12,
-        }}
-      >
+    <div className="page-fill">
+      <div className="page-toolbar" style={{ alignItems: "flex-start" }}>
         <div style={{ minWidth: 0 }}>
           <Space align="center" size={8} wrap>
             <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate("/projects")}>
@@ -563,7 +561,7 @@ function ProjectDetailPage() {
       <StatChips items={statItems} loading={statsLoading} />
 
       {}
-      <Card variant="outlined" style={{ minWidth: 0 }}>
+      <Card variant="outlined" className="page-fill-card">
         <div
           style={{
             marginBottom: 16,
@@ -650,6 +648,12 @@ function ProjectDetailPage() {
             pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无资产，请先下发扫描任务")} /> }}
             scroll={{ x: "max-content" }}
+            onRow={(r) => ({
+              onClick: () => {
+                if (r.id != null) navigate(`/assets/${r.id}`);
+              },
+              style: r.id != null ? { cursor: "pointer" } : undefined,
+            })}
           />
         )}
         {tab === "monitor" && projectId != null && <ProjectMonitorPanel projectId={projectId} />}

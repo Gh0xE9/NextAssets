@@ -144,10 +144,10 @@ function ProjectPage() {
   const totalTasks = projects.reduce((acc, p) => acc + (p.task_count ?? 0), 0);
 
   return (
-    <div style={{ width: "100%", minWidth: 0 }}>
+    <div className="page-fill">
       <Card
         title={$t("项目管理")}
-        style={{ marginBottom: 16 }}
+        className="page-static"
         extra={
           <Space wrap>
             <ViewModeSegmented value={viewMode} onChange={setViewMode} />
@@ -178,6 +178,7 @@ function ProjectPage() {
         </Row>
       </Card>
 
+      <div className="page-fill-body">
       {viewMode === "card" ? (
         <Row gutter={[16, 16]}>
           {loading ? (
@@ -355,6 +356,7 @@ function ProjectPage() {
         </Card>
       )}
 
+      </div>
       <Modal
         title={editing ? $t("编辑项目") : $t("新建项目")}
         open={modalOpen}

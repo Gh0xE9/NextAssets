@@ -332,6 +332,7 @@ export interface AssetSummary {
   task_name?: string | null;
   ip?: string | null;
   domain?: string | null;
+  port?: number | string | null;
   url?: string | null;
   title?: string | null;
   unique_key: string;
