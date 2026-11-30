@@ -25,8 +25,7 @@ go.work
 .DS_Store
 Thumbs.db
 
-# Wire generated code
-wire_gen.go
+# Wire generated code is committed on purpose (see wire_gen.go header)
 
 # Logs
 *.log
