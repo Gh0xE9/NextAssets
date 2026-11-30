@@ -22,6 +22,8 @@ import {
 } from "antd";
 import {
   BellOutlined,
+  CloudOutlined,
+  SyncOutlined,
   CloudServerOutlined,
   RobotOutlined,
   ReloadOutlined,
@@ -33,6 +35,7 @@ import {
   KeyOutlined,
 } from "@ant-design/icons";
 import { api, reportError } from "../api";
+import { listProjectsV1, type DistProject } from "../api/dist";
 import { useAuth } from "../auth/AuthProvider";
 import ChangePasswordModal from "../components/ChangePasswordModal";
 
@@ -120,10 +123,17 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "notify.wecom_webhook", label: $t("企业微信机器人 Webhook"), group: "notify", type: "secret", placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
   { key: "notify.webhook_url", label: $t("通用 Webhook 地址"), group: "notify", type: "secret", placeholder: "https://example.internal/hooks/nextassets", extra: "POST JSON:event / project / task_id / changes[]" },
   { key: "notify.webhook_secret", label: $t("通用 Webhook 签名密钥"), group: "notify", type: "secret", extra: $t("设置后请求头带 X-NextAssets-Signature: sha256=HMAC(密钥, 时间戳.body)") },
+  // AWS 资产源
+  { key: "aws.access_key_id", label: "Access Key ID", group: "aws", type: "secret", placeholder: "AKIA..." },
+  { key: "aws.secret_access_key", label: "Secret Access Key", group: "aws", type: "secret", extra: $t("建议使用只读 IAM 用户,最小权限策略见 README") },
+  { key: "aws.regions", label: $t("同步区域"), group: "aws", placeholder: "us-east-1,ap-northeast-1", extra: $t("逗号分隔,同步时逐个区域调用 DescribeInstances / DescribeAddresses") },
+  { key: "aws.include_private", label: $t("包含私有 IP"), group: "aws", type: "switch", extra: $t("没有公网 IP 的实例按私有 IP 导入") },
+  { key: "aws.endpoint", label: $t("自定义 Endpoint"), group: "aws", placeholder: $t("留空使用 AWS 官方端点"), extra: $t("仅用于测试环境(如 LocalStack / moto),http 只允许 localhost") },
   { key: "scan.auto_resume", label: $t("中断自动续扫"), group: "scan", type: "switch", extra: $t("节点离线或重启导致任务中断时,自动从断点续扫到在线节点") },
 ];
 
 const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string }> = {
+  aws: { label: "AWS", icon: <CloudOutlined />, desc: $t("从 AWS 同步 EC2 实例与弹性 IP 到资产中心,只调用只读 Describe 接口。凭证按密钥加密存储,接口不回显。") },
   cloud: { label: $t("云节点"), icon: <CloudServerOutlined />, desc: $t("配置腾讯云凭证后,可在「分布式节点」页一键开通/销毁扫描节点。") },
   scanner: { label: $t("扫描节点"), icon: <SettingOutlined />, desc: $t("扫描节点镜像与接入地址,用于生成节点部署命令。") },
   ai: { label: $t("AI 助手"), icon: <RobotOutlined />, desc: $t("接入 OpenAI 兼容的大模型接口。") },
@@ -131,7 +141,14 @@ const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string 
   scan: { label: $t("默认扫描参数"), icon: <ThunderboltOutlined />, desc: $t("新建任务向导会以这些值作为初始参数。") },
 };
 
-const GROUP_KEYS = ["scan", "notify", "scanner", "cloud", "ai"];
+const GROUP_KEYS = ["scan", "notify", "scanner", "cloud", "aws", "ai"];
+
+interface AWSSyncResult {
+  found: number;
+  created: number;
+  updated: number;
+  regions: { region: string; instances: number; eips: number; error?: string }[];
+}
 
 /** 表单值 <-> 后端字符串值 */
 function toFormValue(def: FieldDef | undefined, raw: string | undefined) {
@@ -194,6 +211,42 @@ function PlatformSettingsPage() {
   }, [loadSettings]);
 
   const [testingAI, setTestingAI] = useState(false);
+
+  // ---- AWS ----
+  const [testingAWS, setTestingAWS] = useState(false);
+  const [syncingAWS, setSyncingAWS] = useState(false);
+  const [awsProject, setAwsProject] = useState<number | undefined>();
+  const [projects, setProjects] = useState<DistProject[]>([]);
+  const [awsResult, setAwsResult] = useState<AWSSyncResult | null>(null);
+  useEffect(() => {
+    if (activeTab !== "aws" || projects.length) return;
+    listProjectsV1().then((r) => setProjects(r.data.list ?? [])).catch(() => undefined);
+  }, [activeTab, projects.length]);
+  const testAWS = async () => {
+    try {
+      setTestingAWS(true);
+      const res = await api.post<{ success: boolean; message: string; regions?: string[] }>("/api/v1/cloud/aws/test");
+      if (res.data.success) message.success($t("AWS 连接正常,可用区域 {0} 个", res.data.regions?.length ?? 0));
+      else message.error($td(res.data.message));
+    } catch (err) {
+      reportError(err, $t("测试失败"));
+    } finally {
+      setTestingAWS(false);
+    }
+  };
+  const syncAWS = async () => {
+    try {
+      setSyncingAWS(true);
+      setAwsResult(null);
+      const res = await api.post<AWSSyncResult>("/api/v1/cloud/aws/sync", { project_id: awsProject }, { timeout: 200000 });
+      setAwsResult(res.data);
+      message.success($t("同步完成:发现 {0} 个,新增 {1} 个,更新 {2} 个", res.data.found, res.data.created, res.data.updated));
+    } catch (err) {
+      reportError(err, $t("同步失败"));
+    } finally {
+      setSyncingAWS(false);
+    }
+  };
   const testAI = async () => {
     try {
       setTestingAI(true);
@@ -331,6 +384,45 @@ function PlatformSettingsPage() {
               <Text type="secondary" style={{ fontSize: 12 }}>
                 {$t("使用已保存的配置发送一条测试消息")}
               </Text>
+            </Space>
+          )}
+          {group === "aws" && (
+            <Space direction="vertical" style={{ width: "100%" }}>
+              <Space wrap>
+                <Button onClick={() => void testAWS()} loading={testingAWS} disabled={!settings["aws.access_key_id"]}>
+                  {$t("测试连接")}
+                </Button>
+                <Select
+                  allowClear
+                  style={{ minWidth: 220 }}
+                  placeholder={$t("导入到项目(可选)")}
+                  value={awsProject}
+                  onChange={(v) => setAwsProject(v)}
+                  options={projects.map((p) => ({ value: p.id, label: p.name }))}
+                />
+                <Button type="primary" icon={<SyncOutlined />} onClick={() => void syncAWS()} loading={syncingAWS} disabled={!settings["aws.access_key_id"]}>
+                  {$t("立即同步")}
+                </Button>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {$t("使用已保存的配置;同一 IP 与扫描结果合并为同一资产")}
+                </Text>
+              </Space>
+              {awsResult && (
+                <Alert
+                  type={awsResult.regions.some((r) => r.error) ? "warning" : "success"}
+                  showIcon
+                  message={$t("同步完成:发现 {0} 个,新增 {1} 个,更新 {2} 个", awsResult.found, awsResult.created, awsResult.updated)}
+                  description={
+                    <Space direction="vertical" size={2}>
+                      {awsResult.regions.map((r) => (
+                        <Text key={r.region} type={r.error ? "danger" : undefined}>
+                          {r.region}: {r.error ? $td(r.error) : $t("实例 {0} 个,弹性 IP {1} 个", r.instances, r.eips)}
+                        </Text>
+                      ))}
+                    </Space>
+                  }
+                />
+              )}
             </Space>
           )}
           {group === "ai" && (

@@ -44,9 +44,15 @@ var settingDefaults = map[string]string{
 	"scan.retry_backoff_sec": "30",
 	"scan.auto_resume":       "true",
 	// 资产变化通知
-	"notify.enabled":          "false",
-	"notify.events":           "new_port,offline,title_change,online",
-	"notify.lang":             "zh",
+	"notify.enabled": "false",
+	"notify.events":  "new_port,offline,title_change,online",
+	"notify.lang":    "zh",
+	// AWS asset source (EC2 / Elastic IP, read-only Describe* APIs)
+	"aws.access_key_id":       "",
+	"aws.secret_access_key":   "",
+	"aws.regions":             "us-east-1",
+	"aws.endpoint":            "",
+	"aws.include_private":     "false",
 	"notify.dingtalk_webhook": "",
 	"notify.dingtalk_secret":  "",
 	"notify.feishu_webhook":   "",

@@ -18,6 +18,9 @@ var SecretKeys = map[string]bool{
 	"cloud.secret_id":  true,
 	"cloud.secret_key": true,
 	"ai.api_key":       true,
+	// AWS credentials are write-only as well
+	"aws.access_key_id":     true,
+	"aws.secret_access_key": true,
 	// 机器人 Webhook 地址里带 access_token / key,同样只写不读
 	"notify.dingtalk_webhook": true,
 	"notify.dingtalk_secret":  true,
@@ -35,6 +38,9 @@ var encryptedKeys = map[string]bool{
 	"cloud.secret_key": true,
 	"ai.api_key":       true,
 	"auth.jwt_secret":  true,
+
+	"aws.access_key_id":     true,
+	"aws.secret_access_key": true,
 
 	"notify.dingtalk_webhook": true,
 	"notify.dingtalk_secret":  true,

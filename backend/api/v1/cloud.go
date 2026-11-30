@@ -29,6 +29,7 @@ func (h *CloudHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("/provision", h.Provision)
 	r.POST("/terminate", h.Terminate)
 	r.GET("/instances", h.Instances)
+	h.registerAWSRoutes(r)
 }
 
 func (h *CloudHandler) cloudCreds() (secretID, secretKey string, ok bool) {

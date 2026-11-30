@@ -1,1 +1,1994 @@
-[["[ai] 迁移会话表失败: %v", "[ai] failed to migrate session tables: %v"], ["你是 NextAssets 资产测绘平台的助手。回答使用简体中文,简洁准确。", "You are the assistant of the NextAssets asset discovery platform. Reply in the same language the user writes in, concisely and accurately."], ["你可以帮助用户理解资产、端口、服务指纹与风险项,规划扫描任务的目标与参数,并解释平台功能。", "You help users understand assets, ports, service fingerprints and risk findings, plan scan targets and parameters, and explain platform features."], ["只讨论用户已授权管理的资产;不要提供漏洞利用代码、攻击载荷或绕过防护的方法。", "Only discuss assets the user is authorized to manage; never provide exploit code, attack payloads or ways to bypass protections."], ["请先保存 API Base、API Key 和模型", "Save the API Base, API Key and model first"], ["[ai] 连接测试失败: %v", "[ai] connection test failed: %v"], ["无法连接 API Base", "Cannot reach the API Base"], ["接口返回 HTTP %d", "The API returned HTTP %d"], [",API Key 无效或无权限", "; the API key is invalid or lacks permission"], [",请检查 API Base 与模型名称", "; check the API Base and model name"], ["连接成功,耗时 %d ms", "Connected in %d ms"], ["新会话", "New chat"], ["创建会话失败", "Failed to create the chat"], ["会话不存在", "Chat not found"], ["已删除", "Deleted"], ["请求格式错误", "Malformed request"], ["请输入内容", "Enter a message"], ["AI 助手未启用:请在「系统设置 → AI 助手」中填写 API Base / API Key / 模型并开启开关。", "The AI assistant is disabled. Fill in the API Base, API Key and model under System Settings > AI Assistant and turn it on."], ["AI 配置不完整:请检查 API Base / API Key / 模型。", "The AI configuration is incomplete. Check the API Base, API Key and model."], ["构造上游请求失败", "Failed to build the upstream request"], ["[ai] 调用上游失败: %v", "[ai] upstream call failed: %v"], ["调用模型失败,请检查 API Base 是否可达", "Model call failed; check that the API Base is reachable"], ["[ai] 上游返回 %d: %s", "[ai] upstream returned %d: %s"], ["(API Key 无效或无权限)", "(the API key is invalid or lacks permission)"], ["(请检查 API Base 与模型名称)", "(check the API Base and model name)"], ["(请求过于频繁或额度不足)", "(rate limited or quota exhausted)"], ["模型接口返回 HTTP %d%s", "The model API returned HTTP %d%s"], ["参数错误", "Invalid parameters"], ["创建失败", "Create failed"], ["资产不存在", "Asset not found"], ["查询失败", "Query failed"], ["更新失败", "Update failed"], ["删除失败", "Delete failed"], ["删除成功", "Deleted"], ["扫描失败", "Scan failed"], ["扫描已启动", "Scan started"], ["统计失败", "Statistics failed"], ["分页参数过大，page<=100, size<=100", "Pagination too large: page<=100, size<=100"], ["offset过大(%d)，建议使用游标分页(last_id参数)或缩小查询范围", "Offset too large (%d); use cursor pagination (last_id) or narrow the query"], ["查询域名失败", "Failed to query domains"], ["获取标签失败", "Failed to load tags"], ["[asset] 查询失败: %v", "[asset] query failed: %v"], ["请输入用户名和密码", "Enter the username and password"], ["已退出登录", "Signed out"], ["密码已修改,其他会话已失效", "Password changed; other sessions have been signed out"], ["缺少腾讯云凭证，请在「系统设置」中配置 cloud.secret_id / cloud.secret_key", "Tencent Cloud credentials are missing; set cloud.secret_id / cloud.secret_key in System Settings"], ["缺少 platform.public_nats_url 配置（scanner agent 需要可访问的 NATS 地址），请在「系统设置」中填写", "platform.public_nats_url is not set (scanner agents need a reachable NATS address); fill it in under System Settings"], ["扫描节点镜像格式不正确", "Invalid scanner image"], ["platform.public_nats_url 格式不正确", "Invalid platform.public_nats_url"], ["单次开通数量需在 1-20 之间", "The instance count must be between 1 and 20"], ["生成节点 token 失败", "Failed to generate the node token"], ["创建节点记录失败", "Failed to create the node record"], ["开通请求已提交", "Provisioning request submitted"], ["参数错误: instance_ids 必填", "Invalid parameters: instance_ids is required"], ["销毁请求已提交", "Termination request submitted"], ["未配置腾讯云凭证,请在系统设置中填写 SecretId / SecretKey", "Tencent Cloud credentials are not configured; fill in SecretId / SecretKey in System Settings"], ["云接口调用失败:", "Cloud API call failed:"], ["云接口调用失败", "Cloud API call failed"], ["该资产没有截图", "This asset has no screenshot"], ["截图数据损坏", "The screenshot data is corrupted"], ["备注不能超过 2000 字", "Notes cannot exceed 2000 characters"], ["备注已保存", "Note saved"], ["没有在线扫描节点,请先在「分布式节点」添加并启动节点", "No scanner node is online; add and start a node on the Nodes page first"], ["资产重扫", "Asset rescan"], ["创建任务失败", "Failed to create the task"], ["重扫任务已下发", "Rescan task dispatched"], ["功能未启用", "Feature not enabled"], ["成功清理 %d 个缓存", "Cleared %d cache entries"], ["获取概览数据失败", "Failed to load the overview"], ["获取趋势数据失败", "Failed to load trend data"], ["获取地理分布数据失败", "Failed to load geographic data"], ["获取安全数据失败", "Failed to load security data"], ["获取实时数据失败", "Failed to load live data"], ["项目不存在", "Project not found"], ["请填写监控目标", "Enter the monitor targets"], ["端口格式不正确,例如 80,443,8000-9000(下线检测需要明确的端口范围)", "Invalid ports, e.g. 80,443,8000-9000 (offline detection needs an explicit port range)"], ["复扫间隔需在 5 分钟到 30 天之间", "The rescan interval must be between 5 minutes and 30 days"], ["监控目标最多 1000 条", "At most 1000 monitor targets"], ["保存失败", "Save failed"], ["参数错误", "is invalid"], ["type 参数错误", "Invalid type parameter"], ["未知渠道", "Unknown channel"], ["尚未配置任何通知渠道", "No notification channel is configured"], ["查询节点失败", "Failed to query nodes"], ["节点不存在", "Node not found"], ["请输入节点名称(不超过 100 个字符)", "Enter a node name (up to 100 characters)"], ["生成token失败", "Failed to generate the token"], ["创建节点失败", "Failed to create the node"], ["节点名称不能为空且不超过 100 个字符", "The node name is required and must be at most 100 characters"], ["没有需要更新的字段", "Nothing to update"], ["该节点仍有未完成的任务,请先取消任务或等待完成", "This node still has unfinished tasks; cancel them or wait for them to finish"], ["删除节点失败", "Failed to delete the node"], ["查询任务失败", "Failed to query tasks"], ["查询项目失败", "Failed to query projects"], ["参数错误: name 必填", "Invalid parameters: name is required"], ["项目名称已存在", "A project with this name already exists"], ["创建项目失败", "Failed to create the project"], ["参数错误: name 不能为空", "Invalid parameters: name cannot be empty"], ["更新项目失败", "Failed to update the project"], ["删除项目失败", "Failed to delete the project"], ["无效 ID", "Invalid ID"], ["format 只能是 xlsx 或 pdf", "format must be xlsx or pdf"], ["生成报告失败:", "Failed to generate the report:"], ["不允许修改保留配置项:", "Reserved setting cannot be changed:"], ["AI API Base 不是有效的 URL", "The AI API Base is not a valid URL"], ["AI API Base 必须使用 https(仅本机 localhost 允许 http)", "The AI API Base must use https (http is allowed only for localhost)"], ["AI API Base 必须以 https:// 开头", "The AI API Base must start with https://"], ["过长", "is too long"], ["扫描节点镜像格式不正确,例如 nextassets-scanner:latest 或 registry.example.com/team/scanner:1.0", "Invalid scanner image, e.g. nextassets-scanner:latest or registry.example.com/team/scanner:1.0"], ["NATS 地址格式不正确,例如 nats://203.0.113.10:14222(不要在地址里写账号密码)", "Invalid NATS address, e.g. nats://203.0.113.10:14222 (do not put credentials in the address)"], ["模型名称包含非法字符", "The model name contains invalid characters"], ["失败重试次数需在 0-10 之间", "The retry count must be between 0 and 10"], ["重试退避需在 5-3600 秒之间", "The retry backoff must be between 5 and 3600 seconds"], ["通知事件只能是 new_port / offline / online / title_change", "Notification events must be new_port / offline / online / title_change"], ["只能是 true 或 false", "must be true or false"], ["只能包含字母、数字、点、下划线和短横线", "may only contain letters, digits, dots, underscores and hyphens"], ["默认端口格式不正确,例如 80,443,8000-9000", "Invalid default ports, e.g. 80,443,8000-9000"], ["默认并发线程需在 1-2000 之间", "Default concurrency must be between 1 and 2000"], ["默认超时需在 0-604800 秒之间(0 表示不限)", "Default timeout must be between 0 and 604800 seconds (0 = unlimited)"], ["任务不存在", "Task not found"], ["参数错误: targets 必填", "Invalid parameters: targets is required"], ["参数错误: project_id 无效", "Invalid parameters: invalid project_id"], ["用户名或密码错误", "Incorrect username or password"], ["登录失败次数过多,请稍后再试", "Too many failed sign-in attempts; try again later"], ["保存签名密钥失败: %w", "failed to save the signing key: %w"], ["NEXTASSETS_JWT_SECRET 至少需要 32 个字符", "NEXTASSETS_JWT_SECRET must be at least 32 characters"], ["NEXTASSETS_ADMIN_PASSWORD 至少需要 %d 个字符", "NEXTASSETS_ADMIN_PASSWORD must be at least %d characters"], ["初始化管理员失败: %w", "failed to initialize the admin account: %w"], ["NextAssets 管理员账号已初始化", "NextAssets admin account initialized"], ["用户名: %s", "Username: %s"], ["初始密码: %s", "Initial password: %s"], ["该密码只在本次日志中显示,首次登录后请立即修改。", "This password is shown only in this log. Change it right after the first sign-in."], ["NextAssets 管理员账号已初始化 (用户名: %s,密码来自 NEXTASSETS_ADMIN_PASSWORD)", "NextAssets admin account initialized (username: %s, password from NEXTASSETS_ADMIN_PASSWORD)"], ["会话无效或已过期", "The session is invalid or has expired"], ["会话已失效,请重新登录", "The session has ended; sign in again"], ["新密码至少 %d 个字符", "The new password must be at least %d characters"], ["新密码不能与旧密码相同", "The new password must differ from the current one"], ["当前密码不正确", "The current password is incorrect"], ["启动结果消费者失败: %v，5秒后重试", "failed to start the result consumer: %v; retrying in 5s"], ["启动心跳消费者失败: %v，5秒后重试", "failed to start the heartbeat consumer: %v; retrying in 5s"], ["scan.results 消费者已启动", "scan.results consumer started"], ["解析结果信封失败: %v", "failed to parse result envelope: %v"], ["丢弃结果:任务 %d 不存在 (node=%d)", "dropped result: task %d does not exist (node=%d)"], ["丢弃结果:任务 %d 不属于节点 %d", "dropped result: task %d does not belong to node %d"], ["丢弃结果:主题 %s 与信封节点 %d 不一致", "dropped result: subject %s does not match envelope node %d"], ["丢弃结果:节点级凭据模式下不接受旧主题 %s", "dropped result: legacy subject %s is not accepted in per-node credential mode"], ["丢弃结果:任务 %d 的信封签名校验失败 (node=%d, type=%s)", "dropped result: envelope signature check failed for task %d (node=%d, type=%s)"], ["写入漏洞失败(task=%d): %v", "failed to store vulnerability (task=%d): %v"], ["已暂停,可从断点继续", "Paused; can resume from the checkpoint"], ["节点已停止执行,断点已保存", "The node stopped execution; checkpoint saved"], ["未知结果类型: %s (task=%d)", "unknown result type: %s (task=%d)"], ["解析资产数据失败(task=%d): %v", "failed to parse asset data (task=%d): %v"], ["更新资产失败(hash=%s): %v", "failed to update asset (hash=%s): %v"], ["写入资产失败(hash=%s): %v", "failed to store asset (hash=%s): %v"], ["解析心跳失败: %v", "failed to parse heartbeat: %v"], ["心跳来自未知节点: %d", "heartbeat from unknown node: %d"], ["节点 %d 心跳签名校验失败(token 不匹配或 agent 版本过旧)", "node %d heartbeat signature check failed (token mismatch or outdated agent)"], ["节点 %d 心跳时间戳无效或时钟偏差过大: %s", "node %d heartbeat timestamp invalid or clock skew too large: %s"], ["更新节点心跳失败: %v", "failed to update node heartbeat: %v"], ["nodes.heartbeat 消费者已启动", "nodes.heartbeat consumer started"], ["节点离线扫描失败: %v", "offline-node sweep failed: %v"], ["请先配置监控目标与端口", "configure monitor targets and ports first"], ["定时复扫 · %s · %s", "Scheduled rescan · %s · %s"], ["项目 %d 定时复扫下发失败: %v", "project %d scheduled rescan dispatch failed: %v"], ["NATS: 未配置 NEXTASSETS_NATS_CALLOUT_SEED,节点使用共享 token 模式", "NATS: NEXTASSETS_NATS_CALLOUT_SEED is not set; nodes use the shared token mode"], ["NATS: NEXTASSETS_NATS_CALLOUT_SEED 无效: %v", "NATS: invalid NEXTASSETS_NATS_CALLOUT_SEED: %v"], ["NATS: NEXTASSETS_NATS_CALLOUT_SEED 必须是账户种子(SA 开头)", "NATS: NEXTASSETS_NATS_CALLOUT_SEED must be an account seed (starting with SA)"], ["NATS: 注册认证回调失败: %v,5 秒后重试", "NATS: failed to register the auth callout: %v; retrying in 5s"], ["NATS: 节点级认证回调已启用 (issuer=%s, account=%s)", "NATS: per-node auth callout enabled (issuer=%s, account=%s)"], ["NATS: 认证请求解析失败: %v", "NATS: failed to parse auth request: %v"], ["NATS: 认证响应签名失败: %v", "NATS: failed to sign auth response: %v"], ["NATS: 拒绝未知用户 %q 连接(来源 %s)", "NATS: rejected unknown user %q (from %s)"], ["NATS: 拒绝 %s 连接(节点不存在, 来源 %s)", "NATS: rejected %s (node does not exist, from %s)"], ["NATS: 拒绝 %s 连接(Token 不匹配, 来源 %s)", "NATS: rejected %s (token mismatch, from %s)"], ["NATS: 系统账户连接失败: %v", "NATS: system account connection failed: %v"], ["NATS: 已断开节点 %s 的 %d 个连接", "NATS: disconnected %[2]d connection(s) of node %[1]s"], ["Webhook 地址必须是 http(s) URL,且不能包含账号密码", "The webhook URL must be an http(s) URL without credentials"], ["请求失败: %v", "request failed: %v"], ["飞书返回 %d: %s", "Feishu returned %d: %s"], ["飞书返回 StatusCode %d", "Feishu returned StatusCode %d"], ["返回 %s=%v: %v", "returned %s=%v: %v"], ["节点不存在: %v", "node not found: %v"], ["节点 %s 当前不在线", "node %s is offline"], ["没有在线节点可用", "no online node available"], ["%s [分片 %d/%d @%s]", "%s [shard %d/%d @%s]"], ["分片 %d 下发失败: %v", "shard %d dispatch failed: %v"], ["创建任务失败: %v", "failed to create task: %v"], ["NATS 未连接，任务 %d 保持 pending 状态", "NATS is not connected; task %d stays pending"], ["下发任务到节点失败: %v", "failed to dispatch task to node: %v"], ["更新任务 %d 状态为 dispatched 失败: %v", "failed to mark task %d as dispatched: %v"], ["任务已处于终态 %s", "task is already in final state %s"], ["NATS 未连接", "NATS is not connected"], ["发布取消消息失败: %v", "failed to publish cancel message: %v"], ["提示: 未设置 NEXTASSETS_SECRET_KEY,云凭证 / AI Key 将以明文存入数据库;生产环境建议设置", "Notice: NEXTASSETS_SECRET_KEY is not set; cloud credentials and the AI key are stored in plaintext. Set it in production."], ["初始化配置加密失败: %v", "failed to initialize settings encryption: %v"], ["配置项 %s 已加密,但未设置 NEXTASSETS_SECRET_KEY,无法解密", "setting %s is encrypted but NEXTASSETS_SECRET_KEY is not set; cannot decrypt"], ["配置项 %s 解密失败(主密钥是否变更?)", "failed to decrypt setting %s (was the master key changed?)"], ["节点 %d 的 token 已迁移为哈希存储", "node %d token migrated to hashed storage"], ["当前状态(%s)不能暂停", "cannot pause in state %s"], ["任务已暂停(第 %d 次执行,已完成 %d 个目标)", "Task paused (attempt %d, %d targets done)"], ["当前状态(%s)不能恢复", "cannot resume in state %s"], ["下发失败:", "Dispatch failed:"], ["手动恢复", "Manual resume"], ["失败自动重试", "Automatic retry"], ["中断自动续扫", "Automatic resume after interruption"], ["%s:第 %d 次执行,节点 %s,跳过已完成目标 %d 个", "%s: attempt %d on node %s, skipping %d completed targets"], ["执行失败: %s;%s 后第 %d/%d 次自动重试(从断点继续)", "Failed: %s; automatic retry %[3]d/%[4]d in %[2]s (from checkpoint)"], ["任务中断:", "Task interrupted:"], ["(已完成 %d 个目标,可从断点继续)", "(%d targets done; can resume from checkpoint)"], ["节点心跳中没有该任务(节点可能已重启)", "the node heartbeat no longer lists this task (the node may have restarted)"], ["执行节点离线", "the executing node went offline"], ["写入 Web 检查结果失败(asset=%d): %v", "failed to store web check results (asset=%d): %v"], ["字符串未闭合", "unterminated string"], ["无法识别的字符: %c", "unrecognized character: %c"], ["语法错误: 期望", "syntax error: expected"], [", 得到", ", got"], ["查询语法错误: %v", "query syntax error: %v"], ["查询语法错误: 多余的内容 %q", "query syntax error: unexpected trailing input %q"], ["IN 列表中期望字符串或数字,得到:", "expected a string or number in the IN list, got:"], ["未知操作符:", "unknown operator:"], ["期望值，得到:", "expected a value, got:"], ["offset过大，建议使用游标分页", "offset too large; use cursor pagination"], ["统计数据正在刷新，请稍后再试", "Statistics are refreshing; try again shortly"], ["[FullStats] regionç»è®¡å¤±è´¥: %v", "[FullStats] region stats failed: %v"], ["[FullStats] yearç»è®¡å¤±è´¥: %v", "[FullStats] year stats failed: %v"], ["[FullStats] contextåæ¹æ¥è¯¢å¤±è´¥: %v", "[FullStats] context batch query failed: %v"], ["[FullStats] contextè§£æpanic: %v, context=%s", "[FullStats] context parse panic: %v, context=%s"], ["[FullStats] contextè§£æè·³è¿å¼å¸¸æ¡æ°: %d", "[FullStats] context rows skipped: %d"], ["[FullStats] ipç»è®¡å¤±è´¥: %v", "[FullStats] ip stats failed: %v"], ["[FullStats] ç»æåºååå¤±è´¥: %v", "[FullStats] failed to serialize result: %v"], ["[FullStats] Redisåå¥å¤±è´¥: %v", "[FullStats] Redis write failed: %v"], ["[FullStats] ç»è®¡å®æï¼èæ¶: %v, è·³è¿å¼å¸¸: %d", "[FullStats] done in %v, skipped: %d"], ["[FullStats] ç»è®¡ç»æä¸ºç©ºï¼å·²ååºè¿åç©ºç»æä½", "[FullStats] empty result; returning an empty structure"], ["统计总资产数失败: %w", "failed to count assets: %w"], ["统计唯一IP数失败: %w", "failed to count unique IPs: %w"], ["统计唯一域名数失败: %w", "failed to count unique domains: %w"], ["统计国家数失败: %w", "failed to count countries: %w"], ["统计活跃资产数失败: %w", "failed to count active assets: %w"], ["统计非活跃资产数失败: %w", "failed to count inactive assets: %w"], ["统计今日新增失败: %w", "failed to count today's new assets: %w"], ["统计本周新增失败: %w", "failed to count this week's new assets: %w"], ["统计本月新增失败: %w", "failed to count this month's new assets: %w"], ["统计每日趋势失败: %w", "failed to compute the daily trend: %w"], ["统计每月趋势失败: %w", "failed to compute the monthly trend: %w"], ["统计每年趋势失败: %w", "failed to compute the yearly trend: %w"], ["统计热门国家失败: %w", "failed to compute top countries: %w"], ["统计热门省份失败: %w", "failed to compute top provinces: %w"], ["统计世界地图数据失败: %w", "failed to compute world map data: %w"], ["统计端口失败: %w", "failed to compute port stats: %w"], ["统计协议失败: %w", "failed to compute protocol stats: %w"], ["统计组件失败: %w", "failed to compute component stats: %w"], ["统计漏洞失败: %w", "failed to compute vulnerability stats: %w"], ["统计在线资产数失败: %w", "failed to count online assets: %w"], ["统计离线资产数失败: %w", "failed to count offline assets: %w"], ["获取最近活动失败: %w", "failed to load recent activity: %w"], ["地理统计失败: %w", "geographic stats failed: %w"], ["年份统计失败: %w", "yearly stats failed: %w"], ["IP统计失败: %w", "IP stats failed: %w"], ["context查询失败: %w", "context query failed: %w"], ["统计任务失败: %w", "failed to compute task stats: %w"], ["不安全的查询条件，已拒绝执行", "unsafe query condition rejected"], ["查询包含不支持的字段", "the query contains an unsupported field"], ["统计总数失败: %w", "failed to count: %w"], ["查询数据失败: %w", "failed to query data: %w"], ["包含context字段查询时，分页量不能超过50", "page size cannot exceed 50 when querying context fields"], ["不安全的查询表达式，已拒绝执行", "unsafe query expression rejected"], ["构建SQL失败: %w", "failed to build SQL: %w"], ["CIDR 解析失败: %v", "invalid CIDR: %v"], ["不支持的查询字段: %s", "unsupported query field: %s"], ["不支持的运算符: %s", "unsupported operator: %s"], ["数据库已存在，跳过初始化", "database already initialized; skipping"], ["检测到新数据库，开始初始化...", "new database detected; initializing..."], ["迁移模型 %T 失败: %v", "failed to migrate model %T: %v"], ["表 %T 迁移完成", "table %T migrated"], ["创建tags表失败: %v", "failed to create the tags table: %v"], ["创建tags表唯一索引失败: %v", "failed to create the tags unique index: %v"], ["创建assets_tags表失败: %v", "failed to create the assets_tags table: %v"], ["创建assets_tags索引失败: %v", "failed to create the assets_tags index: %v"], ["创建自定义索引失败: %v", "failed to create custom indexes: %v"], ["数据库初始化完成", "database initialized"], ["检查数据库表时出错: %v", "error checking database tables: %v"], ["检查assets表数据时出错: %v", "error checking the assets table: %v"], ["检查ip_int列时出错: %v", "error checking the ip_int column: %v"], ["创建ip_int生成列失败: %v", "failed to create the ip_int generated column: %v"], ["成功创建ip_int生成列", "created the ip_int generated column"], ["创建索引 %s 失败: %v", "failed to create index %s: %v"], ["成功创建索引: %s", "created index: %s"], ["索引创建完成", "indexes created"], ["获取数据库实例失败: %v", "failed to get the database handle: %v"], ["数据库连接测试失败: %v", "database connection test failed: %v"], ["数据库连接正常", "database connection OK"], ["为 assets 增加 note 列失败: %v", "failed to add the note column to assets: %v"], ["已为 assets 表增加 note 列", "added the note column to assets"], ["连接PostgreSQL失败: %v", "failed to connect to PostgreSQL: %v"], ["PostgreSQL连接成功", "connected to PostgreSQL"], ["NATS 已重连: %s", "NATS reconnected: %s"], ["NATS 连接断开: %v", "NATS disconnected: %v"], ["NATS 连接失败(%s): %v，5秒后重试", "NATS connection failed (%s): %v; retrying in 5s"], ["初始化 JetStream 句柄失败: %v", "failed to initialize the JetStream handle: %v"], ["NATS 连接成功: %s", "connected to NATS: %s"], ["初始化 JetStream 失败: %v", "failed to initialize JetStream: %v"], ["JetStream 流检查完成 (SCAN_TASKS / SCAN_RESULTS / NODE_EVENTS)", "JetStream streams ready (SCAN_TASKS / SCAN_RESULTS / NODE_EVENTS)"], ["无法读取前端文件", "Cannot read the frontend files"], ["Redis 连接失败:", "Redis connection failed:"], ["数据库连接失败:", "Database connection failed:"], ["数据库连接检查失败:", "Database connection check failed:"], ["数据库初始化失败:", "Database initialization failed:"], ["扫描节点表初始化失败:", "Scanner node table initialization failed:"], ["登录模块初始化失败:", "Auth module initialization failed:"], ["无法加载assets文件:", "Cannot load the assets files:"], ["无法加载flags文件:", "Cannot load the flags files:"], ["服务器监听: http://%s (NEXTASSETS_SERVER_HOST / NEXTASSETS_SERVER_PORT 可修改)", "Server listening on http://%s (change with NEXTASSETS_SERVER_HOST / NEXTASSETS_SERVER_PORT)"], ["提示: 平台监听所有网卡,请确认防火墙只放行可信来源", "Notice: the platform listens on all interfaces; make sure the firewall only allows trusted sources"], ["服务启动失败: %v", "server failed to start: %v"], ["未登录", "Not signed in"], ["跨站请求被拒绝", "Cross-site request rejected"], ["agent模式必须设置 NEXTASSETS_NODE_ID 环境变量", "agent mode requires the NEXTASSETS_NODE_ID environment variable"], ["NEXTASSETS_NODE_ID 必须是数字: %w", "NEXTASSETS_NODE_ID must be a number: %w"], ["agent模式必须设置 NEXTASSETS_NODE_TOKEN 环境变量", "agent mode requires the NEXTASSETS_NODE_TOKEN environment variable"], ["[agent] NATS重连中: %v", "[agent] NATS reconnecting: %v"], ["[agent] 连接NATS失败 (%v)，%v后重试", "[agent] NATS connection failed (%v); retrying in %v"], ["[agent] 已连接 NATS: %s (node_id=%d)", "[agent] connected to NATS: %s (node_id=%d)"], ["创建JetStream上下文失败: %w", "failed to create the JetStream context: %w"], ["[agent] 任务 %d (attempt %d) 收到 %s 通知", "[agent] task %d (attempt %d) received %s"], ["订阅取消主题失败: %w", "failed to subscribe to the cancel subject: %w"], ["[agent] 已重建 durable 消费者: %s(未完成任务将重新投递)", "[agent] recreated durable consumer %s (unfinished tasks will be redelivered)"], ["[agent] 任务 %d (attempt %d) 已取消/暂停,跳过", "[agent] task %d (attempt %d) cancelled or paused; skipping"], ["[agent] 收到任务 %d (待空闲槽位)", "[agent] received task %d (waiting for a free slot)"], ["[agent] 任务 %d 已取消/暂停(等待槽位期间),跳过", "[agent] task %d cancelled or paused while waiting for a slot; skipping"], ["[agent] 任务处理panic: %v", "[agent] task handler panic: %v"], ["订阅任务主题 %s 失败: %w", "failed to subscribe to task subject %s: %w"], ["[agent] 已订阅任务主题: %s (durable=%s)", "[agent] subscribed to task subject: %s (durable=%s)"], ["[agent] 心跳发布失败: %v", "[agent] heartbeat publish failed: %v"], ["[agent] 任务解析失败: %v", "[agent] failed to parse task: %v"], ["[agent] 收到任务 %d (attempt=%d targets=%v skip=%d engine=%s)", "[agent] received task %d (attempt=%d targets=%v skip=%d engine=%s)"], ["[agent] 任务 %d 已暂停", "[agent] task %d paused"], ["任务已暂停,已完成的目标已记录断点", "Task paused; completed targets saved to the checkpoint"], ["[agent] 任务 %d attempt %d 已被新的执行取代,停止", "[agent] task %d attempt %d superseded by a newer attempt; stopping"], ["[agent] 任务 %d 失败: %v", "[agent] task %d failed: %v"], ["fscan 初始化失败: %w", "fscan initialization failed: %w"], ["[agent] 任务 %d 使用 fscan 引擎，目标数: %d", "[agent] task %d using the fscan engine, targets: %d"], ["任务超时: %w", "task timed out: %w"], ["端口解析失败(%s): %v，使用fscan默认端口", "Failed to parse ports (%s): %v; using fscan default ports"], ["fscan 目标 %s 超时(%s),已跳过", "fscan target %s timed out (%s); skipped"], ["fscan 扫描目标 %s 失败: %v", "fscan scan of %s failed: %v"], ["[agent] 忽略未知fscan_opts键: %s", "[agent] ignoring unknown fscan_opts key: %s"], ["无效端口范围: %s", "invalid port range: %s"], ["无效端口: %s", "invalid port: %s"], ["%s 弱口令", "%s weak credentials"], ["目标 %s 发现弱口令: 用户名 %s, 口令 %s", "Weak credentials found on %s: username %s, password %s"], ["目标 %s (%s) 命中漏洞: %s", "Target %s (%s) matched vulnerability: %s"], ["(空)", "(empty)"], ["[agent] 信封序列化失败(type=%s): %v", "[agent] failed to serialize envelope (type=%s): %v"], ["[agent] 发布到 %s 失败: %v", "[agent] publish to %s failed: %v"], ["断点续扫:跳过已完成的 %d 个目标,剩余 %d 个", "Resuming from checkpoint: skipping %d completed targets, %d remaining"], ["全部 %d 个目标此前已完成(断点续扫)", "All %d targets were already completed (checkpoint resume)"], ["未知引擎: %s", "unknown engine: %s"], ["[agent] 发布 %s 信封失败: %v", "[agent] failed to publish %s envelope: %v"], ["CIDR解析失败 %s: %w", "invalid CIDR %s: %w"], ["[agent] 无法解析域名 %s: %v", "[agent] cannot resolve domain %s: %v"], ["端口参数错误: %w", "invalid port parameter: %w"], ["[agent] 任务 %d 使用 nextassets 引擎，目标数: %d", "[agent] task %d using the nextassets engine, targets: %d"], ["[%d/%d] 开始扫描 %s", "[%d/%d] scanning %s"], ["扫描目标 %s 失败: %v", "scan of %s failed: %v"], ["[%d/%d] %s 完成: %d 个开放端口, %d 项资产, %d 个风险", "[%d/%d] %s done: %d open ports, %d assets, %d findings"], ["全部 %d 个目标扫描失败: %v", "all %d targets failed: %v"], ["端口参数错误: %v", "invalid port parameter: %v"], ["扫描 %s 失败: %v", "scan of %s failed: %v"], ["%s å®æ: %d ä¸ªå¼æ¾ç«¯å£, %d é¡¹èµäº§", "%s done: %d open ports, %d assets"], ["CIDR 解析失败 %s: %v", "invalid CIDR %s: %v"], ["跳过无效地址: %s", "skipping invalid address: %s"], ["没有可扫描的域名", "no domains to scan"], ["无效 IP: %s", "invalid IP: %s"], ["未指定端口", "no ports specified"], ["%s: %d/%d 个端口开放 %s", "%s: %d/%d ports open %s"], ["目录列表暴露 (Directory Listing)", "Directory listing exposed"], ["目标 %s 的 Web 服务开启了目录浏览,页面标题: %s。建议关闭 autoindex / 目录浏览。", "The web service on %s has directory browsing enabled (page title: %s). Disable autoindex / directory browsing."], ["Elasticsearch 未授权访问", "Elasticsearch unauthenticated access"], ["目标 %s 的 Elasticsearch 接口无需认证即可读取集群信息。建议启用 X-Pack 安全认证并限制来源。", "The Elasticsearch API on %s returns cluster information without authentication. Enable X-Pack security and restrict sources."], ["页面中疑似泄露敏感凭据", "Possible credentials exposed in page content"], ["目标 %s 的首页内容中匹配到 %d 处疑似凭据(已脱敏): %s", "The home page of %s contains %d possible credentials (masked): %s"], ["Redis 未授权访问", "Redis unauthenticated access"], ["目标 %s 的 Redis 服务未设置访问密码(PING 无需认证即返回 PONG)。建议配置 requirepass / ACL 并只监听内网地址。", "The Redis service on %s has no password (PING returns PONG without authentication). Configure requirepass / ACL and listen on internal addresses only."], ["CORS 配置不当", "CORS misconfiguration"], ["%s 对 Origin %q 返回 Access-Control-Allow-Origin: %s, Allow-Credentials: %s。%s", "%s returned Access-Control-Allow-Origin: %[3]s, Allow-Credentials: %[4]s for Origin %[2]q. %[5]s"], ["JavaScript Source Map 文件可公开访问", "JavaScript source maps publicly accessible"], ["发现 %d 个可访问的 Source Map: %s。生产环境建议不发布 .map 文件或限制访问。", "Found %d accessible source maps: %s. Do not publish .map files in production, or restrict access to them."], ["敏感路径可访问:", "Sensitive path accessible:"], ["%s 返回 200(长度 %d)。建议禁止对外访问该路径。", "%s returned 200 (length %d). Block external access to this path."], ["端口列表为空", "the port list is empty"], ["端口数量超过上限 %d", "too many ports (limit %d)"], ["服务端接受 Origin: null 并允许携带凭据,沙箱化 iframe 或本地文件页面可读取已登录用户的响应。", "The server accepts Origin: null with credentials allowed; sandboxed iframes or local file pages can read signed-in users' responses."], ["服务端原样回显任意 Origin 且允许携带凭据(Access-Control-Allow-Credentials: true),第三方页面可读取已登录用户的响应。", "The server reflects any Origin with credentials allowed (Access-Control-Allow-Credentials: true); third-party pages can read signed-in users' responses."], ["服务端原样回显任意 Origin(未允许凭据),非公开接口应改为白名单。", "The server reflects any Origin (credentials not allowed); non-public APIs should use an allowlist."], ["Allow-Origin 为 * 同时声明允许凭据,配置不一致(浏览器会拒绝),建议改为明确白名单。", "Allow-Origin is * while credentials are allowed, which is inconsistent (browsers reject it); use an explicit allowlist."], ["Allow-Origin 为 *,任何站点可读取匿名响应;仅适合公开资源。", "Allow-Origin is *, so any site can read anonymous responses; suitable only for public resources."], ["Git 仓库元数据", "Git repository metadata"], ["SVN 元数据", "SVN metadata"], ["macOS 目录索引文件", "macOS directory index file"], ["环境变量文件", "Environment file"], ["Java Web 部署描述符", "Java web deployment descriptor"], ["phpinfo 页面", "phpinfo page"], ["Spring Boot Actuator 端点列表", "Spring Boot Actuator endpoint list"], ["无法解析配置文件: %v", "cannot parse the config file: %v"], ["提示: 配置文件解析失败，使用默认配置: %v", "Notice: failed to parse the config file, using defaults: %v"], ["无法打开日志文件: %v", "cannot open the log file: %v"], ["数据库连接失败: %v", "database connection failed: %v"], ["数据库连接池获取失败: %v", "failed to get the database pool: %v"], ["警告: 自动迁移失败: %v", "warning: auto-migration failed: %v"], ["NextAssets启动时间:", "NextAssets started at:"], ["版本号: v0.1.0", "Version: v0.1.0"], ["agentæ¨¡å¼å¯å¨å¤±è´¥: %v", "agent mode failed to start: %v"], ["要扫描的IP地址或CIDR范围，多个用逗号分隔 (例如: 10.0.0.1 或 10.0.0.0/24,10.0.0.2/24)", "IP addresses or CIDR ranges to scan, comma-separated (e.g. 10.0.0.1 or 10.0.0.0/24,10.0.0.2/24)"], ["要扫描的域名，多个用逗号分隔 (例如: bilibili.com,www.baidu.com)", "Domains to scan, comma-separated (e.g. example.com,www.example.org)"], ["并发线程数 (默认: 1)", "Concurrency (default: 1)"], ["自定义端口，格式如1,2,3或1-65535，支持混合，未指定则使用内置端口", "Custom ports such as 1,2,3 or 1-65535 (mixed allowed); built-in ports are used if omitted"], ["启用子域名爆破功能（注意并发数量，小心DNS服务炸掉）", "Enable subdomain enumeration (mind the concurrency to avoid overloading DNS)"], ["启用子域名爆破功能 (简写)", "Enable subdomain enumeration (short form)"], ["为扫描的资产添加标签 (例如: bilibili)", "Tag to add to scanned assets (e.g. demo)"], ["显示帮助信息", "Show help"], ["用法: ./scanner [选项]", "Usage: ./scanner [options]"], ["选项:", "Options:"], ["示例:", "Examples:"], ["错误: 必须指定 -h 参数(IP/CIDR) 或 -d 参数(域名)来设置要扫描的目标", "Error: specify targets with -h (IP/CIDR) or -d (domains)"], ["使用 -help 查看帮助信息", "Run with -help for usage"], ["错误: 线程数必须大于0", "Error: the thread count must be greater than 0"], ["未指定-p参数，使用内置端口:", "No -p given; using built-in ports:"], ["自定义端口:", "Custom ports:"], ["ä½¿ç¨æ ç­¾: %s", "Using tag: %s"], ["å¼å§å­ååçç ´æ«æ: %s", "Starting subdomain enumeration: %s"], ["å¹¶åçº¿ç¨æ°: %d", "Concurrency: %d"], ["å¼å§æ«æåå: %s", "Scanning domain: %s"], ["è­¦å: æ æ³è§£æåå %s: %v", "Warning: cannot resolve domain %s: %v"], ["åå %s è§£æå°IP: %v", "Domain %s resolved to: %v"], ["错误: 没有解析到任何有效的IP地址", "Error: no valid IP address resolved"], ["å¼å§æ«æ CIDR: %s", "Scanning CIDR: %s"], ["扫描完成!", "Scan complete."], ["开始修复数据库...", "Repairing the database..."], ["1. 执行自动迁移...", "1. Running auto-migration..."], ["✓ 自动迁移完成", "OK auto-migration done"], ["2. 修复IP字段...", "2. Repairing the IP column..."], ["警告: 修复IP字段失败: %v", "warning: failed to repair the IP column: %v"], ["✓ IP字段修复完成", "OK IP column repaired"], ["警告: 修复IP字段NOT NULL约束失败: %v", "warning: failed to repair the IP NOT NULL constraint: %v"], ["3. 修复地理位置字段...", "3. Repairing the geolocation columns..."], ["警告: 修复%s字段失败: %v", "warning: failed to repair column %s: %v"], ["â %så­æ®µä¿®å¤å®æ", "OK column %s repaired"], ["4. 检查表结构...", "4. Checking the table structure..."], ["警告: 检查表结构失败: %v", "warning: failed to check the table structure: %v"], ["✓ 表结构检查完成", "OK table structure checked"], ["IPå­æ®µç±»å: %s", "IP column type: %s"], ["5. 验证修复结果...", "5. Verifying the repair..."], ["警告: 统计记录数失败: %v", "warning: failed to count records: %v"], ["â æ°æ®åºä¸­å±æ %d æ¡è®°å½", "OK %d records in the database"], ["数据库修复完成！", "Database repair complete."], ["è­¦å: æ æ³æå¼GeoIPåå¸æ°æ®åº: %v", "Warning: cannot open the GeoIP city database: %v"], ["è­¦å: æ æ³æå¼GeoIP ASNæ°æ®åº: %v", "Warning: cannot open the GeoIP ASN database: %v"], ["爆破成功:", "Credential check succeeded:"], ["爆破失败:", "Credential check failed:"], ["待执行", "Pending"], ["已下发", "Dispatched"], ["运行中", "Running"], ["已完成", "Completed"], ["失败", "Failed"], ["已取消", "Cancelled"], ["已暂停", "Paused"], ["已中断", "Interrupted"], ["等待重试", "Waiting to retry"], ["高危", "High"], ["中危", "Medium"], ["低危", "Low"], ["危急", "Critical"], ["严重", "Critical"], ["高", "High"], ["中", "Medium"], ["低", "Low"], ["未知", "Unknown"], ["新增资产", "New asset"], ["在线", "online"], ["离线", "offline"], ["本次复扫未发现", "not found in this rescan"], ["新增端口", "New port"], ["资产下线", "Asset offline"], ["资产恢复", "Asset back online"], ["标题变化", "Title changed"], ["内网", "Internal"], ["中国", "China"], ["弱口令", "Weak credentials"]]
+[
+ [
+  "[ai] 迁移会话表失败: %v",
+  "[ai] failed to migrate session tables: %v"
+ ],
+ [
+  "你是 NextAssets 资产测绘平台的助手。回答使用简体中文,简洁准确。",
+  "You are the assistant of the NextAssets asset discovery platform. Reply in the same language the user writes in, concisely and accurately."
+ ],
+ [
+  "你可以帮助用户理解资产、端口、服务指纹与风险项,规划扫描任务的目标与参数,并解释平台功能。",
+  "You help users understand assets, ports, service fingerprints and risk findings, plan scan targets and parameters, and explain platform features."
+ ],
+ [
+  "只讨论用户已授权管理的资产;不要提供漏洞利用代码、攻击载荷或绕过防护的方法。",
+  "Only discuss assets the user is authorized to manage; never provide exploit code, attack payloads or ways to bypass protections."
+ ],
+ [
+  "请先保存 API Base、API Key 和模型",
+  "Save the API Base, API Key and model first"
+ ],
+ [
+  "[ai] 连接测试失败: %v",
+  "[ai] connection test failed: %v"
+ ],
+ [
+  "无法连接 API Base",
+  "Cannot reach the API Base"
+ ],
+ [
+  "接口返回 HTTP %d",
+  "The API returned HTTP %d"
+ ],
+ [
+  ",API Key 无效或无权限",
+  "; the API key is invalid or lacks permission"
+ ],
+ [
+  ",请检查 API Base 与模型名称",
+  "; check the API Base and model name"
+ ],
+ [
+  "连接成功,耗时 %d ms",
+  "Connected in %d ms"
+ ],
+ [
+  "新会话",
+  "New chat"
+ ],
+ [
+  "创建会话失败",
+  "Failed to create the chat"
+ ],
+ [
+  "会话不存在",
+  "Chat not found"
+ ],
+ [
+  "已删除",
+  "Deleted"
+ ],
+ [
+  "请求格式错误",
+  "Malformed request"
+ ],
+ [
+  "请输入内容",
+  "Enter a message"
+ ],
+ [
+  "AI 助手未启用:请在「系统设置 → AI 助手」中填写 API Base / API Key / 模型并开启开关。",
+  "The AI assistant is disabled. Fill in the API Base, API Key and model under System Settings > AI Assistant and turn it on."
+ ],
+ [
+  "AI 配置不完整:请检查 API Base / API Key / 模型。",
+  "The AI configuration is incomplete. Check the API Base, API Key and model."
+ ],
+ [
+  "构造上游请求失败",
+  "Failed to build the upstream request"
+ ],
+ [
+  "[ai] 调用上游失败: %v",
+  "[ai] upstream call failed: %v"
+ ],
+ [
+  "调用模型失败,请检查 API Base 是否可达",
+  "Model call failed; check that the API Base is reachable"
+ ],
+ [
+  "[ai] 上游返回 %d: %s",
+  "[ai] upstream returned %d: %s"
+ ],
+ [
+  "(API Key 无效或无权限)",
+  "(the API key is invalid or lacks permission)"
+ ],
+ [
+  "(请检查 API Base 与模型名称)",
+  "(check the API Base and model name)"
+ ],
+ [
+  "(请求过于频繁或额度不足)",
+  "(rate limited or quota exhausted)"
+ ],
+ [
+  "模型接口返回 HTTP %d%s",
+  "The model API returned HTTP %d%s"
+ ],
+ [
+  "参数错误",
+  "Invalid parameters"
+ ],
+ [
+  "创建失败",
+  "Create failed"
+ ],
+ [
+  "资产不存在",
+  "Asset not found"
+ ],
+ [
+  "查询失败",
+  "Query failed"
+ ],
+ [
+  "更新失败",
+  "Update failed"
+ ],
+ [
+  "删除失败",
+  "Delete failed"
+ ],
+ [
+  "删除成功",
+  "Deleted"
+ ],
+ [
+  "扫描失败",
+  "Scan failed"
+ ],
+ [
+  "扫描已启动",
+  "Scan started"
+ ],
+ [
+  "统计失败",
+  "Statistics failed"
+ ],
+ [
+  "分页参数过大，page<=100, size<=100",
+  "Pagination too large: page<=100, size<=100"
+ ],
+ [
+  "offset过大(%d)，建议使用游标分页(last_id参数)或缩小查询范围",
+  "Offset too large (%d); use cursor pagination (last_id) or narrow the query"
+ ],
+ [
+  "查询域名失败",
+  "Failed to query domains"
+ ],
+ [
+  "获取标签失败",
+  "Failed to load tags"
+ ],
+ [
+  "[asset] 查询失败: %v",
+  "[asset] query failed: %v"
+ ],
+ [
+  "请输入用户名和密码",
+  "Enter the username and password"
+ ],
+ [
+  "已退出登录",
+  "Signed out"
+ ],
+ [
+  "密码已修改,其他会话已失效",
+  "Password changed; other sessions have been signed out"
+ ],
+ [
+  "缺少腾讯云凭证，请在「系统设置」中配置 cloud.secret_id / cloud.secret_key",
+  "Tencent Cloud credentials are missing; set cloud.secret_id / cloud.secret_key in System Settings"
+ ],
+ [
+  "缺少 platform.public_nats_url 配置（scanner agent 需要可访问的 NATS 地址），请在「系统设置」中填写",
+  "platform.public_nats_url is not set (scanner agents need a reachable NATS address); fill it in under System Settings"
+ ],
+ [
+  "扫描节点镜像格式不正确",
+  "Invalid scanner image"
+ ],
+ [
+  "platform.public_nats_url 格式不正确",
+  "Invalid platform.public_nats_url"
+ ],
+ [
+  "单次开通数量需在 1-20 之间",
+  "The instance count must be between 1 and 20"
+ ],
+ [
+  "生成节点 token 失败",
+  "Failed to generate the node token"
+ ],
+ [
+  "创建节点记录失败",
+  "Failed to create the node record"
+ ],
+ [
+  "开通请求已提交",
+  "Provisioning request submitted"
+ ],
+ [
+  "参数错误: instance_ids 必填",
+  "Invalid parameters: instance_ids is required"
+ ],
+ [
+  "销毁请求已提交",
+  "Termination request submitted"
+ ],
+ [
+  "未配置腾讯云凭证,请在系统设置中填写 SecretId / SecretKey",
+  "Tencent Cloud credentials are not configured; fill in SecretId / SecretKey in System Settings"
+ ],
+ [
+  "云接口调用失败:",
+  "Cloud API call failed:"
+ ],
+ [
+  "云接口调用失败",
+  "Cloud API call failed"
+ ],
+ [
+  "该资产没有截图",
+  "This asset has no screenshot"
+ ],
+ [
+  "截图数据损坏",
+  "The screenshot data is corrupted"
+ ],
+ [
+  "备注不能超过 2000 字",
+  "Notes cannot exceed 2000 characters"
+ ],
+ [
+  "备注已保存",
+  "Note saved"
+ ],
+ [
+  "没有在线扫描节点,请先在「分布式节点」添加并启动节点",
+  "No scanner node is online; add and start a node on the Nodes page first"
+ ],
+ [
+  "资产重扫",
+  "Asset rescan"
+ ],
+ [
+  "创建任务失败",
+  "Failed to create the task"
+ ],
+ [
+  "重扫任务已下发",
+  "Rescan task dispatched"
+ ],
+ [
+  "功能未启用",
+  "Feature not enabled"
+ ],
+ [
+  "成功清理 %d 个缓存",
+  "Cleared %d cache entries"
+ ],
+ [
+  "获取概览数据失败",
+  "Failed to load the overview"
+ ],
+ [
+  "获取趋势数据失败",
+  "Failed to load trend data"
+ ],
+ [
+  "获取地理分布数据失败",
+  "Failed to load geographic data"
+ ],
+ [
+  "获取安全数据失败",
+  "Failed to load security data"
+ ],
+ [
+  "获取实时数据失败",
+  "Failed to load live data"
+ ],
+ [
+  "项目不存在",
+  "Project not found"
+ ],
+ [
+  "请填写监控目标",
+  "Enter the monitor targets"
+ ],
+ [
+  "端口格式不正确,例如 80,443,8000-9000(下线检测需要明确的端口范围)",
+  "Invalid ports, e.g. 80,443,8000-9000 (offline detection needs an explicit port range)"
+ ],
+ [
+  "复扫间隔需在 5 分钟到 30 天之间",
+  "The rescan interval must be between 5 minutes and 30 days"
+ ],
+ [
+  "监控目标最多 1000 条",
+  "At most 1000 monitor targets"
+ ],
+ [
+  "保存失败",
+  "Save failed"
+ ],
+ [
+  "参数错误",
+  "is invalid"
+ ],
+ [
+  "type 参数错误",
+  "Invalid type parameter"
+ ],
+ [
+  "未知渠道",
+  "Unknown channel"
+ ],
+ [
+  "尚未配置任何通知渠道",
+  "No notification channel is configured"
+ ],
+ [
+  "查询节点失败",
+  "Failed to query nodes"
+ ],
+ [
+  "节点不存在",
+  "Node not found"
+ ],
+ [
+  "请输入节点名称(不超过 100 个字符)",
+  "Enter a node name (up to 100 characters)"
+ ],
+ [
+  "生成token失败",
+  "Failed to generate the token"
+ ],
+ [
+  "创建节点失败",
+  "Failed to create the node"
+ ],
+ [
+  "节点名称不能为空且不超过 100 个字符",
+  "The node name is required and must be at most 100 characters"
+ ],
+ [
+  "没有需要更新的字段",
+  "Nothing to update"
+ ],
+ [
+  "该节点仍有未完成的任务,请先取消任务或等待完成",
+  "This node still has unfinished tasks; cancel them or wait for them to finish"
+ ],
+ [
+  "删除节点失败",
+  "Failed to delete the node"
+ ],
+ [
+  "查询任务失败",
+  "Failed to query tasks"
+ ],
+ [
+  "查询项目失败",
+  "Failed to query projects"
+ ],
+ [
+  "参数错误: name 必填",
+  "Invalid parameters: name is required"
+ ],
+ [
+  "项目名称已存在",
+  "A project with this name already exists"
+ ],
+ [
+  "创建项目失败",
+  "Failed to create the project"
+ ],
+ [
+  "参数错误: name 不能为空",
+  "Invalid parameters: name cannot be empty"
+ ],
+ [
+  "更新项目失败",
+  "Failed to update the project"
+ ],
+ [
+  "删除项目失败",
+  "Failed to delete the project"
+ ],
+ [
+  "无效 ID",
+  "Invalid ID"
+ ],
+ [
+  "format 只能是 xlsx 或 pdf",
+  "format must be xlsx or pdf"
+ ],
+ [
+  "生成报告失败:",
+  "Failed to generate the report:"
+ ],
+ [
+  "不允许修改保留配置项:",
+  "Reserved setting cannot be changed:"
+ ],
+ [
+  "AI API Base 不是有效的 URL",
+  "The AI API Base is not a valid URL"
+ ],
+ [
+  "AI API Base 必须使用 https(仅本机 localhost 允许 http)",
+  "The AI API Base must use https (http is allowed only for localhost)"
+ ],
+ [
+  "AI API Base 必须以 https:// 开头",
+  "The AI API Base must start with https://"
+ ],
+ [
+  "过长",
+  "is too long"
+ ],
+ [
+  "扫描节点镜像格式不正确,例如 nextassets-scanner:latest 或 registry.example.com/team/scanner:1.0",
+  "Invalid scanner image, e.g. nextassets-scanner:latest or registry.example.com/team/scanner:1.0"
+ ],
+ [
+  "NATS 地址格式不正确,例如 nats://203.0.113.10:14222(不要在地址里写账号密码)",
+  "Invalid NATS address, e.g. nats://203.0.113.10:14222 (do not put credentials in the address)"
+ ],
+ [
+  "模型名称包含非法字符",
+  "The model name contains invalid characters"
+ ],
+ [
+  "失败重试次数需在 0-10 之间",
+  "The retry count must be between 0 and 10"
+ ],
+ [
+  "重试退避需在 5-3600 秒之间",
+  "The retry backoff must be between 5 and 3600 seconds"
+ ],
+ [
+  "通知事件只能是 new_port / offline / online / title_change",
+  "Notification events must be new_port / offline / online / title_change"
+ ],
+ [
+  "只能是 true 或 false",
+  "must be true or false"
+ ],
+ [
+  "只能包含字母、数字、点、下划线和短横线",
+  "may only contain letters, digits, dots, underscores and hyphens"
+ ],
+ [
+  "默认端口格式不正确,例如 80,443,8000-9000",
+  "Invalid default ports, e.g. 80,443,8000-9000"
+ ],
+ [
+  "默认并发线程需在 1-2000 之间",
+  "Default concurrency must be between 1 and 2000"
+ ],
+ [
+  "默认超时需在 0-604800 秒之间(0 表示不限)",
+  "Default timeout must be between 0 and 604800 seconds (0 = unlimited)"
+ ],
+ [
+  "任务不存在",
+  "Task not found"
+ ],
+ [
+  "参数错误: targets 必填",
+  "Invalid parameters: targets is required"
+ ],
+ [
+  "参数错误: project_id 无效",
+  "Invalid parameters: invalid project_id"
+ ],
+ [
+  "用户名或密码错误",
+  "Incorrect username or password"
+ ],
+ [
+  "登录失败次数过多,请稍后再试",
+  "Too many failed sign-in attempts; try again later"
+ ],
+ [
+  "保存签名密钥失败: %w",
+  "failed to save the signing key: %w"
+ ],
+ [
+  "NEXTASSETS_JWT_SECRET 至少需要 32 个字符",
+  "NEXTASSETS_JWT_SECRET must be at least 32 characters"
+ ],
+ [
+  "NEXTASSETS_ADMIN_PASSWORD 至少需要 %d 个字符",
+  "NEXTASSETS_ADMIN_PASSWORD must be at least %d characters"
+ ],
+ [
+  "初始化管理员失败: %w",
+  "failed to initialize the admin account: %w"
+ ],
+ [
+  "NextAssets 管理员账号已初始化",
+  "NextAssets admin account initialized"
+ ],
+ [
+  "用户名: %s",
+  "Username: %s"
+ ],
+ [
+  "初始密码: %s",
+  "Initial password: %s"
+ ],
+ [
+  "该密码只在本次日志中显示,首次登录后请立即修改。",
+  "This password is shown only in this log. Change it right after the first sign-in."
+ ],
+ [
+  "NextAssets 管理员账号已初始化 (用户名: %s,密码来自 NEXTASSETS_ADMIN_PASSWORD)",
+  "NextAssets admin account initialized (username: %s, password from NEXTASSETS_ADMIN_PASSWORD)"
+ ],
+ [
+  "会话无效或已过期",
+  "The session is invalid or has expired"
+ ],
+ [
+  "会话已失效,请重新登录",
+  "The session has ended; sign in again"
+ ],
+ [
+  "新密码至少 %d 个字符",
+  "The new password must be at least %d characters"
+ ],
+ [
+  "新密码不能与旧密码相同",
+  "The new password must differ from the current one"
+ ],
+ [
+  "当前密码不正确",
+  "The current password is incorrect"
+ ],
+ [
+  "启动结果消费者失败: %v，5秒后重试",
+  "failed to start the result consumer: %v; retrying in 5s"
+ ],
+ [
+  "启动心跳消费者失败: %v，5秒后重试",
+  "failed to start the heartbeat consumer: %v; retrying in 5s"
+ ],
+ [
+  "scan.results 消费者已启动",
+  "scan.results consumer started"
+ ],
+ [
+  "解析结果信封失败: %v",
+  "failed to parse result envelope: %v"
+ ],
+ [
+  "丢弃结果:任务 %d 不存在 (node=%d)",
+  "dropped result: task %d does not exist (node=%d)"
+ ],
+ [
+  "丢弃结果:任务 %d 不属于节点 %d",
+  "dropped result: task %d does not belong to node %d"
+ ],
+ [
+  "丢弃结果:主题 %s 与信封节点 %d 不一致",
+  "dropped result: subject %s does not match envelope node %d"
+ ],
+ [
+  "丢弃结果:节点级凭据模式下不接受旧主题 %s",
+  "dropped result: legacy subject %s is not accepted in per-node credential mode"
+ ],
+ [
+  "丢弃结果:任务 %d 的信封签名校验失败 (node=%d, type=%s)",
+  "dropped result: envelope signature check failed for task %d (node=%d, type=%s)"
+ ],
+ [
+  "写入漏洞失败(task=%d): %v",
+  "failed to store vulnerability (task=%d): %v"
+ ],
+ [
+  "已暂停,可从断点继续",
+  "Paused; can resume from the checkpoint"
+ ],
+ [
+  "节点已停止执行,断点已保存",
+  "The node stopped execution; checkpoint saved"
+ ],
+ [
+  "未知结果类型: %s (task=%d)",
+  "unknown result type: %s (task=%d)"
+ ],
+ [
+  "解析资产数据失败(task=%d): %v",
+  "failed to parse asset data (task=%d): %v"
+ ],
+ [
+  "更新资产失败(hash=%s): %v",
+  "failed to update asset (hash=%s): %v"
+ ],
+ [
+  "写入资产失败(hash=%s): %v",
+  "failed to store asset (hash=%s): %v"
+ ],
+ [
+  "解析心跳失败: %v",
+  "failed to parse heartbeat: %v"
+ ],
+ [
+  "心跳来自未知节点: %d",
+  "heartbeat from unknown node: %d"
+ ],
+ [
+  "节点 %d 心跳签名校验失败(token 不匹配或 agent 版本过旧)",
+  "node %d heartbeat signature check failed (token mismatch or outdated agent)"
+ ],
+ [
+  "节点 %d 心跳时间戳无效或时钟偏差过大: %s",
+  "node %d heartbeat timestamp invalid or clock skew too large: %s"
+ ],
+ [
+  "更新节点心跳失败: %v",
+  "failed to update node heartbeat: %v"
+ ],
+ [
+  "nodes.heartbeat 消费者已启动",
+  "nodes.heartbeat consumer started"
+ ],
+ [
+  "节点离线扫描失败: %v",
+  "offline-node sweep failed: %v"
+ ],
+ [
+  "请先配置监控目标与端口",
+  "configure monitor targets and ports first"
+ ],
+ [
+  "定时复扫 · %s · %s",
+  "Scheduled rescan · %s · %s"
+ ],
+ [
+  "项目 %d 定时复扫下发失败: %v",
+  "project %d scheduled rescan dispatch failed: %v"
+ ],
+ [
+  "NATS: 未配置 NEXTASSETS_NATS_CALLOUT_SEED,节点使用共享 token 模式",
+  "NATS: NEXTASSETS_NATS_CALLOUT_SEED is not set; nodes use the shared token mode"
+ ],
+ [
+  "NATS: NEXTASSETS_NATS_CALLOUT_SEED 无效: %v",
+  "NATS: invalid NEXTASSETS_NATS_CALLOUT_SEED: %v"
+ ],
+ [
+  "NATS: NEXTASSETS_NATS_CALLOUT_SEED 必须是账户种子(SA 开头)",
+  "NATS: NEXTASSETS_NATS_CALLOUT_SEED must be an account seed (starting with SA)"
+ ],
+ [
+  "NATS: 注册认证回调失败: %v,5 秒后重试",
+  "NATS: failed to register the auth callout: %v; retrying in 5s"
+ ],
+ [
+  "NATS: 节点级认证回调已启用 (issuer=%s, account=%s)",
+  "NATS: per-node auth callout enabled (issuer=%s, account=%s)"
+ ],
+ [
+  "NATS: 认证请求解析失败: %v",
+  "NATS: failed to parse auth request: %v"
+ ],
+ [
+  "NATS: 认证响应签名失败: %v",
+  "NATS: failed to sign auth response: %v"
+ ],
+ [
+  "NATS: 拒绝未知用户 %q 连接(来源 %s)",
+  "NATS: rejected unknown user %q (from %s)"
+ ],
+ [
+  "NATS: 拒绝 %s 连接(节点不存在, 来源 %s)",
+  "NATS: rejected %s (node does not exist, from %s)"
+ ],
+ [
+  "NATS: 拒绝 %s 连接(Token 不匹配, 来源 %s)",
+  "NATS: rejected %s (token mismatch, from %s)"
+ ],
+ [
+  "NATS: 系统账户连接失败: %v",
+  "NATS: system account connection failed: %v"
+ ],
+ [
+  "NATS: 已断开节点 %s 的 %d 个连接",
+  "NATS: disconnected %[2]d connection(s) of node %[1]s"
+ ],
+ [
+  "Webhook 地址必须是 http(s) URL,且不能包含账号密码",
+  "The webhook URL must be an http(s) URL without credentials"
+ ],
+ [
+  "请求失败: %v",
+  "request failed: %v"
+ ],
+ [
+  "飞书返回 %d: %s",
+  "Feishu returned %d: %s"
+ ],
+ [
+  "飞书返回 StatusCode %d",
+  "Feishu returned StatusCode %d"
+ ],
+ [
+  "返回 %s=%v: %v",
+  "returned %s=%v: %v"
+ ],
+ [
+  "节点不存在: %v",
+  "node not found: %v"
+ ],
+ [
+  "节点 %s 当前不在线",
+  "node %s is offline"
+ ],
+ [
+  "没有在线节点可用",
+  "no online node available"
+ ],
+ [
+  "%s [分片 %d/%d @%s]",
+  "%s [shard %d/%d @%s]"
+ ],
+ [
+  "分片 %d 下发失败: %v",
+  "shard %d dispatch failed: %v"
+ ],
+ [
+  "创建任务失败: %v",
+  "failed to create task: %v"
+ ],
+ [
+  "NATS 未连接，任务 %d 保持 pending 状态",
+  "NATS is not connected; task %d stays pending"
+ ],
+ [
+  "下发任务到节点失败: %v",
+  "failed to dispatch task to node: %v"
+ ],
+ [
+  "更新任务 %d 状态为 dispatched 失败: %v",
+  "failed to mark task %d as dispatched: %v"
+ ],
+ [
+  "任务已处于终态 %s",
+  "task is already in final state %s"
+ ],
+ [
+  "NATS 未连接",
+  "NATS is not connected"
+ ],
+ [
+  "发布取消消息失败: %v",
+  "failed to publish cancel message: %v"
+ ],
+ [
+  "提示: 未设置 NEXTASSETS_SECRET_KEY,云凭证 / AI Key 将以明文存入数据库;生产环境建议设置",
+  "Notice: NEXTASSETS_SECRET_KEY is not set; cloud credentials and the AI key are stored in plaintext. Set it in production."
+ ],
+ [
+  "初始化配置加密失败: %v",
+  "failed to initialize settings encryption: %v"
+ ],
+ [
+  "配置项 %s 已加密,但未设置 NEXTASSETS_SECRET_KEY,无法解密",
+  "setting %s is encrypted but NEXTASSETS_SECRET_KEY is not set; cannot decrypt"
+ ],
+ [
+  "配置项 %s 解密失败(主密钥是否变更?)",
+  "failed to decrypt setting %s (was the master key changed?)"
+ ],
+ [
+  "节点 %d 的 token 已迁移为哈希存储",
+  "node %d token migrated to hashed storage"
+ ],
+ [
+  "当前状态(%s)不能暂停",
+  "cannot pause in state %s"
+ ],
+ [
+  "任务已暂停(第 %d 次执行,已完成 %d 个目标)",
+  "Task paused (attempt %d, %d targets done)"
+ ],
+ [
+  "当前状态(%s)不能恢复",
+  "cannot resume in state %s"
+ ],
+ [
+  "下发失败:",
+  "Dispatch failed:"
+ ],
+ [
+  "手动恢复",
+  "Manual resume"
+ ],
+ [
+  "失败自动重试",
+  "Automatic retry"
+ ],
+ [
+  "中断自动续扫",
+  "Automatic resume after interruption"
+ ],
+ [
+  "%s:第 %d 次执行,节点 %s,跳过已完成目标 %d 个",
+  "%s: attempt %d on node %s, skipping %d completed targets"
+ ],
+ [
+  "执行失败: %s;%s 后第 %d/%d 次自动重试(从断点继续)",
+  "Failed: %s; automatic retry %[3]d/%[4]d in %[2]s (from checkpoint)"
+ ],
+ [
+  "任务中断:",
+  "Task interrupted:"
+ ],
+ [
+  "(已完成 %d 个目标,可从断点继续)",
+  "(%d targets done; can resume from checkpoint)"
+ ],
+ [
+  "节点心跳中没有该任务(节点可能已重启)",
+  "the node heartbeat no longer lists this task (the node may have restarted)"
+ ],
+ [
+  "执行节点离线",
+  "the executing node went offline"
+ ],
+ [
+  "写入 Web 检查结果失败(asset=%d): %v",
+  "failed to store web check results (asset=%d): %v"
+ ],
+ [
+  "字符串未闭合",
+  "unterminated string"
+ ],
+ [
+  "无法识别的字符: %c",
+  "unrecognized character: %c"
+ ],
+ [
+  "语法错误: 期望",
+  "syntax error: expected"
+ ],
+ [
+  ", 得到",
+  ", got"
+ ],
+ [
+  "查询语法错误: %v",
+  "query syntax error: %v"
+ ],
+ [
+  "查询语法错误: 多余的内容 %q",
+  "query syntax error: unexpected trailing input %q"
+ ],
+ [
+  "IN 列表中期望字符串或数字,得到:",
+  "expected a string or number in the IN list, got:"
+ ],
+ [
+  "未知操作符:",
+  "unknown operator:"
+ ],
+ [
+  "期望值，得到:",
+  "expected a value, got:"
+ ],
+ [
+  "offset过大，建议使用游标分页",
+  "offset too large; use cursor pagination"
+ ],
+ [
+  "统计数据正在刷新，请稍后再试",
+  "Statistics are refreshing; try again shortly"
+ ],
+ [
+  "[FullStats] regionç»è®¡å¤±è´¥: %v",
+  "[FullStats] region stats failed: %v"
+ ],
+ [
+  "[FullStats] yearç»è®¡å¤±è´¥: %v",
+  "[FullStats] year stats failed: %v"
+ ],
+ [
+  "[FullStats] contextåæ¹æ¥è¯¢å¤±è´¥: %v",
+  "[FullStats] context batch query failed: %v"
+ ],
+ [
+  "[FullStats] contextè§£æpanic: %v, context=%s",
+  "[FullStats] context parse panic: %v, context=%s"
+ ],
+ [
+  "[FullStats] contextè§£æè·³è¿å¼å¸¸æ¡æ°: %d",
+  "[FullStats] context rows skipped: %d"
+ ],
+ [
+  "[FullStats] ipç»è®¡å¤±è´¥: %v",
+  "[FullStats] ip stats failed: %v"
+ ],
+ [
+  "[FullStats] ç»æåºååå¤±è´¥: %v",
+  "[FullStats] failed to serialize result: %v"
+ ],
+ [
+  "[FullStats] Redisåå¥å¤±è´¥: %v",
+  "[FullStats] Redis write failed: %v"
+ ],
+ [
+  "[FullStats] ç»è®¡å®æï¼èæ¶: %v, è·³è¿å¼å¸¸: %d",
+  "[FullStats] done in %v, skipped: %d"
+ ],
+ [
+  "[FullStats] ç»è®¡ç»æä¸ºç©ºï¼å·²ååºè¿åç©ºç»æä½",
+  "[FullStats] empty result; returning an empty structure"
+ ],
+ [
+  "统计总资产数失败: %w",
+  "failed to count assets: %w"
+ ],
+ [
+  "统计唯一IP数失败: %w",
+  "failed to count unique IPs: %w"
+ ],
+ [
+  "统计唯一域名数失败: %w",
+  "failed to count unique domains: %w"
+ ],
+ [
+  "统计国家数失败: %w",
+  "failed to count countries: %w"
+ ],
+ [
+  "统计活跃资产数失败: %w",
+  "failed to count active assets: %w"
+ ],
+ [
+  "统计非活跃资产数失败: %w",
+  "failed to count inactive assets: %w"
+ ],
+ [
+  "统计今日新增失败: %w",
+  "failed to count today's new assets: %w"
+ ],
+ [
+  "统计本周新增失败: %w",
+  "failed to count this week's new assets: %w"
+ ],
+ [
+  "统计本月新增失败: %w",
+  "failed to count this month's new assets: %w"
+ ],
+ [
+  "统计每日趋势失败: %w",
+  "failed to compute the daily trend: %w"
+ ],
+ [
+  "统计每月趋势失败: %w",
+  "failed to compute the monthly trend: %w"
+ ],
+ [
+  "统计每年趋势失败: %w",
+  "failed to compute the yearly trend: %w"
+ ],
+ [
+  "统计热门国家失败: %w",
+  "failed to compute top countries: %w"
+ ],
+ [
+  "统计热门省份失败: %w",
+  "failed to compute top provinces: %w"
+ ],
+ [
+  "统计世界地图数据失败: %w",
+  "failed to compute world map data: %w"
+ ],
+ [
+  "统计端口失败: %w",
+  "failed to compute port stats: %w"
+ ],
+ [
+  "统计协议失败: %w",
+  "failed to compute protocol stats: %w"
+ ],
+ [
+  "统计组件失败: %w",
+  "failed to compute component stats: %w"
+ ],
+ [
+  "统计漏洞失败: %w",
+  "failed to compute vulnerability stats: %w"
+ ],
+ [
+  "统计在线资产数失败: %w",
+  "failed to count online assets: %w"
+ ],
+ [
+  "统计离线资产数失败: %w",
+  "failed to count offline assets: %w"
+ ],
+ [
+  "获取最近活动失败: %w",
+  "failed to load recent activity: %w"
+ ],
+ [
+  "地理统计失败: %w",
+  "geographic stats failed: %w"
+ ],
+ [
+  "年份统计失败: %w",
+  "yearly stats failed: %w"
+ ],
+ [
+  "IP统计失败: %w",
+  "IP stats failed: %w"
+ ],
+ [
+  "context查询失败: %w",
+  "context query failed: %w"
+ ],
+ [
+  "统计任务失败: %w",
+  "failed to compute task stats: %w"
+ ],
+ [
+  "不安全的查询条件，已拒绝执行",
+  "unsafe query condition rejected"
+ ],
+ [
+  "查询包含不支持的字段",
+  "the query contains an unsupported field"
+ ],
+ [
+  "统计总数失败: %w",
+  "failed to count: %w"
+ ],
+ [
+  "查询数据失败: %w",
+  "failed to query data: %w"
+ ],
+ [
+  "包含context字段查询时，分页量不能超过50",
+  "page size cannot exceed 50 when querying context fields"
+ ],
+ [
+  "不安全的查询表达式，已拒绝执行",
+  "unsafe query expression rejected"
+ ],
+ [
+  "构建SQL失败: %w",
+  "failed to build SQL: %w"
+ ],
+ [
+  "CIDR 解析失败: %v",
+  "invalid CIDR: %v"
+ ],
+ [
+  "不支持的查询字段: %s",
+  "unsupported query field: %s"
+ ],
+ [
+  "不支持的运算符: %s",
+  "unsupported operator: %s"
+ ],
+ [
+  "数据库已存在，跳过初始化",
+  "database already initialized; skipping"
+ ],
+ [
+  "检测到新数据库，开始初始化...",
+  "new database detected; initializing..."
+ ],
+ [
+  "迁移模型 %T 失败: %v",
+  "failed to migrate model %T: %v"
+ ],
+ [
+  "表 %T 迁移完成",
+  "table %T migrated"
+ ],
+ [
+  "创建tags表失败: %v",
+  "failed to create the tags table: %v"
+ ],
+ [
+  "创建tags表唯一索引失败: %v",
+  "failed to create the tags unique index: %v"
+ ],
+ [
+  "创建assets_tags表失败: %v",
+  "failed to create the assets_tags table: %v"
+ ],
+ [
+  "创建assets_tags索引失败: %v",
+  "failed to create the assets_tags index: %v"
+ ],
+ [
+  "创建自定义索引失败: %v",
+  "failed to create custom indexes: %v"
+ ],
+ [
+  "数据库初始化完成",
+  "database initialized"
+ ],
+ [
+  "检查数据库表时出错: %v",
+  "error checking database tables: %v"
+ ],
+ [
+  "检查assets表数据时出错: %v",
+  "error checking the assets table: %v"
+ ],
+ [
+  "检查ip_int列时出错: %v",
+  "error checking the ip_int column: %v"
+ ],
+ [
+  "创建ip_int生成列失败: %v",
+  "failed to create the ip_int generated column: %v"
+ ],
+ [
+  "成功创建ip_int生成列",
+  "created the ip_int generated column"
+ ],
+ [
+  "创建索引 %s 失败: %v",
+  "failed to create index %s: %v"
+ ],
+ [
+  "成功创建索引: %s",
+  "created index: %s"
+ ],
+ [
+  "索引创建完成",
+  "indexes created"
+ ],
+ [
+  "获取数据库实例失败: %v",
+  "failed to get the database handle: %v"
+ ],
+ [
+  "数据库连接测试失败: %v",
+  "database connection test failed: %v"
+ ],
+ [
+  "数据库连接正常",
+  "database connection OK"
+ ],
+ [
+  "为 assets 增加 note 列失败: %v",
+  "failed to add the note column to assets: %v"
+ ],
+ [
+  "已为 assets 表增加 note 列",
+  "added the note column to assets"
+ ],
+ [
+  "连接PostgreSQL失败: %v",
+  "failed to connect to PostgreSQL: %v"
+ ],
+ [
+  "PostgreSQL连接成功",
+  "connected to PostgreSQL"
+ ],
+ [
+  "NATS 已重连: %s",
+  "NATS reconnected: %s"
+ ],
+ [
+  "NATS 连接断开: %v",
+  "NATS disconnected: %v"
+ ],
+ [
+  "NATS 连接失败(%s): %v，5秒后重试",
+  "NATS connection failed (%s): %v; retrying in 5s"
+ ],
+ [
+  "初始化 JetStream 句柄失败: %v",
+  "failed to initialize the JetStream handle: %v"
+ ],
+ [
+  "NATS 连接成功: %s",
+  "connected to NATS: %s"
+ ],
+ [
+  "初始化 JetStream 失败: %v",
+  "failed to initialize JetStream: %v"
+ ],
+ [
+  "JetStream 流检查完成 (SCAN_TASKS / SCAN_RESULTS / NODE_EVENTS)",
+  "JetStream streams ready (SCAN_TASKS / SCAN_RESULTS / NODE_EVENTS)"
+ ],
+ [
+  "无法读取前端文件",
+  "Cannot read the frontend files"
+ ],
+ [
+  "Redis 连接失败:",
+  "Redis connection failed:"
+ ],
+ [
+  "数据库连接失败:",
+  "Database connection failed:"
+ ],
+ [
+  "数据库连接检查失败:",
+  "Database connection check failed:"
+ ],
+ [
+  "数据库初始化失败:",
+  "Database initialization failed:"
+ ],
+ [
+  "扫描节点表初始化失败:",
+  "Scanner node table initialization failed:"
+ ],
+ [
+  "登录模块初始化失败:",
+  "Auth module initialization failed:"
+ ],
+ [
+  "无法加载assets文件:",
+  "Cannot load the assets files:"
+ ],
+ [
+  "无法加载flags文件:",
+  "Cannot load the flags files:"
+ ],
+ [
+  "服务器监听: http://%s (NEXTASSETS_SERVER_HOST / NEXTASSETS_SERVER_PORT 可修改)",
+  "Server listening on http://%s (change with NEXTASSETS_SERVER_HOST / NEXTASSETS_SERVER_PORT)"
+ ],
+ [
+  "提示: 平台监听所有网卡,请确认防火墙只放行可信来源",
+  "Notice: the platform listens on all interfaces; make sure the firewall only allows trusted sources"
+ ],
+ [
+  "服务启动失败: %v",
+  "server failed to start: %v"
+ ],
+ [
+  "未登录",
+  "Not signed in"
+ ],
+ [
+  "跨站请求被拒绝",
+  "Cross-site request rejected"
+ ],
+ [
+  "agent模式必须设置 NEXTASSETS_NODE_ID 环境变量",
+  "agent mode requires the NEXTASSETS_NODE_ID environment variable"
+ ],
+ [
+  "NEXTASSETS_NODE_ID 必须是数字: %w",
+  "NEXTASSETS_NODE_ID must be a number: %w"
+ ],
+ [
+  "agent模式必须设置 NEXTASSETS_NODE_TOKEN 环境变量",
+  "agent mode requires the NEXTASSETS_NODE_TOKEN environment variable"
+ ],
+ [
+  "[agent] NATS重连中: %v",
+  "[agent] NATS reconnecting: %v"
+ ],
+ [
+  "[agent] 连接NATS失败 (%v)，%v后重试",
+  "[agent] NATS connection failed (%v); retrying in %v"
+ ],
+ [
+  "[agent] 已连接 NATS: %s (node_id=%d)",
+  "[agent] connected to NATS: %s (node_id=%d)"
+ ],
+ [
+  "创建JetStream上下文失败: %w",
+  "failed to create the JetStream context: %w"
+ ],
+ [
+  "[agent] 任务 %d (attempt %d) 收到 %s 通知",
+  "[agent] task %d (attempt %d) received %s"
+ ],
+ [
+  "订阅取消主题失败: %w",
+  "failed to subscribe to the cancel subject: %w"
+ ],
+ [
+  "[agent] 已重建 durable 消费者: %s(未完成任务将重新投递)",
+  "[agent] recreated durable consumer %s (unfinished tasks will be redelivered)"
+ ],
+ [
+  "[agent] 任务 %d (attempt %d) 已取消/暂停,跳过",
+  "[agent] task %d (attempt %d) cancelled or paused; skipping"
+ ],
+ [
+  "[agent] 收到任务 %d (待空闲槽位)",
+  "[agent] received task %d (waiting for a free slot)"
+ ],
+ [
+  "[agent] 任务 %d 已取消/暂停(等待槽位期间),跳过",
+  "[agent] task %d cancelled or paused while waiting for a slot; skipping"
+ ],
+ [
+  "[agent] 任务处理panic: %v",
+  "[agent] task handler panic: %v"
+ ],
+ [
+  "订阅任务主题 %s 失败: %w",
+  "failed to subscribe to task subject %s: %w"
+ ],
+ [
+  "[agent] 已订阅任务主题: %s (durable=%s)",
+  "[agent] subscribed to task subject: %s (durable=%s)"
+ ],
+ [
+  "[agent] 心跳发布失败: %v",
+  "[agent] heartbeat publish failed: %v"
+ ],
+ [
+  "[agent] 任务解析失败: %v",
+  "[agent] failed to parse task: %v"
+ ],
+ [
+  "[agent] 收到任务 %d (attempt=%d targets=%v skip=%d engine=%s)",
+  "[agent] received task %d (attempt=%d targets=%v skip=%d engine=%s)"
+ ],
+ [
+  "[agent] 任务 %d 已暂停",
+  "[agent] task %d paused"
+ ],
+ [
+  "任务已暂停,已完成的目标已记录断点",
+  "Task paused; completed targets saved to the checkpoint"
+ ],
+ [
+  "[agent] 任务 %d attempt %d 已被新的执行取代,停止",
+  "[agent] task %d attempt %d superseded by a newer attempt; stopping"
+ ],
+ [
+  "[agent] 任务 %d 失败: %v",
+  "[agent] task %d failed: %v"
+ ],
+ [
+  "fscan 初始化失败: %w",
+  "fscan initialization failed: %w"
+ ],
+ [
+  "[agent] 任务 %d 使用 fscan 引擎，目标数: %d",
+  "[agent] task %d using the fscan engine, targets: %d"
+ ],
+ [
+  "任务超时: %w",
+  "task timed out: %w"
+ ],
+ [
+  "端口解析失败(%s): %v，使用fscan默认端口",
+  "Failed to parse ports (%s): %v; using fscan default ports"
+ ],
+ [
+  "fscan 目标 %s 超时(%s),已跳过",
+  "fscan target %s timed out (%s); skipped"
+ ],
+ [
+  "fscan 扫描目标 %s 失败: %v",
+  "fscan scan of %s failed: %v"
+ ],
+ [
+  "[agent] 忽略未知fscan_opts键: %s",
+  "[agent] ignoring unknown fscan_opts key: %s"
+ ],
+ [
+  "无效端口范围: %s",
+  "invalid port range: %s"
+ ],
+ [
+  "无效端口: %s",
+  "invalid port: %s"
+ ],
+ [
+  "%s 弱口令",
+  "%s weak credentials"
+ ],
+ [
+  "目标 %s 发现弱口令: 用户名 %s, 口令 %s",
+  "Weak credentials found on %s: username %s, password %s"
+ ],
+ [
+  "目标 %s (%s) 命中漏洞: %s",
+  "Target %s (%s) matched vulnerability: %s"
+ ],
+ [
+  "(空)",
+  "(empty)"
+ ],
+ [
+  "[agent] 信封序列化失败(type=%s): %v",
+  "[agent] failed to serialize envelope (type=%s): %v"
+ ],
+ [
+  "[agent] 发布到 %s 失败: %v",
+  "[agent] publish to %s failed: %v"
+ ],
+ [
+  "断点续扫:跳过已完成的 %d 个目标,剩余 %d 个",
+  "Resuming from checkpoint: skipping %d completed targets, %d remaining"
+ ],
+ [
+  "全部 %d 个目标此前已完成(断点续扫)",
+  "All %d targets were already completed (checkpoint resume)"
+ ],
+ [
+  "未知引擎: %s",
+  "unknown engine: %s"
+ ],
+ [
+  "[agent] 发布 %s 信封失败: %v",
+  "[agent] failed to publish %s envelope: %v"
+ ],
+ [
+  "CIDR解析失败 %s: %w",
+  "invalid CIDR %s: %w"
+ ],
+ [
+  "[agent] 无法解析域名 %s: %v",
+  "[agent] cannot resolve domain %s: %v"
+ ],
+ [
+  "端口参数错误: %w",
+  "invalid port parameter: %w"
+ ],
+ [
+  "[agent] 任务 %d 使用 nextassets 引擎，目标数: %d",
+  "[agent] task %d using the nextassets engine, targets: %d"
+ ],
+ [
+  "[%d/%d] 开始扫描 %s",
+  "[%d/%d] scanning %s"
+ ],
+ [
+  "扫描目标 %s 失败: %v",
+  "scan of %s failed: %v"
+ ],
+ [
+  "[%d/%d] %s 完成: %d 个开放端口, %d 项资产, %d 个风险",
+  "[%d/%d] %s done: %d open ports, %d assets, %d findings"
+ ],
+ [
+  "全部 %d 个目标扫描失败: %v",
+  "all %d targets failed: %v"
+ ],
+ [
+  "端口参数错误: %v",
+  "invalid port parameter: %v"
+ ],
+ [
+  "扫描 %s 失败: %v",
+  "scan of %s failed: %v"
+ ],
+ [
+  "%s å®æ: %d ä¸ªå¼æ¾ç«¯å£, %d é¡¹èµäº§",
+  "%s done: %d open ports, %d assets"
+ ],
+ [
+  "CIDR 解析失败 %s: %v",
+  "invalid CIDR %s: %v"
+ ],
+ [
+  "跳过无效地址: %s",
+  "skipping invalid address: %s"
+ ],
+ [
+  "没有可扫描的域名",
+  "no domains to scan"
+ ],
+ [
+  "无效 IP: %s",
+  "invalid IP: %s"
+ ],
+ [
+  "未指定端口",
+  "no ports specified"
+ ],
+ [
+  "%s: %d/%d 个端口开放 %s",
+  "%s: %d/%d ports open %s"
+ ],
+ [
+  "目录列表暴露 (Directory Listing)",
+  "Directory listing exposed"
+ ],
+ [
+  "目标 %s 的 Web 服务开启了目录浏览,页面标题: %s。建议关闭 autoindex / 目录浏览。",
+  "The web service on %s has directory browsing enabled (page title: %s). Disable autoindex / directory browsing."
+ ],
+ [
+  "Elasticsearch 未授权访问",
+  "Elasticsearch unauthenticated access"
+ ],
+ [
+  "目标 %s 的 Elasticsearch 接口无需认证即可读取集群信息。建议启用 X-Pack 安全认证并限制来源。",
+  "The Elasticsearch API on %s returns cluster information without authentication. Enable X-Pack security and restrict sources."
+ ],
+ [
+  "页面中疑似泄露敏感凭据",
+  "Possible credentials exposed in page content"
+ ],
+ [
+  "目标 %s 的首页内容中匹配到 %d 处疑似凭据(已脱敏): %s",
+  "The home page of %s contains %d possible credentials (masked): %s"
+ ],
+ [
+  "Redis 未授权访问",
+  "Redis unauthenticated access"
+ ],
+ [
+  "目标 %s 的 Redis 服务未设置访问密码(PING 无需认证即返回 PONG)。建议配置 requirepass / ACL 并只监听内网地址。",
+  "The Redis service on %s has no password (PING returns PONG without authentication). Configure requirepass / ACL and listen on internal addresses only."
+ ],
+ [
+  "CORS 配置不当",
+  "CORS misconfiguration"
+ ],
+ [
+  "%s 对 Origin %q 返回 Access-Control-Allow-Origin: %s, Allow-Credentials: %s。%s",
+  "%s returned Access-Control-Allow-Origin: %[3]s, Allow-Credentials: %[4]s for Origin %[2]q. %[5]s"
+ ],
+ [
+  "JavaScript Source Map 文件可公开访问",
+  "JavaScript source maps publicly accessible"
+ ],
+ [
+  "发现 %d 个可访问的 Source Map: %s。生产环境建议不发布 .map 文件或限制访问。",
+  "Found %d accessible source maps: %s. Do not publish .map files in production, or restrict access to them."
+ ],
+ [
+  "敏感路径可访问:",
+  "Sensitive path accessible:"
+ ],
+ [
+  "%s 返回 200(长度 %d)。建议禁止对外访问该路径。",
+  "%s returned 200 (length %d). Block external access to this path."
+ ],
+ [
+  "端口列表为空",
+  "the port list is empty"
+ ],
+ [
+  "端口数量超过上限 %d",
+  "too many ports (limit %d)"
+ ],
+ [
+  "服务端接受 Origin: null 并允许携带凭据,沙箱化 iframe 或本地文件页面可读取已登录用户的响应。",
+  "The server accepts Origin: null with credentials allowed; sandboxed iframes or local file pages can read signed-in users' responses."
+ ],
+ [
+  "服务端原样回显任意 Origin 且允许携带凭据(Access-Control-Allow-Credentials: true),第三方页面可读取已登录用户的响应。",
+  "The server reflects any Origin with credentials allowed (Access-Control-Allow-Credentials: true); third-party pages can read signed-in users' responses."
+ ],
+ [
+  "服务端原样回显任意 Origin(未允许凭据),非公开接口应改为白名单。",
+  "The server reflects any Origin (credentials not allowed); non-public APIs should use an allowlist."
+ ],
+ [
+  "Allow-Origin 为 * 同时声明允许凭据,配置不一致(浏览器会拒绝),建议改为明确白名单。",
+  "Allow-Origin is * while credentials are allowed, which is inconsistent (browsers reject it); use an explicit allowlist."
+ ],
+ [
+  "Allow-Origin 为 *,任何站点可读取匿名响应;仅适合公开资源。",
+  "Allow-Origin is *, so any site can read anonymous responses; suitable only for public resources."
+ ],
+ [
+  "Git 仓库元数据",
+  "Git repository metadata"
+ ],
+ [
+  "SVN 元数据",
+  "SVN metadata"
+ ],
+ [
+  "macOS 目录索引文件",
+  "macOS directory index file"
+ ],
+ [
+  "环境变量文件",
+  "Environment file"
+ ],
+ [
+  "Java Web 部署描述符",
+  "Java web deployment descriptor"
+ ],
+ [
+  "phpinfo 页面",
+  "phpinfo page"
+ ],
+ [
+  "Spring Boot Actuator 端点列表",
+  "Spring Boot Actuator endpoint list"
+ ],
+ [
+  "无法解析配置文件: %v",
+  "cannot parse the config file: %v"
+ ],
+ [
+  "提示: 配置文件解析失败，使用默认配置: %v",
+  "Notice: failed to parse the config file, using defaults: %v"
+ ],
+ [
+  "无法打开日志文件: %v",
+  "cannot open the log file: %v"
+ ],
+ [
+  "数据库连接失败: %v",
+  "database connection failed: %v"
+ ],
+ [
+  "数据库连接池获取失败: %v",
+  "failed to get the database pool: %v"
+ ],
+ [
+  "警告: 自动迁移失败: %v",
+  "warning: auto-migration failed: %v"
+ ],
+ [
+  "NextAssets启动时间:",
+  "NextAssets started at:"
+ ],
+ [
+  "版本号: v0.1.0",
+  "Version: v0.1.0"
+ ],
+ [
+  "agentæ¨¡å¼å¯å¨å¤±è´¥: %v",
+  "agent mode failed to start: %v"
+ ],
+ [
+  "要扫描的IP地址或CIDR范围，多个用逗号分隔 (例如: 10.0.0.1 或 10.0.0.0/24,10.0.0.2/24)",
+  "IP addresses or CIDR ranges to scan, comma-separated (e.g. 10.0.0.1 or 10.0.0.0/24,10.0.0.2/24)"
+ ],
+ [
+  "要扫描的域名，多个用逗号分隔 (例如: bilibili.com,www.baidu.com)",
+  "Domains to scan, comma-separated (e.g. example.com,www.example.org)"
+ ],
+ [
+  "并发线程数 (默认: 1)",
+  "Concurrency (default: 1)"
+ ],
+ [
+  "自定义端口，格式如1,2,3或1-65535，支持混合，未指定则使用内置端口",
+  "Custom ports such as 1,2,3 or 1-65535 (mixed allowed); built-in ports are used if omitted"
+ ],
+ [
+  "启用子域名爆破功能（注意并发数量，小心DNS服务炸掉）",
+  "Enable subdomain enumeration (mind the concurrency to avoid overloading DNS)"
+ ],
+ [
+  "启用子域名爆破功能 (简写)",
+  "Enable subdomain enumeration (short form)"
+ ],
+ [
+  "为扫描的资产添加标签 (例如: bilibili)",
+  "Tag to add to scanned assets (e.g. demo)"
+ ],
+ [
+  "显示帮助信息",
+  "Show help"
+ ],
+ [
+  "用法: ./scanner [选项]",
+  "Usage: ./scanner [options]"
+ ],
+ [
+  "选项:",
+  "Options:"
+ ],
+ [
+  "示例:",
+  "Examples:"
+ ],
+ [
+  "错误: 必须指定 -h 参数(IP/CIDR) 或 -d 参数(域名)来设置要扫描的目标",
+  "Error: specify targets with -h (IP/CIDR) or -d (domains)"
+ ],
+ [
+  "使用 -help 查看帮助信息",
+  "Run with -help for usage"
+ ],
+ [
+  "错误: 线程数必须大于0",
+  "Error: the thread count must be greater than 0"
+ ],
+ [
+  "未指定-p参数，使用内置端口:",
+  "No -p given; using built-in ports:"
+ ],
+ [
+  "自定义端口:",
+  "Custom ports:"
+ ],
+ [
+  "ä½¿ç¨æ ç­¾: %s",
+  "Using tag: %s"
+ ],
+ [
+  "å¼å§å­ååçç ´æ«æ: %s",
+  "Starting subdomain enumeration: %s"
+ ],
+ [
+  "å¹¶åçº¿ç¨æ°: %d",
+  "Concurrency: %d"
+ ],
+ [
+  "å¼å§æ«æåå: %s",
+  "Scanning domain: %s"
+ ],
+ [
+  "è­¦å: æ æ³è§£æåå %s: %v",
+  "Warning: cannot resolve domain %s: %v"
+ ],
+ [
+  "åå %s è§£æå°IP: %v",
+  "Domain %s resolved to: %v"
+ ],
+ [
+  "错误: 没有解析到任何有效的IP地址",
+  "Error: no valid IP address resolved"
+ ],
+ [
+  "å¼å§æ«æ CIDR: %s",
+  "Scanning CIDR: %s"
+ ],
+ [
+  "扫描完成!",
+  "Scan complete."
+ ],
+ [
+  "开始修复数据库...",
+  "Repairing the database..."
+ ],
+ [
+  "1. 执行自动迁移...",
+  "1. Running auto-migration..."
+ ],
+ [
+  "✓ 自动迁移完成",
+  "OK auto-migration done"
+ ],
+ [
+  "2. 修复IP字段...",
+  "2. Repairing the IP column..."
+ ],
+ [
+  "警告: 修复IP字段失败: %v",
+  "warning: failed to repair the IP column: %v"
+ ],
+ [
+  "✓ IP字段修复完成",
+  "OK IP column repaired"
+ ],
+ [
+  "警告: 修复IP字段NOT NULL约束失败: %v",
+  "warning: failed to repair the IP NOT NULL constraint: %v"
+ ],
+ [
+  "3. 修复地理位置字段...",
+  "3. Repairing the geolocation columns..."
+ ],
+ [
+  "警告: 修复%s字段失败: %v",
+  "warning: failed to repair column %s: %v"
+ ],
+ [
+  "â %så­æ®µä¿®å¤å®æ",
+  "OK column %s repaired"
+ ],
+ [
+  "4. 检查表结构...",
+  "4. Checking the table structure..."
+ ],
+ [
+  "警告: 检查表结构失败: %v",
+  "warning: failed to check the table structure: %v"
+ ],
+ [
+  "✓ 表结构检查完成",
+  "OK table structure checked"
+ ],
+ [
+  "IPå­æ®µç±»å: %s",
+  "IP column type: %s"
+ ],
+ [
+  "5. 验证修复结果...",
+  "5. Verifying the repair..."
+ ],
+ [
+  "警告: 统计记录数失败: %v",
+  "warning: failed to count records: %v"
+ ],
+ [
+  "â æ°æ®åºä¸­å±æ %d æ¡è®°å½",
+  "OK %d records in the database"
+ ],
+ [
+  "数据库修复完成！",
+  "Database repair complete."
+ ],
+ [
+  "è­¦å: æ æ³æå¼GeoIPåå¸æ°æ®åº: %v",
+  "Warning: cannot open the GeoIP city database: %v"
+ ],
+ [
+  "è­¦å: æ æ³æå¼GeoIP ASNæ°æ®åº: %v",
+  "Warning: cannot open the GeoIP ASN database: %v"
+ ],
+ [
+  "爆破成功:",
+  "Credential check succeeded:"
+ ],
+ [
+  "爆破失败:",
+  "Credential check failed:"
+ ],
+ [
+  "待执行",
+  "Pending"
+ ],
+ [
+  "已下发",
+  "Dispatched"
+ ],
+ [
+  "运行中",
+  "Running"
+ ],
+ [
+  "已完成",
+  "Completed"
+ ],
+ [
+  "失败",
+  "Failed"
+ ],
+ [
+  "已取消",
+  "Cancelled"
+ ],
+ [
+  "已暂停",
+  "Paused"
+ ],
+ [
+  "已中断",
+  "Interrupted"
+ ],
+ [
+  "等待重试",
+  "Waiting to retry"
+ ],
+ [
+  "高危",
+  "High"
+ ],
+ [
+  "中危",
+  "Medium"
+ ],
+ [
+  "低危",
+  "Low"
+ ],
+ [
+  "危急",
+  "Critical"
+ ],
+ [
+  "严重",
+  "Critical"
+ ],
+ [
+  "高",
+  "High"
+ ],
+ [
+  "中",
+  "Medium"
+ ],
+ [
+  "低",
+  "Low"
+ ],
+ [
+  "未知",
+  "Unknown"
+ ],
+ [
+  "新增资产",
+  "New asset"
+ ],
+ [
+  "在线",
+  "online"
+ ],
+ [
+  "离线",
+  "offline"
+ ],
+ [
+  "本次复扫未发现",
+  "not found in this rescan"
+ ],
+ [
+  "新增端口",
+  "New port"
+ ],
+ [
+  "资产下线",
+  "Asset offline"
+ ],
+ [
+  "资产恢复",
+  "Asset back online"
+ ],
+ [
+  "标题变化",
+  "Title changed"
+ ],
+ [
+  "内网",
+  "Internal"
+ ],
+ [
+  "中国",
+  "China"
+ ],
+ [
+  "弱口令",
+  "Weak credentials"
+ ],
+ [
+  "缺少 AWS 凭证,请在系统设置中填写 aws.access_key_id / aws.secret_access_key",
+  "AWS credentials are missing; set aws.access_key_id / aws.secret_access_key in System Settings"
+ ],
+ [
+  "AWS 连接失败: %s",
+  "AWS connection failed: %s"
+ ],
+ [
+  "AWS 连接正常",
+  "AWS connection OK"
+ ],
+ [
+  "AWS 区域无效",
+  "Invalid AWS regions"
+ ],
+ [
+  "所有区域同步均失败: %s",
+  "AWS sync failed in every region: %s"
+ ],
+ [
+  "无效的 AWS 区域: %q",
+  "invalid AWS region: %q"
+ ],
+ [
+  "AWS 访问密钥 ID 无效",
+  "Invalid AWS access key ID"
+ ],
+ [
+  "AWS Endpoint 不是有效的 URL",
+  "The AWS endpoint is not a valid URL"
+ ],
+ [
+  "AWS Endpoint 必须使用 https(仅 localhost 允许 http)",
+  "The AWS endpoint must use https (http is allowed only for localhost)"
+ ],
+ [
+  "%s (例如 us-east-1,ap-northeast-1)",
+  "%s (e.g. us-east-1,ap-northeast-1)"
+ ]
+]

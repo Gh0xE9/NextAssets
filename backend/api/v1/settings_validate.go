@@ -2,6 +2,7 @@ package v1
 
 import (
 	"fmt"
+	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaws"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"net"
 	"net/url"
@@ -15,6 +16,7 @@ var (
 	cloudIDRe  = regexp.MustCompile(`^[A-Za-z0-9._-]{0,128}$`)
 	portSpecRe = regexp.MustCompile(`^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$`)
 	modelRe    = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,128}$`)
+	awsKeyIDRe = regexp.MustCompile(`^[A-Z0-9]{16,128}$`)
 )
 
 // ValidateImageRef checks a container image reference (used by cloud-init too).
@@ -100,7 +102,19 @@ func validateSetting(k, v string) string {
 		if v != "zh" && v != "en" {
 			return "notify.lang must be zh or en"
 		}
-	case "ai.enabled", "scan.default_screenshot", "scan.auto_resume", "notify.enabled":
+	case "aws.regions":
+		if _, err := cloudaws.ParseRegions(v); err != nil {
+			return err.Error() + " (e.g. us-east-1,ap-northeast-1)"
+		}
+	case "aws.endpoint":
+		if err := cloudaws.ValidateEndpoint(v); err != nil {
+			return err.Error()
+		}
+	case "aws.access_key_id":
+		if v != "" && !awsKeyIDRe.MatchString(v) {
+			return "Invalid AWS access key ID"
+		}
+	case "ai.enabled", "scan.default_screenshot", "scan.auto_resume", "notify.enabled", "aws.include_private":
 		if v != "true" && v != "false" {
 			return k + " must be true or false"
 		}
