@@ -9,7 +9,6 @@ import {
   Form,
   Input,
   Modal,
-  Popconfirm,
   Progress,
   Select,
   Space,
@@ -27,7 +26,6 @@ import {
   GlobalOutlined,
   PlusOutlined,
   ReloadOutlined,
-  StopOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
@@ -37,7 +35,6 @@ import {
   type DistAsset,
   type DistScanTask,
   type SourceTaskRef,
-  cancelScanTask,
   deleteProjectV1,
   listProjectsV1,
   listScanTasks,
@@ -47,16 +44,10 @@ import {
   updateProjectV1,
 } from "../api/dist";
 
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 const { Text, Paragraph } = Typography;
 
-const STATUS_MAP: Record<string, { color: string; label: string }> = {
-  pending: { color: "orange", label: "待执行" },
-  dispatched: { color: "blue", label: "已下发" },
-  running: { color: "blue", label: "运行中" },
-  completed: { color: "green", label: "已完成" },
-  failed: { color: "red", label: "失败" },
-  cancelled: { color: "default", label: "已取消" },
-};
+const STATUS_MAP = TASK_STATUS_MAP;
 
 const VULN_LEVEL_MAP: Record<string, { color: string; label: string }> = {
   critical: { color: "magenta", label: "严重" },
@@ -256,22 +247,12 @@ function ProjectDetailPage() {
   }, [loadTasks, loadMeta]);
 
   // 运行中任务 5 秒自动刷新
-  const hasActive = tasks.some((t) => ["pending", "dispatched", "running"].includes(t.status ?? ""));
+  const hasActive = tasks.some((t) => ACTIVE_TASK_STATUS.includes(t.status ?? ""));
   useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(() => loadTasks(true), 5000);
     return () => clearInterval(timer);
   }, [hasActive, loadTasks]);
-
-  const handleCancel = async (task: DistScanTask) => {
-    try {
-      await cancelScanTask(task.id);
-      message.success("取消请求已提交");
-      loadTasks(true);
-    } catch (err) {
-      reportError(err);
-    }
-  };
 
   const handleEditSave = async () => {
     if (projectId == null) return;
@@ -401,11 +382,7 @@ function ProjectDetailPage() {
       render: (_: unknown, r: DistScanTask) => (
         <Space>
           <Button size="small" onClick={() => navigate(`/tasks/${r.id}`)}>详情</Button>
-          {["pending", "running", "dispatched"].includes(r.status ?? "") && (
-            <Popconfirm title="确认取消该任务？" onConfirm={() => handleCancel(r)} okText="取消任务" cancelText="返回">
-              <Button size="small" danger icon={<StopOutlined />}>取消</Button>
-            </Popconfirm>
-          )}
+          <TaskControlButtons task={r} onChanged={() => void loadTasks(true)} />
         </Space>
       ),
     },

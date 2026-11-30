@@ -24,16 +24,10 @@ import {
   taskAssets,
   taskVulns, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
 
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 const { Text } = Typography;
 
-const STATUS_MAP: Record<string, { color: string; label: string }> = {
-  pending: { color: "orange", label: "待执行" },
-  dispatched: { color: "blue", label: "已下发" },
-  running: { color: "blue", label: "运行中" },
-  completed: { color: "green", label: "已完成" },
-  failed: { color: "red", label: "失败" },
-  cancelled: { color: "default", label: "已取消" },
-};
+const STATUS_MAP = TASK_STATUS_MAP;
 
 const VULN_LEVEL_MAP: Record<string, { color: string; label: string }> = {
   critical: { color: "magenta", label: "严重" },
@@ -173,7 +167,7 @@ function TaskDetailPage() {
 
   // 运行中每 5 秒自动轮询
   const status = task?.status ?? "";
-  const isRunning = ["pending", "dispatched", "running"].includes(status);
+  const isRunning = ACTIVE_TASK_STATUS.includes(status);
   useEffect(() => {
     if (!isRunning) return;
     const timer = setInterval(() => {
@@ -335,6 +329,7 @@ title: "国家",
           {isRunning && <Tag color="processing">每 5 秒自动刷新</Tag>}
         </Space>
         <Space wrap>
+          {task && <TaskControlButtons task={task} size="middle" onChanged={() => refresh()} />}
           <Button icon={<ReloadOutlined />} onClick={() => refresh()} loading={loading}>刷新</Button>
         </Space>
       </div>
@@ -376,6 +371,16 @@ title: "国家",
                 <Descriptions.Item label="创建">{fmtTime(task?.created_at)}</Descriptions.Item>
                 <Descriptions.Item label="开始">{fmtTime(task?.started_at)}</Descriptions.Item>
                 <Descriptions.Item label="完成">{fmtTime(task?.finished_at)}</Descriptions.Item>
+                <Descriptions.Item label="执行次数">
+                  第 {task?.attempt || 1} 次{(task?.retry_count ?? 0) > 0 ? ` · 已自动重试 ${task?.retry_count} 次` : ""}
+                </Descriptions.Item>
+                <Descriptions.Item label="断点">已完成目标 {task?.done_targets ?? 0} 个</Descriptions.Item>
+                {status === "retry_wait" && task?.next_retry_at && (
+                  <Descriptions.Item label="下次重试">{fmtTime(task.next_retry_at)}</Descriptions.Item>
+                )}
+                {(status === "interrupted" || status === "retry_wait" || status === "failed") && task?.error && (
+                  <Descriptions.Item label="原因" span={{ xs: 1, sm: 2, md: 3 }}><Text type="danger">{task.error}</Text></Descriptions.Item>
+                )}
                 <Descriptions.Item label="目标" span={{ xs: 1, sm: 2, md: 3 }}>
                   {(() => {
                     const t: unknown = task?.targets;

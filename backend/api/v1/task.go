@@ -28,6 +28,30 @@ func (h *TasksHandler) RegisterRoutes(r gin.IRoutes) {
 	r.GET("", h.List)
 	r.GET("/:id", h.Get)
 	r.POST("/:id/cancel", h.Cancel)
+	r.POST("/:id/pause", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.PauseTask(id) }))
+	r.POST("/:id/resume", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.ResumeTask(id, "manual") }))
+	r.POST("/:id/retry", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.ResumeTask(id, "manual") }))
+}
+
+// control 暂停 / 恢复 / 重试的公共处理
+func (h *TasksHandler) control(fn func(uint) (*node.ScanTask, error)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "参数错误"})
+			return
+		}
+		task, err := fn(uint(id))
+		if err != nil {
+			code := http.StatusBadRequest
+			if task == nil && err.Error() == "任务不存在" {
+				code = http.StatusNotFound
+			}
+			c.JSON(code, gin.H{"error": err.Error()})
+			return
+		}
+		c.JSON(http.StatusOK, task)
+	}
 }
 
 // Create 创建并下发扫描任务

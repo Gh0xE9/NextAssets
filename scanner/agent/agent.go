@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,7 +21,7 @@ import (
 )
 
 const (
-	version                   = "1.1.0"
+	version                   = "1.2.0"
 	heartbeatInterval         = 15 * time.Second
 	defaultTaskTimeout        = 24 * time.Hour
 	defaultMaxConcurrentTasks = 4 // 单节点默认并发任务数,可用 NEXTASSETS_MAX_TASKS 覆盖
@@ -27,16 +29,20 @@ const (
 
 // Task 平台下发的扫描任务，字段与平台契约一致。
 type Task struct {
-	TaskID     int64          `json:"task_id"`
-	NodeID     int64          `json:"node_id"`
-	Targets    []string       `json:"targets"`
-	Ports      string         `json:"ports"`
-	Threads    int            `json:"threads"`
-	Brute      bool           `json:"brute"`
-	Tags       []string       `json:"tags"`
-	Screenshot bool           `json:"screenshot"`
-	DirScan    bool           `json:"dir_scan,omitempty"` // 内置字典目录探测(限速)
-	Crawl      bool           `json:"crawl,omitempty"`    // 同源爬虫(限深度/页数)
+	TaskID     int64    `json:"task_id"`
+	NodeID     int64    `json:"node_id"`
+	Targets    []string `json:"targets"`
+	Ports      string   `json:"ports"`
+	Threads    int      `json:"threads"`
+	Brute      bool     `json:"brute"`
+	Tags       []string `json:"tags"`
+	Screenshot bool     `json:"screenshot"`
+	DirScan    bool     `json:"dir_scan,omitempty"` // 内置字典目录探测(限速)
+	Crawl      bool     `json:"crawl,omitempty"`    // 同源爬虫(限深度/页数)
+	Attempt    int      `json:"attempt,omitempty"`  // 第几次执行(暂停恢复 / 失败重试递增)
+	Skip       []string `json:"skip,omitempty"`     // 断点续扫:已完成的目标键,直接跳过
+
+	skipped    int            // 本次执行跳过的目标数(进度计算用)
 	TimeoutSec int            `json:"timeout_sec"`
 	Engine     string         `json:"engine,omitempty"`     // "nextassets"(默认) | "fscan"
 	FscanOpts  map[string]any `json:"fscan_opts,omitempty"` // fscan 引擎附加参数
@@ -44,26 +50,28 @@ type Task struct {
 
 // Envelope 结果信封：发布到 scan.results.<node_id>.<task_id>。
 type Envelope struct {
-	Type   string          `json:"type"` // asset | vuln | log | status | done | error
-	TaskID int64           `json:"task_id"`
-	NodeID int64           `json:"node_id"`
-	Ts     string          `json:"ts"`
-	Data   json.RawMessage `json:"data"`
-	Sig    string          `json:"sig"` // HMAC-SHA256, see sign.go
+	Type    string          `json:"type"` // asset | vuln | log | status | checkpoint | paused | done | error
+	TaskID  int64           `json:"task_id"`
+	NodeID  int64           `json:"node_id"`
+	Attempt int             `json:"attempt,omitempty"`
+	Ts      string          `json:"ts"`
+	Data    json.RawMessage `json:"data"`
+	Sig     string          `json:"sig"` // HMAC-SHA256, see sign.go
 }
 
 // Heartbeat 节点心跳：发布到 nodes.heartbeat.<node_id>。
 // The plaintext token is never sent; Sig proves possession of it.
 type Heartbeat struct {
-	NodeID      int64  `json:"node_id"`
-	Hostname    string `json:"hostname"`
-	Version     string `json:"version"`
-	IP          string `json:"ip"`
-	ActiveTasks int    `json:"active_tasks"`
-	MaxTasks    int    `json:"max_tasks"`
-	Engines     string `json:"engines"`
-	Ts          string `json:"ts"`
-	Sig         string `json:"sig"`
+	NodeID      int64    `json:"node_id"`
+	Hostname    string   `json:"hostname"`
+	Version     string   `json:"version"`
+	IP          string   `json:"ip"`
+	ActiveTasks int      `json:"active_tasks"`
+	MaxTasks    int      `json:"max_tasks"`
+	Engines     string   `json:"engines"`
+	Tasks       []string `json:"tasks,omitempty"` // 正在执行的任务 "id:attempt"
+	Ts          string   `json:"ts"`
+	Sig         string   `json:"sig"`
 }
 
 // Agent 一个扫描节点实例。
@@ -80,19 +88,23 @@ type Agent struct {
 
 	activeTasks atomic.Int64
 
-	// 任务取消注册表 + 已取消集合(跨重启记录,防止重投的取消任务占槽)
+	// 运行中任务的控制注册表 + 已取消/暂停的最高 attempt(重投的旧消息直接丢弃)
 	cancelMu    sync.Mutex
 	cancelledMu sync.RWMutex
-	cancelled   map[uint64]bool
-	cancelRegs  map[int64]chan struct{}
+	cancelled   map[uint64]int
+	cancelRegs  map[int64]*taskCtl
+
+	attemptMu sync.Mutex
+	attempts  map[int64]int
 }
 
 // Run 是agent模式的入口：连接NATS（带退避重试）、订阅任务、发送心跳。
 func Run() error {
 	a := &Agent{
 		nodeToken:  os.Getenv("NEXTASSETS_NODE_TOKEN"),
-		cancelled:  make(map[uint64]bool),
-		cancelRegs: make(map[int64]chan struct{}),
+		cancelled:  make(map[uint64]int),
+		cancelRegs: make(map[int64]*taskCtl),
+		attempts:   make(map[int64]int),
 		hostname:   hostname(),
 	}
 
@@ -161,7 +173,8 @@ func Run() error {
 	}
 	a.js = js
 
-	// 订阅取消通知（普通NATS订阅：scan.cancel.<node_id>.<task_id>）
+	// 订阅控制通知（普通NATS订阅：scan.cancel.<node_id>.<task_id>）
+	// 载荷 {"task_id","action":"cancel|pause|supersede","attempt"}:缺省 action 视为 cancel
 	if _, err := a.nc.Subscribe(fmt.Sprintf("scan.cancel.%d.*", a.nodeID), func(m *nats.Msg) {
 		parts := strings.Split(m.Subject, ".")
 		if len(parts) != 4 {
@@ -171,14 +184,28 @@ func Run() error {
 		if err != nil {
 			return
 		}
+		var ctl struct {
+			Action  string `json:"action"`
+			Attempt int    `json:"attempt"`
+		}
+		_ = json.Unmarshal(m.Data, &ctl)
+		if ctl.Action == "" {
+			ctl.Action = "cancel"
+		}
+		upTo := ctl.Attempt
+		if ctl.Action == "cancel" || upTo <= 0 {
+			upTo = math.MaxInt32
+		}
+		a.cancelledMu.Lock()
+		if upTo > a.cancelled[uint64(taskID)] {
+			a.cancelled[uint64(taskID)] = upTo
+		}
+		a.cancelledMu.Unlock()
 		a.cancelMu.Lock()
-		if ch, ok := a.cancelRegs[taskID]; ok {
-			select {
-			case <-ch:
-			default:
-				close(ch)
+		if reg, ok := a.cancelRegs[taskID]; ok && reg.attempt <= upTo {
+			if reg.stop(ctl.Action) {
+				log.Printf("[agent] 任务 %d (attempt %d) 收到 %s 通知", taskID, reg.attempt, ctl.Action)
 			}
-			log.Printf("[agent] 收到任务 %d 的取消通知", taskID)
 		}
 		a.cancelMu.Unlock()
 	}); err != nil {
@@ -204,14 +231,15 @@ func Run() error {
 	if _, err := js.Subscribe(taskSubj, func(m *nats.Msg) {
 		// 平台已取消的任务:直接 ack 丢弃,避免占用并发槽
 		var probe struct {
-			TaskID uint64 `json:"task_id"`
+			TaskID  uint64 `json:"task_id"`
+			Attempt int    `json:"attempt"`
 		}
 		if json.Unmarshal(m.Data, &probe) == nil && probe.TaskID > 0 {
-			a.cancelledMu.RLock()
-			isCancelled := a.cancelled[probe.TaskID]
-			a.cancelledMu.RUnlock()
-			if isCancelled {
-				log.Printf("[agent] 任务 %d 已取消,跳过", probe.TaskID)
+			if probe.Attempt <= 0 {
+				probe.Attempt = 1
+			}
+			if a.isStopped(probe.TaskID, probe.Attempt) {
+				log.Printf("[agent] 任务 %d (attempt %d) 已取消/暂停,跳过", probe.TaskID, probe.Attempt)
 				_ = m.Ack()
 				return
 			}
@@ -221,11 +249,8 @@ func Run() error {
 		// 被取消的任务立即 ack 释放槽位,僵尸阻塞不再可能
 		acquired := false
 		for !acquired {
-			a.cancelledMu.RLock()
-			isCancelled := a.cancelled[probe.TaskID]
-			a.cancelledMu.RUnlock()
-			if isCancelled {
-				log.Printf("[agent] 任务 %d 已取消(等待槽位期间),跳过", probe.TaskID)
+			if a.isStopped(probe.TaskID, probe.Attempt) {
+				log.Printf("[agent] 任务 %d 已取消/暂停(等待槽位期间),跳过", probe.TaskID)
 				_ = m.Ack()
 				return
 			}
@@ -290,6 +315,7 @@ func (a *Agent) publishHeartbeat() {
 		ActiveTasks: int(a.activeTasks.Load()),
 		MaxTasks:    a.maxTasks,
 		Engines:     "nextassets,fscan",
+		Tasks:       a.runningTasks(),
 		Ts:          time.Now().UTC().Format(time.RFC3339),
 	}
 	hb.Sig = sign(a.signKey, heartbeatSigningString(&hb))
@@ -301,39 +327,109 @@ func (a *Agent) publishHeartbeat() {
 }
 
 func (a *Agent) handleTaskMessage(m *nats.Msg) {
+	// 开始执行即 ack:中断(节点重启/掉线)由平台根据心跳任务列表判定,
+	// 再按断点(已完成目标)续扫,不再整任务重投重跑
+	_ = m.Ack()
 	var t Task
 	if err := json.Unmarshal(m.Data, &t); err != nil {
 		log.Printf("[agent] 任务解析失败: %v", err)
-		_ = m.Ack()
 		return
 	}
 	// 节点ID以本机env为准，防止误派发
 	if t.NodeID == 0 {
 		t.NodeID = a.nodeID
 	}
+	if t.Attempt <= 0 {
+		t.Attempt = 1
+	}
 
-	log.Printf("[agent] 收到任务 %d (targets=%v engine=%s)", t.TaskID, t.Targets, t.Engine)
+	log.Printf("[agent] 收到任务 %d (attempt=%d targets=%v skip=%d engine=%s)", t.TaskID, t.Attempt, t.Targets, len(t.Skip), t.Engine)
 
-	cancelCh := make(chan struct{})
+	reg := &taskCtl{ch: make(chan struct{}), attempt: t.Attempt}
 	a.cancelMu.Lock()
-	a.cancelRegs[t.TaskID] = cancelCh
+	a.cancelRegs[t.TaskID] = reg
 	a.cancelMu.Unlock()
+	a.setAttempt(t.TaskID, t.Attempt)
 	a.activeTasks.Add(1)
 
 	var execErr error
 	func() {
 		defer func() {
 			a.cancelMu.Lock()
-			delete(a.cancelRegs, t.TaskID)
+			if a.cancelRegs[t.TaskID] == reg {
+				delete(a.cancelRegs, t.TaskID)
+			}
 			a.cancelMu.Unlock()
 			a.activeTasks.Add(-1)
 		}()
-		execErr = a.executeTask(&t, cancelCh)
+		execErr = a.executeTask(&t, reg.ch)
 	}()
 
-	if execErr != nil {
-		log.Printf("[agent] 任务 %d 失败: %v", t.TaskID, execErr)
-		a.publishEnvelope(t.TaskID, "error", map[string]any{"message": execErr.Error()})
+	switch reg.reason() {
+	case "pause":
+		log.Printf("[agent] 任务 %d 已暂停", t.TaskID)
+		a.publishEnvelope(t.TaskID, "paused", map[string]any{"message": "任务已暂停,已完成的目标已记录断点"})
+	case "supersede":
+		log.Printf("[agent] 任务 %d attempt %d 已被新的执行取代,停止", t.TaskID, t.Attempt)
+	default:
+		if execErr != nil {
+			log.Printf("[agent] 任务 %d 失败: %v", t.TaskID, execErr)
+			a.publishEnvelope(t.TaskID, "error", map[string]any{"message": execErr.Error()})
+		}
 	}
-	_ = m.Ack()
+}
+
+// taskCtl 运行中任务的控制句柄
+type taskCtl struct {
+	ch      chan struct{}
+	attempt int
+	mu      sync.Mutex
+	why     string
+}
+
+// stop 以给定原因中止任务(只生效一次)
+func (c *taskCtl) stop(why string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.why != "" {
+		return false
+	}
+	c.why = why
+	close(c.ch)
+	return true
+}
+
+func (c *taskCtl) reason() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.why
+}
+
+func (a *Agent) isStopped(taskID uint64, attempt int) bool {
+	a.cancelledMu.RLock()
+	defer a.cancelledMu.RUnlock()
+	return attempt <= a.cancelled[taskID]
+}
+
+func (a *Agent) runningTasks() []string {
+	a.cancelMu.Lock()
+	defer a.cancelMu.Unlock()
+	out := make([]string, 0, len(a.cancelRegs))
+	for id, r := range a.cancelRegs {
+		out = append(out, fmt.Sprintf("%d:%d", id, r.attempt))
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (a *Agent) setAttempt(taskID int64, attempt int) {
+	a.attemptMu.Lock()
+	a.attempts[taskID] = attempt
+	a.attemptMu.Unlock()
+}
+
+func (a *Agent) attemptOf(taskID int64) int {
+	a.attemptMu.Lock()
+	defer a.attemptMu.Unlock()
+	return a.attempts[taskID]
 }

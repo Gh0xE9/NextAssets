@@ -51,6 +51,8 @@ type taskPayload struct {
 	TimeoutSec int               `json:"timeout_sec"`
 	Engine     string            `json:"engine,omitempty"`
 	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
+	Attempt    int               `json:"attempt,omitempty"`
+	Skip       []string          `json:"skip,omitempty"`
 }
 
 // Publisher 任务发布服务
@@ -229,6 +231,7 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		TimeoutSec: req.TimeoutSec,
 		Engine:     engine,
 		FscanOpts:  req.FscanOpts,
+		Attempt:    1,
 	}
 	data, _ := json.Marshal(payload)
 

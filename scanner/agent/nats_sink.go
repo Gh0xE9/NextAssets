@@ -23,6 +23,7 @@ type natsSink struct {
 	subject string
 	taskID  int64
 	nodeID  int64
+	attempt int
 	key     []byte
 
 	mu       sync.Mutex
@@ -35,13 +36,14 @@ type natsSink struct {
 	doneOnce sync.Once
 }
 
-func newNATSSink(js nats.JetStream, taskID, nodeID int64, key []byte) *natsSink {
+func newNATSSink(js nats.JetStream, taskID, nodeID int64, key []byte, attempt int) *natsSink {
 	s := &natsSink{
 		js:      js,
 		key:     key,
 		subject: scanResultsSubject(nodeID, taskID),
 		taskID:  taskID,
 		nodeID:  nodeID,
+		attempt: attempt,
 		flushCh: make(chan struct{}, 1),
 		stopCh:  make(chan struct{}),
 	}
@@ -55,7 +57,7 @@ func scanResultsSubject(nodeID, taskID int64) string {
 }
 
 func (s *natsSink) enqueue(envType string, data any) {
-	payload, err := buildEnvelope(s.key, envType, s.taskID, s.nodeID, time.Now().UTC().Format(time.RFC3339Nano), data)
+	payload, err := buildEnvelope(s.key, envType, s.taskID, s.nodeID, time.Now().UTC().Format(time.RFC3339Nano), s.attempt, data)
 	if err != nil {
 		log.Printf("[agent] 信封序列化失败(type=%s): %v", envType, err)
 		return
@@ -148,4 +150,9 @@ func (s *natsSink) vulnCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.vulns
+}
+
+// Checkpoint 记录一个已完成的目标(与资产走同一有序批次,平台收到断点时该目标的结果已在前面)
+func (s *natsSink) Checkpoint(key string) {
+	s.enqueue("checkpoint", map[string]any{"key": key})
 }

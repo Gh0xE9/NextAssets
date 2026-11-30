@@ -75,7 +75,15 @@ func validateSetting(k, v string) string {
 		if v != "" && !modelRe.MatchString(v) {
 			return "模型名称包含非法字符"
 		}
-	case "ai.enabled", "scan.default_screenshot":
+	case "scan.retry_max":
+		if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 10 {
+			return "失败重试次数需在 0-10 之间"
+		}
+	case "scan.retry_backoff_sec":
+		if n, err := strconv.Atoi(v); err != nil || n < 5 || n > 3600 {
+			return "重试退避需在 5-3600 秒之间"
+		}
+	case "ai.enabled", "scan.default_screenshot", "scan.auto_resume":
 		if v != "true" && v != "false" {
 			return k + " 只能是 true 或 false"
 		}

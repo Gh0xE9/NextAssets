@@ -92,6 +92,7 @@ func main() {
 	// 启动 NATS 结果/心跳消费者与节点离线 sweeper
 	node.StartConsumers(db)
 	node.StartNATSAuthCallout(db)
+	node.StartTaskScheduler(db)
 
 	// 旧版本明文存储的节点 token 迁移为哈希
 	node.MigrateNodeTokens(db)

@@ -60,6 +60,7 @@ import {
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import StatChips from "../components/StatChips";
 
+import { TASK_STATUS_MAP } from "../components/TaskControls";
 const { Text, Paragraph } = Typography;
 
 const REGION_OPTIONS = [
@@ -74,14 +75,7 @@ const REGION_OPTIONS = [
   { value: "eu-frankfurt", label: "欧洲 · 法兰克福 (eu-frankfurt)" },
 ];
 
-const TASK_STATUS: Record<string, { color: string; label: string }> = {
-  pending: { color: "orange", label: "待执行" },
-  dispatched: { color: "blue", label: "已下发" },
-  running: { color: "processing", label: "运行中" },
-  completed: { color: "green", label: "已完成" },
-  failed: { color: "red", label: "失败" },
-  cancelled: { color: "default", label: "已取消" },
-};
+const TASK_STATUS = TASK_STATUS_MAP;
 
 function relTime(value?: string | null) {
   if (!value) return <Text type="secondary">从未</Text>;

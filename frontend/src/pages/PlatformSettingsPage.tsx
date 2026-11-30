@@ -83,6 +83,9 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "scan.default_threads", label: "默认并发线程", group: "scan", type: "number", placeholder: "200", min: 1, max: 2000 },
   { key: "scan.default_timeout", label: "默认超时(秒)", group: "scan", type: "number", placeholder: "3600", min: 0, max: 604800, extra: "0 表示不限时" },
   { key: "scan.default_screenshot", label: "默认网站截图", group: "scan", type: "switch", extra: "需要扫描节点安装 Chromium" },
+  { key: "scan.retry_max", label: "失败自动重试次数", group: "scan", type: "number", placeholder: "2", min: 0, max: 10, extra: "任务失败后从断点自动重试的次数,0 表示不重试" },
+  { key: "scan.retry_backoff_sec", label: "重试退避(秒)", group: "scan", type: "number", placeholder: "30", min: 5, max: 3600, extra: "第 n 次重试等待 退避 × 2^(n-1) 秒,最长 1 小时" },
+  { key: "scan.auto_resume", label: "中断自动续扫", group: "scan", type: "switch", extra: "节点离线或重启导致任务中断时,自动从断点续扫到在线节点" },
 ];
 
 const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string }> = {

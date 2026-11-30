@@ -40,8 +40,12 @@ export interface DistScanTask {
   name?: string;
   project_id?: number | string | null;
   project_name?: string | null;
-  status?: "pending" | "dispatched" | "running" | "completed" | "failed" | "cancelled" | string;
+  status?: "pending" | "dispatched" | "running" | "paused" | "interrupted" | "retry_wait" | "completed" | "failed" | "cancelled" | string;
   progress?: number;
+  attempt?: number;
+  done_targets?: number;
+  retry_count?: number;
+  next_retry_at?: string | null;
   node_id?: number | string | null;
   node_name?: string | null;
   targets?: string[];
@@ -189,6 +193,12 @@ export const createScanTask = (data: CreateScanTaskParams) =>
 
 export const cancelScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/cancel`);
+export const pauseScanTask = (id: number | string) =>
+  api.post(`/api/v1/scan-tasks/${id}/pause`);
+export const resumeScanTask = (id: number | string) =>
+  api.post(`/api/v1/scan-tasks/${id}/resume`);
+export const retryScanTask = (id: number | string) =>
+  api.post(`/api/v1/scan-tasks/${id}/retry`);
 
 // ---------- 云主机 ----------
 export const provisionCloud = (data: ProvisionParams) =>

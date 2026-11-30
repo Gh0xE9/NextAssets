@@ -114,6 +114,10 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 				sinkEmit(a, t.TaskID, "asset", asset)
 			}
 		}
+		// 完成(含单目标超时跳过)即记录断点
+		if ctx.Err() == nil {
+			a.publishEnvelope(t.TaskID, "checkpoint", map[string]any{"key": targetKey(tgt.ip, tgt.domain)})
+		}
 		if skipped {
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
 				"message": fmt.Sprintf("fscan 目标 %s 超时(%s),已跳过", tgt.ip, perTargetTimeout),

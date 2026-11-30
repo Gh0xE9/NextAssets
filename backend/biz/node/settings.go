@@ -39,6 +39,10 @@ var settingDefaults = map[string]string{
 	"scan.default_threads":    "200",
 	"scan.default_timeout":    "3600",
 	"scan.default_screenshot": "false",
+	// 扫描稳定性:失败自动重试与中断自动续扫
+	"scan.retry_max":         "2",
+	"scan.retry_backoff_sec": "30",
+	"scan.auto_resume":       "true",
 }
 
 // GetSetting 读取单个配置项(密钥类字段自动解密)

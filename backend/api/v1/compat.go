@@ -392,7 +392,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		}
 		nodes := []gnode{}
 		edges := []gedge{}
-		statusText := map[string]string{"pending": "待执行", "dispatched": "已下发", "running": "运行中", "completed": "已完成", "failed": "失败", "cancelled": "已取消"}
+		statusText := map[string]string{"pending": "待执行", "dispatched": "已下发", "running": "运行中", "completed": "已完成", "failed": "失败", "cancelled": "已取消", "paused": "已暂停", "interrupted": "已中断", "retry_wait": "等待重试"}
 		taskIDs := []uint{}
 		for _, t := range tasks {
 			nodes = append(nodes, gnode{ID: fmt.Sprintf("task_%d", t.ID), Type: "task", Label: t.Name + " (" + statusText[t.Status] + ")", TaskID: t.ID, ProjectID: t.ProjectID})

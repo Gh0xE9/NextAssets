@@ -44,7 +44,32 @@ func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
 	if err != nil {
 		return err
 	}
+	// 断点续扫:跳过上次已完成的目标
+	if len(t.Skip) > 0 {
+		skip := make(map[string]bool, len(t.Skip))
+		for _, k := range t.Skip {
+			skip[k] = true
+		}
+		kept := targets[:0]
+		for _, tg := range targets {
+			if skip[targetKey(tg.ip, tg.domain)] {
+				t.skipped++
+				continue
+			}
+			kept = append(kept, tg)
+		}
+		targets = kept
+		if t.skipped > 0 {
+			a.publishEnvelope(t.TaskID, "log", map[string]any{"message": fmt.Sprintf("断点续扫:跳过已完成的 %d 个目标,剩余 %d 个", t.skipped, len(targets))})
+		}
+	}
 	total := len(targets)
+	if total == 0 && t.skipped > 0 {
+		a.publishEnvelope(t.TaskID, "done", map[string]any{
+			"summary": fmt.Sprintf("全部 %d 个目标此前已完成(断点续扫)", t.skipped),
+		})
+		return nil
+	}
 	if total == 0 {
 		a.publishEnvelope(t.TaskID, "done", map[string]any{
 			"summary": "scanned 0 targets, found 0 assets (no valid targets)",
@@ -69,7 +94,7 @@ func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
 }
 
 func (a *Agent) publishEnvelope(taskID int64, envType string, data any) {
-	payload, err := buildEnvelope(a.signKey, envType, taskID, a.nodeID, time.Now().UTC().Format(time.RFC3339Nano), data)
+	payload, err := buildEnvelope(a.signKey, envType, taskID, a.nodeID, time.Now().UTC().Format(time.RFC3339Nano), a.attemptOf(taskID), data)
 	if err != nil {
 		log.Printf("[agent] 信封序列化失败(type=%s): %v", envType, err)
 		return
@@ -82,6 +107,8 @@ func (a *Agent) publishEnvelope(taskID int64, envType string, data any) {
 
 func (a *Agent) publishStatus(t *Task, done, total int) {
 	// 契约:progress 为 0-100 的百分比
+	done += t.skipped
+	total += t.skipped
 	pct := 0
 	if total > 0 {
 		pct = done * 100 / total
@@ -179,7 +206,7 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 		hostWorkers = total
 	}
 
-	sink := newNATSSink(a.js, t.TaskID, a.nodeID, a.signKey)
+	sink := newNATSSink(a.js, t.TaskID, a.nodeID, a.signKey, t.Attempt)
 	closed := false
 	defer func() {
 		if !closed {
@@ -226,7 +253,12 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 				mu.Unlock()
 				if err != nil && ctx.Err() == nil {
 					sink.Log(fmt.Sprintf("扫描目标 %s 失败: %v", tgt.ip, err))
-				} else if err == nil {
+				}
+				if ctx.Err() == nil {
+					// 目标已完整扫描(成功或明确失败),记录断点
+					sink.Checkpoint(targetKey(tgt.ip, tgt.domain))
+				}
+				if err == nil {
 					sink.Log(fmt.Sprintf("[%d/%d] %s 完成: %d 个开放端口, %d 项资产, %d 个风险", n, total, tgt.ip, r.OpenPorts, r.Assets, r.Vulns))
 				}
 				a.publishStatus(t, n, total)
@@ -276,4 +308,12 @@ func isCancelled(cancelCh chan struct{}) bool {
 	default:
 		return false
 	}
+}
+
+// targetKey 断点键:IP 目标用 IP,域名目标用 "域名@IP"
+func targetKey(ip, domain string) string {
+	if domain != "" {
+		return domain + "@" + ip
+	}
+	return ip
 }

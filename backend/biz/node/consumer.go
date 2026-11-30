@@ -17,12 +17,13 @@ import (
 
 // resultEnvelope agent 上报结果信封
 type resultEnvelope struct {
-	Type   string          `json:"type"`
-	TaskID uint            `json:"task_id"`
-	NodeID uint            `json:"node_id"`
-	Ts     string          `json:"ts"`
-	Data   json.RawMessage `json:"data"`
-	Sig    string          `json:"sig"`
+	Type    string          `json:"type"`
+	TaskID  uint            `json:"task_id"`
+	NodeID  uint            `json:"node_id"`
+	Attempt int             `json:"attempt"`
+	Ts      string          `json:"ts"`
+	Data    json.RawMessage `json:"data"`
+	Sig     string          `json:"sig"`
 }
 
 // statusData type=status
@@ -46,15 +47,16 @@ type errorData struct {
 // heartbeatPayload 节点心跳
 // 节点心跳:不携带明文 token,用 sig(HMAC)证明节点身份
 type heartbeatPayload struct {
-	NodeID      uint   `json:"node_id"`
-	Hostname    string `json:"hostname"`
-	Version     string `json:"version"`
-	IP          string `json:"ip"`
-	ActiveTasks int    `json:"active_tasks"`
-	MaxTasks    int    `json:"max_tasks"`
-	Engines     string `json:"engines"`
-	Ts          string `json:"ts"`
-	Sig         string `json:"sig"`
+	NodeID      uint     `json:"node_id"`
+	Hostname    string   `json:"hostname"`
+	Version     string   `json:"version"`
+	IP          string   `json:"ip"`
+	ActiveTasks int      `json:"active_tasks"`
+	MaxTasks    int      `json:"max_tasks"`
+	Engines     string   `json:"engines"`
+	Tasks       []string `json:"tasks"`
+	Ts          string   `json:"ts"`
+	Sig         string   `json:"sig"`
 }
 
 // StartConsumers 启动结果消费者、心跳消费者与节点 sweeper
@@ -123,10 +125,11 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 	}
 	// 身份校验:信封必须由任务所属节点签名,否则丢弃(防止伪造资产/漏洞/任务状态)
 	var task struct {
-		Status string
-		NodeID *uint
+		Status  string
+		NodeID  *uint
+		Attempt int
 	}
-	if err := db.Model(&ScanTask{}).Select("status", "node_id").Where("id = ?", env.TaskID).Take(&task).Error; err != nil {
+	if err := db.Model(&ScanTask{}).Select("status", "node_id", "attempt").Where("id = ?", env.TaskID).Take(&task).Error; err != nil {
 		log.Printf("丢弃结果:任务 %d 不存在 (node=%d)", env.TaskID, env.NodeID)
 		_ = msg.Ack()
 		return
@@ -149,8 +152,23 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
-	if !validSig(nodeKeyHash(db, env.NodeID), envelopeSigningString(env.Type, env.TaskID, env.NodeID, env.Ts, env.Data), env.Sig) {
+	if !validSig(nodeKeyHash(db, env.NodeID), envelopeSigningString(env.Type, env.TaskID, env.NodeID, env.Ts, env.Attempt, env.Data), env.Sig) {
 		log.Printf("丢弃结果:任务 %d 的信封签名校验失败 (node=%d, type=%s)", env.TaskID, env.NodeID, env.Type)
+		_ = msg.Ack()
+		return
+	}
+	// 旧执行(暂停恢复 / 重试前的 attempt)的结果一律丢弃,并让它停下
+	envAttempt, taskAttempt := env.Attempt, task.Attempt
+	if envAttempt <= 0 {
+		envAttempt = 1
+	}
+	if taskAttempt <= 0 {
+		taskAttempt = 1
+	}
+	if envAttempt < taskAttempt {
+		if env.Type == "status" {
+			publishControl(&env.NodeID, env.TaskID, "supersede", envAttempt)
+		}
 		_ = msg.Ack()
 		return
 	}
@@ -189,6 +207,16 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 			db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
 				Update("result_summary", gorm.Expr("COALESCE(result_summary, '') || ?", "\n"+line))
 		}
+	case "checkpoint":
+		var cp struct {
+			Key string `json:"key"`
+		}
+		if json.Unmarshal(env.Data, &cp) == nil {
+			addCheckpoint(db, env.TaskID, cp.Key)
+		}
+	case "paused":
+		db.Model(&ScanTask{}).Where("id = ? AND status = ?", env.TaskID, "paused").Update("result_summary", "已暂停,可从断点继续")
+		taskLog(db, env.TaskID, "节点已停止执行,断点已保存")
 	case "status":
 		var sd statusData
 		if err := json.Unmarshal(env.Data, &sd); err == nil {
@@ -204,7 +232,8 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 				state = sd.Status
 			}
 			updates := map[string]interface{}{"progress": pct}
-			if state == "running" {
+			// 暂停后仍在途的进度消息只更新进度,不把状态改回运行中
+			if state == "running" && task.Status != "paused" {
 				updates["status"] = "running"
 			}
 			db.Model(&ScanTask{}).Where("id = ?", env.TaskID).Updates(updates)
@@ -221,7 +250,7 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		}
 		now := time.Now()
 		db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
-			Updates(map[string]interface{}{"status": "completed", "progress": 100, "result_summary": summary, "finished_at": &now})
+			Updates(map[string]interface{}{"status": "completed", "progress": 100, "result_summary": summary, "finished_at": &now, "error": "", "next_retry_at": nil})
 		db.Model(&ScanTask{}).Where("id = ? AND started_at IS NULL", env.TaskID).Update("started_at", now)
 		InvalidateDashboardCache()
 	case "error":
@@ -229,6 +258,12 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		errMsg := "unknown error"
 		if err := json.Unmarshal(env.Data, &ed); err == nil && ed.Message != "" {
 			errMsg = ed.Message
+		}
+		if task.Status == "paused" {
+			break // 暂停导致的中止
+		}
+		if scheduleRetry(db, env.TaskID, errMsg) {
+			break
 		}
 		now := time.Now()
 		db.Model(&ScanTask{}).Where("id = ?", env.TaskID).
@@ -339,11 +374,21 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		// 每次心跳都补发该节点所有已取消任务的取消通知:
 		// agent 重启后内存取消集合为空,重投的已取消任务会占槽执行——心跳补发让它们立即中止
 		var cancelledIDs []uint
-		db.Model(&ScanTask{}).Where("node_id = ? AND status = ?", node.ID, "cancelled").Pluck("id", &cancelledIDs)
+		recent := time.Now().Add(-7 * 24 * time.Hour)
+		db.Model(&ScanTask{}).Where("node_id = ? AND status = ? AND updated_at > ?", node.ID, "cancelled", recent).Pluck("id", &cancelledIDs)
 		if nc := data.NATSConn(); nc != nil && len(cancelledIDs) > 0 {
 			for _, tid := range cancelledIDs {
 				_ = nc.Publish(CancelSubject(&node.ID, tid), []byte(fmt.Sprintf(`{"task_id":%d}`, tid)))
 			}
+		}
+		// 已暂停的任务同样补发(agent 重启后队列中的旧消息不会再执行)
+		var paused []ScanTask
+		db.Select("id", "attempt").Where("node_id = ? AND status = ? AND updated_at > ?", node.ID, "paused", recent).Find(&paused)
+		for _, t := range paused {
+			publishControl(&node.ID, t.ID, "pause", t.Attempt)
+		}
+		if versionAtLeast(hb.Version, "1.2.0") {
+			checkMissingTasks(db, node.ID, hb.Tasks)
 		}
 		_ = msg.Ack()
 	})
@@ -360,11 +405,14 @@ func startNodeSweeper(db *gorm.DB) {
 	defer ticker.Stop()
 	for range ticker.C {
 		threshold := time.Now().Add(-60 * time.Second)
+		var goingOffline []uint
+		db.Model(&ScannerNode{}).Where("status = ? AND last_heartbeat IS NOT NULL AND last_heartbeat < ?", "online", threshold).Pluck("id", &goingOffline)
 		if err := db.Model(&ScannerNode{}).
 			Where("status = ? AND last_heartbeat IS NOT NULL AND last_heartbeat < ?", "online", threshold).
 			Update("status", "offline").Error; err != nil {
 			log.Printf("节点离线扫描失败: %v", err)
 		}
+		interruptNodeTasks(db, goingOffline)
 		// 超时无心跳且从未上线的节点标记 offline
 		if err := db.Model(&ScannerNode{}).
 			Where("status = ? AND last_heartbeat IS NULL AND updated_at < ?", "unknown", threshold).

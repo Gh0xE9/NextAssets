@@ -36,10 +36,15 @@ type ScanTask struct {
 	Targets       string     `json:"targets" gorm:"type:text;column:targets;comment:JSON数组字符串"`
 	Params        string     `json:"params" gorm:"type:text;column:params;comment:JSON:ports,threads,brute,tags,screenshot,timeout_sec,engine,fscan_opts"`
 	ProjectID     *uint      `json:"project_id" gorm:"column:project_id;comment:所属项目，删除项目后保留原值（无外键约束）"`
-	Status        string     `json:"status" gorm:"size:20;default:'pending';column:status;comment:pending/dispatched/running/completed/failed/cancelled"`
+	Status        string     `json:"status" gorm:"size:20;default:'pending';column:status;comment:pending/dispatched/running/pausing/paused/interrupted/retry_wait/completed/failed/cancelled"`
 	Progress      int        `json:"progress" gorm:"default:0;column:progress"`
 	ResultSummary string     `json:"result_summary" gorm:"type:text;column:result_summary"`
 	Error         string     `json:"error" gorm:"type:text;column:error"`
+	Attempt       int        `json:"attempt" gorm:"default:1;column:attempt;comment:第几次执行,暂停恢复/重试时递增,旧执行的结果被丢弃"`
+	Checkpoint    string     `json:"-" gorm:"type:text;column:checkpoint;comment:已完成目标键的 JSON 数组(断点续扫)"`
+	DoneTargets   int        `json:"done_targets" gorm:"default:0;column:done_targets"`
+	RetryCount    int        `json:"retry_count" gorm:"default:0;column:retry_count"`
+	NextRetryAt   *time.Time `json:"next_retry_at" gorm:"column:next_retry_at"`
 	CreatedAt     time.Time  `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	StartedAt     *time.Time `json:"started_at" gorm:"column:started_at"`
 	FinishedAt    *time.Time `json:"finished_at" gorm:"column:finished_at"`

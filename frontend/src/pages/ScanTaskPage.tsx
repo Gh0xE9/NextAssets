@@ -7,7 +7,6 @@ import {
   Col,
   Input,
   Progress,
-  Popconfirm,
   Row,
   Select,
   Space,
@@ -19,14 +18,12 @@ import {
 import {
   PlusOutlined,
   ReloadOutlined,
-  StopOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import {
   type DistProject,
   type DistScanTask,
   type ScanNode,
-  cancelScanTask,
   listNodes,
   listProjectsV1,
   listScanTasks,
@@ -34,16 +31,10 @@ import {
 } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
 const { Text } = Typography;
 
-const STATUS_MAP: Record<string, { color: string; label: string }> = {
-  pending: { color: "orange", label: "待执行" },
-  dispatched: { color: "blue", label: "已下发" },
-  running: { color: "blue", label: "运行中" },
-  completed: { color: "green", label: "已完成" },
-  failed: { color: "red", label: "失败" },
-  cancelled: { color: "default", label: "已取消" },
-};
+const STATUS_MAP = TASK_STATUS_MAP;
 
 function statusTag(status?: string) {
   const info =
@@ -127,23 +118,13 @@ function ScanTaskPage() {
 
   // 存在运行中任务时每 5 秒自动刷新
   const hasActive = tasks.some((t) =>
-    ["pending", "dispatched", "running"].includes(t.status ?? "")
+    ACTIVE_TASK_STATUS.includes(t.status ?? "")
   );
   useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(() => loadTasks(true), 5000);
     return () => clearInterval(timer);
   }, [hasActive, loadTasks]);
-
-  const handleCancel = async (task: DistScanTask) => {
-    try {
-      await cancelScanTask(task.id);
-      message.success("取消请求已提交");
-      loadTasks(true);
-    } catch (err) {
-      reportError(err);
-    }
-  };
 
   const filteredTasks = tasks.filter((t) => {
     if (filterStatus !== "all" && (t.status ?? "") !== filterStatus) return false;
@@ -241,24 +222,13 @@ function ScanTaskPage() {
     {
       title: "操作",
       key: "actions",
-      width: 180,
+      width: 260,
       render: (_: unknown, record: DistScanTask) => (
         <Space>
           <Button size="small" onClick={() => navigate(`/tasks/${record.id}`)}>
             详情
           </Button>
-          {["pending", "running", "dispatched"].includes(record.status ?? "") && (
-            <Popconfirm
-              title="确认取消该任务？"
-              onConfirm={() => handleCancel(record)}
-              okText="取消任务"
-              cancelText="返回"
-            >
-              <Button size="small" danger icon={<StopOutlined />}>
-                取消
-              </Button>
-            </Popconfirm>
-          )}
+          <TaskControlButtons task={record} onChanged={() => loadTasks(true)} />
         </Space>
       ),
     },

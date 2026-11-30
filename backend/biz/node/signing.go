@@ -41,12 +41,19 @@ func hmacHex(key, msg string) string {
 }
 
 // envelopeSigningString must match scanner/agent/sign.go.
-func envelopeSigningString(envType string, taskID, nodeID uint, ts string, data []byte) string {
+func envelopeSigningString(envType string, taskID, nodeID uint, ts string, attempt int, data []byte) string {
+	if attempt > 0 {
+		return fmt.Sprintf("env|%s|%d|%d|%s|a%d|", envType, taskID, nodeID, ts, attempt) + string(data)
+	}
 	return fmt.Sprintf("env|%s|%d|%d|%s|", envType, taskID, nodeID, ts) + string(data)
 }
 
 func heartbeatSigningString(h *heartbeatPayload) string {
-	return fmt.Sprintf("hb|%d|%s|%s|%s|%s|%d", h.NodeID, h.Ts, h.Hostname, h.Version, h.IP, h.ActiveTasks)
+	s := fmt.Sprintf("hb|%d|%s|%s|%s|%s|%d", h.NodeID, h.Ts, h.Hostname, h.Version, h.IP, h.ActiveTasks)
+	if len(h.Tasks) > 0 {
+		s += "|" + strings.Join(h.Tasks, ",")
+	}
+	return s
 }
 
 func validSig(keyHash, msg, sig string) bool {
