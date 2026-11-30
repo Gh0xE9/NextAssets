@@ -183,6 +183,23 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
         message="Token 只显示这一次"
         description="平台只保存 Token 的哈希,关闭后无法再次查看。遗失后可在节点操作中重置 Token。"
       />
+      {info.nats_auth === "node" ? (
+        <Alert
+          type="success"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={`NATS 节点级凭据:用户 ${info.nats_user || `node-${info.id}`},密码即节点 Token`}
+          description="该凭据只能访问本节点自己的任务、结果、心跳与取消通道;删除节点或重置 Token 后平台会立即断开其现有连接。"
+        />
+      ) : (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="NATS 共享 Token 模式"
+          description="平台未配置 NATS_CALLOUT_SEED,所有节点共用一个 NATS Token。建议按 README 开启节点级凭据。"
+        />
+      )}
       {!info.nats_url && (
         <Alert
           type="info"

@@ -43,10 +43,15 @@ services:
   nats:
     image: nats:2-alpine
     restart: unless-stopped
-    # JetStream + token 认证;监控端口只在容器网络内可用
-    command: ["-js", "-sd", "/data", "-m", "8222", "--auth", "${NATS_TOKEN:?请在 .env 中设置 NATS_TOKEN}"]
+    # JetStream + 节点级认证(auth callout,见 deploy/nats/nats.conf);监控端口只在容器网络内可用
+    command: ["-c", "/etc/nats/nats.conf"]
+    environment:
+      NATS_TOKEN: ${NATS_TOKEN:?请在 .env 中设置 NATS_TOKEN}
+      NATS_SYS_PASSWORD: ${NATS_SYS_PASSWORD:?请在 .env 中设置 NATS_SYS_PASSWORD}
+      NATS_CALLOUT_ISSUER: ${NATS_CALLOUT_ISSUER:?请在 .env 中设置 NATS_CALLOUT_ISSUER(见 README 生成方法)}
     volumes:
       - nats_data:/data
+      - ./deploy/nats/nats.conf:/etc/nats/nats.conf:ro
     ports:
       # 默认只对本机开放。远程扫描节点接入时,把 NATS_BIND 改为 0.0.0.0
       # 并在防火墙中只放行扫描节点 IP。
@@ -85,7 +90,11 @@ services:
       NEXTASSETS_REDIS_PORT: 6379
       NEXTASSETS_REDIS_PASSWORD: ${REDIS_PASSWORD}
       NEXTASSETS_NATS_URL: nats://nats:4222
-      NEXTASSETS_NATS_TOKEN: ${NATS_TOKEN}
+      # 平台以 platform 用户登录 NATS,并用账户种子为每个节点签发只限本节点主题的凭据
+      NEXTASSETS_NATS_USER: platform
+      NEXTASSETS_NATS_PASSWORD: ${NATS_TOKEN}
+      NEXTASSETS_NATS_CALLOUT_SEED: ${NATS_CALLOUT_SEED:?请在 .env 中设置 NATS_CALLOUT_SEED(见 README 生成方法)}
+      NEXTASSETS_NATS_SYS_PASSWORD: ${NATS_SYS_PASSWORD}
       NEXTASSETS_ADMIN_USER: ${ADMIN_USER:-admin}
       NEXTASSETS_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       NEXTASSETS_SECRET_KEY: ${SECRET_KEY:-}
@@ -109,7 +118,7 @@ services:
         condition: service_healthy
     environment:
       NEXTASSETS_NATS_URL: nats://nats:4222
-      NEXTASSETS_NATS_TOKEN: ${NATS_TOKEN}
+      # 节点级凭据:NATS 用户 node-<ID>,密码即节点 Token(不再使用共享 NATS_TOKEN)
       NEXTASSETS_NODE_ID: ${SCANNER_NODE_ID:-1}
       NEXTASSETS_NODE_TOKEN: ${SCANNER_NODE_TOKEN:-}
       GEOLITE_CITY_PATH: /app/mmdb/GeoLite2-City.mmdb

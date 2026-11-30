@@ -136,6 +136,19 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 		_ = msg.Ack()
 		return
 	}
+	// 主题中的节点 ID 必须与信封一致(节点级 NATS 权限只允许发布 scan.results.<自己>.>);
+	// 节点级凭据模式下拒绝旧格式主题
+	if sn, ok := subjectNode(msg.Subject()); ok {
+		if sn != env.NodeID {
+			log.Printf("丢弃结果:主题 %s 与信封节点 %d 不一致", msg.Subject(), env.NodeID)
+			_ = msg.Ack()
+			return
+		}
+	} else if PerNodeNATS() {
+		log.Printf("丢弃结果:节点级凭据模式下不接受旧主题 %s", msg.Subject())
+		_ = msg.Ack()
+		return
+	}
 	if !validSig(nodeKeyHash(db, env.NodeID), envelopeSigningString(env.Type, env.TaskID, env.NodeID, env.Ts, env.Data), env.Sig) {
 		log.Printf("丢弃结果:任务 %d 的信封签名校验失败 (node=%d, type=%s)", env.TaskID, env.NodeID, env.Type)
 		_ = msg.Ack()
@@ -329,7 +342,7 @@ func startHeartbeatConsumer(db *gorm.DB, js jetstream.JetStream) error {
 		db.Model(&ScanTask{}).Where("node_id = ? AND status = ?", node.ID, "cancelled").Pluck("id", &cancelledIDs)
 		if nc := data.NATSConn(); nc != nil && len(cancelledIDs) > 0 {
 			for _, tid := range cancelledIDs {
-				_ = nc.Publish(fmt.Sprintf("scan.cancel.%d", tid), []byte(fmt.Sprintf(`{"task_id":%d}`, tid)))
+				_ = nc.Publish(CancelSubject(&node.ID, tid), []byte(fmt.Sprintf(`{"task_id":%d}`, tid)))
 			}
 		}
 		_ = msg.Ack()

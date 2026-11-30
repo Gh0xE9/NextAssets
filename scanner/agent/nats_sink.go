@@ -17,7 +17,7 @@ const (
 )
 
 // natsSink 实现 scanner.Sink：将扫描结果打包为信封，
-// 小消息批量缓冲，异步发布到 scan.results.<task_id>。
+// 小消息批量缓冲，异步发布到 scan.results.<node_id>.<task_id>。
 type natsSink struct {
 	js      nats.JetStream
 	subject string
@@ -39,7 +39,7 @@ func newNATSSink(js nats.JetStream, taskID, nodeID int64, key []byte) *natsSink 
 	s := &natsSink{
 		js:      js,
 		key:     key,
-		subject: scanResultsSubject(taskID),
+		subject: scanResultsSubject(nodeID, taskID),
 		taskID:  taskID,
 		nodeID:  nodeID,
 		flushCh: make(chan struct{}, 1),
@@ -49,8 +49,9 @@ func newNATSSink(js nats.JetStream, taskID, nodeID int64, key []byte) *natsSink 
 	return s
 }
 
-func scanResultsSubject(taskID int64) string {
-	return fmt.Sprintf("scan.results.%d", taskID)
+// scanResultsSubject 结果主题带节点 ID:节点级 NATS 凭据只允许发布 scan.results.<自己>.>
+func scanResultsSubject(nodeID, taskID int64) string {
+	return fmt.Sprintf("scan.results.%d.%d", nodeID, taskID)
 }
 
 func (s *natsSink) enqueue(envType string, data any) {

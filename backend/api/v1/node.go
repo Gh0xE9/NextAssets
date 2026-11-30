@@ -102,15 +102,23 @@ type createNodeReq struct {
 
 // connectInfo 节点接入所需信息(只在创建/重置 token 时返回)
 func connectInfo(db *gorm.DB, n *node.ScannerNode, token string) gin.H {
-	return gin.H{
+	info := gin.H{
 		"id":            n.ID,
 		"name":          n.Name,
 		"region":        n.Region,
 		"token":         token, // 仅此一次返回,平台只保存哈希
 		"nats_url":      node.GetSetting(db, "platform.public_nats_url"),
-		"nats_token":    os.Getenv("NEXTASSETS_NATS_TOKEN"),
 		"scanner_image": node.GetSetting(db, "scanner.image"),
 	}
+	if node.PerNodeNATS() {
+		// 节点级凭据:NATS 用户 node-<id>,密码即节点 Token,只能访问自己的主题
+		info["nats_auth"] = "node"
+		info["nats_user"] = node.NodeNATSUser(n.ID)
+	} else {
+		info["nats_auth"] = "token"
+		info["nats_token"] = os.Getenv("NEXTASSETS_NATS_TOKEN")
+	}
+	return info
 }
 
 func validNodeName(name string) bool {
@@ -200,7 +208,8 @@ func (h *NodesHandler) Delete(c *gin.Context) {
 		return
 	}
 	node.InvalidateNodeKey(uint(id))
-	c.JSON(http.StatusOK, gin.H{"message": "删除成功"})
+	kicked := node.KickNodeConnections(uint(id))
+	c.JSON(http.StatusOK, gin.H{"message": "删除成功", "nats_kicked": kicked})
 }
 
 // Tasks 节点下的任务列表
@@ -236,6 +245,7 @@ func (h *NodesHandler) Revoke(c *gin.Context) {
 		return
 	}
 	node.InvalidateNodeKey(uint(id))
+	node.KickNodeConnections(uint(id))
 	var n node.ScannerNode
 	h.db.First(&n, id)
 	c.JSON(http.StatusOK, connectInfo(h.db, &n, token))

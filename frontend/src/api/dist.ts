@@ -29,6 +29,8 @@ export interface NodeConnectInfo {
   token: string;
   nats_url?: string;
   nats_token?: string;
+  nats_auth?: "node" | "token";
+  nats_user?: string;
   scanner_image?: string;
 }
 

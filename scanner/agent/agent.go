@@ -42,7 +42,7 @@ type Task struct {
 	FscanOpts  map[string]any `json:"fscan_opts,omitempty"` // fscan 引擎附加参数
 }
 
-// Envelope 结果信封：发布到 scan.results.<task_id>。
+// Envelope 结果信封：发布到 scan.results.<node_id>.<task_id>。
 type Envelope struct {
 	Type   string          `json:"type"` // asset | vuln | log | status | done | error
 	TaskID int64           `json:"task_id"`
@@ -125,8 +125,16 @@ func Run() error {
 			log.Printf("[agent] NATS重连中: %v", e)
 		}),
 	}
+	// NATS 认证:
+	//   - 设置了 NEXTASSETS_NATS_TOKEN:旧的共享 token 模式
+	//   - 否则使用节点级凭据:用户 node-<id>,密码为节点 Token(平台 auth callout 校验,
+	//     只授权本节点自己的任务/结果/心跳/取消主题)
+	// 私有 inbox 前缀让 JetStream 应答只投递到本节点可订阅的主题
+	opts = append(opts, nats.CustomInboxPrefix(fmt.Sprintf("_INBOX_node%d", a.nodeID)), nats.Name(fmt.Sprintf("scanner-node-%d", a.nodeID)))
 	if token := os.Getenv("NEXTASSETS_NATS_TOKEN"); token != "" {
 		opts = append(opts, nats.Token(token))
+	} else {
+		opts = append(opts, nats.UserInfo(fmt.Sprintf("node-%d", a.nodeID), a.nodeToken))
 	}
 
 	backoff := time.Second
@@ -153,13 +161,13 @@ func Run() error {
 	}
 	a.js = js
 
-	// 订阅取消通知（普通NATS订阅：scan.cancel.<task_id>）
-	if _, err := a.nc.Subscribe("scan.cancel.*", func(m *nats.Msg) {
+	// 订阅取消通知（普通NATS订阅：scan.cancel.<node_id>.<task_id>）
+	if _, err := a.nc.Subscribe(fmt.Sprintf("scan.cancel.%d.*", a.nodeID), func(m *nats.Msg) {
 		parts := strings.Split(m.Subject, ".")
-		if len(parts) != 3 {
+		if len(parts) != 4 {
 			return
 		}
-		taskID, err := strconv.ParseInt(parts[2], 10, 64)
+		taskID, err := strconv.ParseInt(parts[3], 10, 64)
 		if err != nil {
 			return
 		}

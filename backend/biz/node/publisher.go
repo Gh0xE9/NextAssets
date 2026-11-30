@@ -264,7 +264,7 @@ func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 	if nc == nil {
 		return nil, fmt.Errorf("NATS 未连接")
 	}
-	if err := nc.Publish(fmt.Sprintf("scan.cancel.%d", task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
+	if err := nc.Publish(CancelSubject(task.NodeID, task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
 		return nil, fmt.Errorf("发布取消消息失败: %v", err)
 	}
 	if err := p.db.Model(&task).Updates(map[string]interface{}{"status": "cancelled"}).Error; err != nil {

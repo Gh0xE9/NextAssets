@@ -72,21 +72,22 @@ NextAssets 是一个面向企业网络安全人员与互联网情报分析人员
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-cp .env.example .env          # 修改 POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN 为随机长字符串
+cp .env.example .env          # 修改 POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN / NATS_SYS_PASSWORD 为随机长字符串
+docker run --rm natsio/nats-box nk -gen account -pubout   # 第一行填 NATS_CALLOUT_SEED,第二行填 NATS_CALLOUT_ISSUER
 docker compose up -d --build  # 本地构建 nextassets-platform / nextassets-scanner 镜像
 docker compose logs backend | grep -i password   # ADMIN_PASSWORD 留空时,查看首次生成的管理员密码
 ```
 
 浏览器打开 `http://localhost:18080`,用管理员账号登录(首次登录后可在右上角修改密码)。首次启动会自动完成数据库迁移。
 
-> 平台由 4 个服务组成:PostgreSQL 16、Redis 7(带口令)、NATS 2(JetStream + Token 认证,默认只绑定本机 `127.0.0.1:14222`)、平台后端(Web 端口 `18080`,所有接口均需登录)。
+> 平台由 4 个服务组成:PostgreSQL 16、Redis 7(带口令)、NATS 2(JetStream + 节点级认证,默认只绑定本机 `127.0.0.1:14222`)、平台后端(Web 端口 `18080`,所有接口均需登录)。
 
 **业务配置存放在数据库 `system_settings` 表,在「系统设置」页面修改**:默认扫描参数、扫描节点镜像与接入地址(`platform.public_nats_url`)、腾讯云凭证、AI 助手接口。云凭证和 AI Key 只写不读,设置 `SECRET_KEY` 后在数据库中加密存储。
 
 ### 添加扫描节点
 
 1. 在「分布式节点」页点击「添加节点」,平台生成节点 Token 与启动命令(Token 只显示一次,平台只保存哈希)。
-2. 在扫描机器上执行该命令,节点通过 NATS 回连平台,心跳和结果均带签名校验。远程节点接入前,把 `.env` 中 `NATS_BIND` 改为 `0.0.0.0` 并在防火墙中只放行扫描节点 IP。
+2. 在扫描机器上执行该命令,节点通过 NATS 回连平台,心跳和结果均带签名校验。每个节点使用独立的 NATS 凭据(用户 `node-<ID>`,密码即节点 Token),由平台通过 NATS auth callout 校验后只授权该节点自己的任务 / 结果 / 心跳 / 取消主题;删除节点或重置 Token 会立即断开其连接(配置见 `deploy/nats/nats.conf`)。远程节点接入前,把 `.env` 中 `NATS_BIND` 改为 `0.0.0.0` 并在防火墙中只放行扫描节点 IP。
 3. 本机节点:把生成的 Token 填入 `.env` 的 `SCANNER_NODE_TOKEN`(`SCANNER_NODE_ID` 填节点 ID),再执行 `docker compose --profile agent up -d scanner`。
 
 **GeoLite2 说明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不随仓库分发,请自行下载后放到 `./scanner/mmdb/` 目录(scanner 容器以只读方式挂载到 `/app/mmdb`),用于 ASN 与地理位置识别。

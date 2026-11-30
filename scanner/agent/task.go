@@ -74,7 +74,7 @@ func (a *Agent) publishEnvelope(taskID int64, envType string, data any) {
 		log.Printf("[agent] 信封序列化失败(type=%s): %v", envType, err)
 		return
 	}
-	subj := scanResultsSubject(taskID)
+	subj := scanResultsSubject(a.nodeID, taskID)
 	if _, err := a.js.PublishAsync(subj, payload); err != nil {
 		log.Printf("[agent] 发布 %s 信封失败: %v", envType, err)
 	}

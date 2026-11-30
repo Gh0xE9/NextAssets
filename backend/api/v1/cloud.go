@@ -260,6 +260,9 @@ func cloudErr(err error) string {
 // 所有参数先经过格式校验,再以单引号转义写入 env 文件,脚本只引用该文件。
 func buildCloudInit(natsURL, nodeID, nodeToken, scannerImage string) string {
 	natsToken := os.Getenv("NEXTASSETS_NATS_TOKEN")
+	if node.PerNodeNATS() {
+		natsToken = "" // 节点级凭据模式:节点用 node-<id> + 节点 Token 登录 NATS,不下发共享 token
+	}
 	var env strings.Builder
 	fmt.Fprintf(&env, "NEXTASSETS_NATS_URL=%s\n", natsURL)
 	fmt.Fprintf(&env, "NEXTASSETS_NODE_ID=%s\n", nodeID)

@@ -50,6 +50,16 @@ __   _ _______ _     _ _______ _______ _______ _______ _______ _______ _______
 }
 
 func main() {
+	// 子命令:生成 NATS 节点级认证所需的账户 nkey(写入 .env 的 NATS_CALLOUT_SEED / NATS_CALLOUT_ISSUER)
+	if len(os.Args) > 1 && os.Args[1] == "gen-nats-key" {
+		seed, pub, err := node.GenerateCalloutKey()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Printf("NATS_CALLOUT_SEED=%s\nNATS_CALLOUT_ISSUER=%s\n", seed, pub)
+		return
+	}
 	printBanner()
 
 	config.Init()
@@ -81,6 +91,7 @@ func main() {
 
 	// 启动 NATS 结果/心跳消费者与节点离线 sweeper
 	node.StartConsumers(db)
+	node.StartNATSAuthCallout(db)
 
 	// 旧版本明文存储的节点 token 迁移为哈希
 	node.MigrateNodeTokens(db)
