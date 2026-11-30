@@ -67,35 +67,189 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 ```
 
 
-**⚠ 중요: 아래는 저장소 오프라인 버전 배포 가이드입니다**
+## Lite 버전 배포
 
-## 빠른 시작
+현재 버전(플랫폼 + 분산 스캔 노드, 모든 이미지를 로컬에서 빌드)을 처음부터 배포하는 전체 절차입니다. 모든 스크린샷은 Debian 13 + Docker 26.1 + Compose 2.26 환경에서 실제로 배포하면서 같은 데스크톱의 터미널과 브라우저로 찍은 것입니다. 스크린샷 속 비밀번호, 토큰, 계정 시드는 가려져 있습니다.
 
-Docker(Compose 플러그인 포함)만 있으면 됩니다:
+### 0. 사전 준비
+
+- Docker 와 Compose v2 플러그인(`docker compose version` 이 버전을 출력), `git`, `openssl` 이 설치된 Linux 호스트.
+- 사용 포트: 웹 `18080`(모든 API 는 로그인 필요), NATS `14222`(기본값은 `127.0.0.1` 에만 바인딩, 원격 노드를 연결할 때만 외부에 개방).
+- 이미지 빌드 시 npm 과 Go 모듈 프록시에 접근해야 합니다. 미러를 쓰려면 `.env` 에서 `NPM_REGISTRY` / `GOPROXY` 를 설정하세요(`.env.example` 끝부분 참고).
+
+![사전 준비](./docs/images/lite-deploy/01-prerequisites.png)
+
+### 1. 코드 받기
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-cp .env.example .env          # POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN 을 긴 무작위 문자열로 변경
-docker compose up -d --build  # nextassets-platform / nextassets-scanner 이미지를 로컬에서 빌드
-docker compose logs backend | grep -i password   # ADMIN_PASSWORD 가 비어 있으면 처음 생성된 관리자 비밀번호 확인
 ```
 
-브라우저에서 `http://localhost:18080` 을 열고 관리자 계정으로 로그인합니다(오른쪽 위 사용자 메뉴에서 비밀번호 변경). 첫 실행 시 데이터베이스 마이그레이션이 자동으로 진행됩니다.
+![코드 받기](./docs/images/lite-deploy/02-clone.png)
 
-> 플랫폼은 4개 서비스로 구성됩니다: PostgreSQL 16, Redis 7(비밀번호 설정), NATS 2(JetStream + 토큰 인증, 기본적으로 `127.0.0.1:14222` 에만 바인딩), 플랫폼 백엔드(웹 포트 `18080`, 모든 API 로그인 필요).
+> 스크린샷은 내부 미러에서 클론했으며, 동기화 후 GitHub 저장소와 내용이 같습니다.
 
-**업무 설정은 데이터베이스 `system_settings` 테이블에 저장되며 「시스템 설정」 페이지에서 수정합니다**: 기본 스캔 파라미터, 스캐너 이미지와 노드 접속 주소(`platform.public_nats_url`), Tencent Cloud 자격 증명, AI 도우미 API. 클라우드 자격 증명과 AI Key 는 쓰기 전용이며 `SECRET_KEY` 설정 시 암호화되어 저장됩니다.
+### 2. `.env` 설정
 
-## 스캔 노드 추가
+```bash
+cp .env.example .env
+# 인프라 비밀번호 4개를 긴 무작위 문자열로 교체
+for k in POSTGRES_PASSWORD REDIS_PASSWORD NATS_TOKEN NATS_SYS_PASSWORD; do
+  sed -i "s/^$k=.*/$k=$(openssl rand -hex 24)/" .env
+done
+# 노드별 NATS 인증(auth callout)용 계정 키: 첫 줄은 시드(SA...), 둘째 줄은 공개 키(A...)
+docker run --rm natsio/nats-box nk -gen account -pubout > /tmp/nk.txt
+sed -i "s/^NATS_CALLOUT_SEED=.*/NATS_CALLOUT_SEED=$(sed -n 1p /tmp/nk.txt)/; s/^NATS_CALLOUT_ISSUER=.*/NATS_CALLOUT_ISSUER=$(sed -n 2p /tmp/nk.txt)/" .env
+rm -f /tmp/nk.txt
+# 클라우드 자격 증명, AI 키, 알림 Webhook 을 암호화하는 마스터 키(반드시 백업, 분실 시 저장된 비밀을 복호화할 수 없음)
+sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
+```
 
-1. 「분산 노드」 페이지에서 「노드 추가」를 누르면 노드 토큰과 실행 명령이 생성됩니다(토큰은 한 번만 표시되며 플랫폼은 해시만 저장).
-2. 스캔 머신에서 명령을 실행하면 노드가 NATS 로 플랫폼에 연결되고, 하트비트와 결과는 서명 검증을 거칩니다. 원격 노드를 연결하기 전에 `.env` 의 `NATS_BIND` 를 `0.0.0.0` 으로 바꾸고 방화벽에서 스캐너 IP 만 허용하세요.
-3. 로컬 노드: `.env` 의 `SCANNER_NODE_TOKEN` 에 토큰을, `SCANNER_NODE_ID` 에 노드 ID 를 넣고 `docker compose --profile agent up -d scanner` 를 실행합니다.
+![.env 설정](./docs/images/lite-deploy/03-env.png)
 
-**GeoLite2 안내**: MaxMind EULA 에 따라 GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 는 저장소에 포함되지 않습니다. 직접 다운로드해 `./scanner/mmdb/` 에 넣으세요(scanner 컨테이너가 `/app/mmdb` 에 읽기 전용으로 마운트). ASN 및 지리 위치 식별에 사용됩니다.
+| 변수 | 설명 |
+| --- | --- |
+| `POSTGRES_PASSWORD` / `REDIS_PASSWORD` | 데이터베이스와 Redis 비밀번호, 필수 |
+| `NATS_TOKEN` | 플랫폼 자체가 NATS 에 접속할 때 쓰는 비밀번호(NATS 사용자 `platform`), 필수 |
+| `NATS_SYS_PASSWORD` | NATS 시스템 계정 비밀번호. 노드 삭제나 토큰 재설정 시 해당 노드의 연결을 끊는 데 사용, 필수 |
+| `NATS_CALLOUT_SEED` / `NATS_CALLOUT_ISSUER` | 노드별 자격 증명 서명 키, 필수. Go 가 있으면 `cd backend && go run . gen-nats-key` 로도 생성 가능 |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | 관리자 계정. `ADMIN_PASSWORD` 를 비워 두면 최초 시작 시 무작위로 생성되며 첫 로그인 후 반드시 변경해야 함 |
+| `SECRET_KEY` | 민감한 설정의 암호화 마스터 키, 설정 권장 |
+| `WEB_BIND` / `WEB_PORT` | 웹 리스너, 기본값 `0.0.0.0:18080`. 로컬 전용이면 `127.0.0.1` |
+| `NATS_BIND` / `NATS_PORT` | NATS 리스너, 기본값 `127.0.0.1:14222` |
+| `SCANNER_NODE_ID` / `SCANNER_NODE_TOKEN` | 로컬 스캔 노드 자격 증명, 6단계에서 입력 |
 
-![image-20250713155509753](./docs/image-20250713155509753.png)
+### 3. 이미지 빌드
+
+모든 이미지는 소스에서 로컬로 빌드합니다(`nextassets-platform` 은 프런트엔드와 백엔드, `nextassets-scanner` 는 스캔 노드). Docker Hub 의 사전 빌드 이미지는 필요 없습니다.
+
+```bash
+docker compose --profile agent build
+docker images | grep nextassets
+```
+
+![이미지 빌드](./docs/images/lite-deploy/04-build-images.png)
+
+### 4. 시작
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+플랫폼은 PostgreSQL 16, Redis 7, NATS 2(JetStream + 노드별 인증), 플랫폼 백엔드의 4개 서비스로 구성됩니다. 최초 시작 시 테이블과 마이그레이션이 자동으로 생성됩니다.
+
+![시작](./docs/images/lite-deploy/05-compose-up.png)
+
+### 5. 첫 로그인과 비밀번호 변경
+
+`ADMIN_PASSWORD` 를 비워 두면 초기 비밀번호는 백엔드 최초 시작 로그에만 출력됩니다.
+
+```bash
+docker compose logs backend | grep -A2 "管理员账号已初始化"
+```
+
+![초기 비밀번호 로그](./docs/images/lite-deploy/06-admin-password-log.png)
+
+브라우저에서 `http://<서버 IP>:18080` 을 열고 `admin` 과 초기 비밀번호로 로그인합니다.
+
+![로그인](./docs/images/lite-deploy/07-login.png)
+
+초기 비밀번호로 로그인하면 "관리자 비밀번호 변경" 창이 강제로 표시되며, 변경해야 계속 사용할 수 있습니다.
+
+![비밀번호 강제 변경](./docs/images/lite-deploy/08-force-change-password.png)
+
+![대시보드](./docs/images/lite-deploy/09-dashboard.png)
+
+### 6. 스캔 노드 추가 및 연결
+
+1. "분산 노드"(分布式节点) 페이지에서 "노드 추가"를 누르고 이름을 입력한 뒤 "생성 및 연결 명령 생성"을 누릅니다.
+
+   ![노드 추가](./docs/images/lite-deploy/10-node-create.png)
+
+2. 창에 노드 ID, 노드 토큰, 시작 명령이 표시됩니다. **토큰은 이번 한 번만 표시**되며 플랫폼은 해시만 저장합니다. 분실하면 노드 작업에서 토큰을 재설정할 수 있습니다. 각 노드는 자체 NATS 자격 증명(사용자 `node-<ID>`, 비밀번호 = 노드 토큰)을 사용하며 자신의 작업, 결과, 하트비트, 취소 주제에만 접근할 수 있습니다. 노드를 삭제하거나 토큰을 재설정하면 즉시 연결이 끊깁니다.
+
+   ![연결 정보](./docs/images/lite-deploy/11-node-connect-info.png)
+
+3. **로컬 노드**(플랫폼과 같은 머신, compose 내부 네트워크 사용): 노드 ID 와 토큰을 `.env` 에 넣고 `scanner` 서비스를 시작합니다.
+
+   ```bash
+   # .env
+   SCANNER_NODE_ID=<창에 표시된 노드 ID>
+   SCANNER_NODE_TOKEN=<창에 표시된 토큰>
+
+   docker compose --profile agent up -d scanner
+   docker compose logs scanner | tail
+   ```
+
+   로그에 NATS 연결과 `scan.tasks.<ID>` 구독이 나타나면 연결된 것입니다.
+
+   ![로컬 노드 시작](./docs/images/lite-deploy/12-scanner-up.png)
+
+   "분산 노드" 페이지로 돌아가면 노드가 온라인 상태입니다.
+
+   ![노드 온라인](./docs/images/lite-deploy/13-node-online.png)
+
+4. **원격 노드**(다른 머신): "시스템 설정 → 스캔 노드"에서 노드 연결 주소(예: `nats://<플랫폼 공인 IP>:14222`)를 입력하고, `.env` 의 `NATS_BIND` 를 `0.0.0.0` 으로 바꾼 뒤 `docker compose up -d nats` 를 실행하고, 방화벽에서 스캔 노드 IP 만 허용합니다. 그런 다음 스캔 머신에서 창에 표시된 "Docker" 또는 "바이너리" 시작 명령을 실행합니다.
+
+**GeoLite2 안내**: MaxMind EULA 때문에 GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 는 저장소에 포함되지 않습니다. ASN 과 위치 정보가 필요하면 직접 내려받아 `./scanner/mmdb/` 에 두세요(scanner 컨테이너의 `/app/mmdb` 에 읽기 전용으로 마운트). 없어도 스캔은 정상 동작합니다.
+
+### 7. 첫 프로젝트와 스캔
+
+> 소유하고 있거나 허가받은 대상만 스캔하세요. 아래 데모 대상은 compose 내부 네트워크에 임시로 띄운 nginx 컨테이너입니다.
+
+```bash
+docker run -d --name demo-web --network nextassets_default nginx:alpine
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
+```
+
+![데모 대상](./docs/images/lite-deploy/14-demo-target.png)
+
+1. "프로젝트 관리"(项目管理) → "새 프로젝트":
+
+   ![새 프로젝트](./docs/images/lite-deploy/15-project-create.png)
+
+2. 프로젝트에 들어가 "작업 생성"을 누릅니다. 1단계에서 대상을 붙여 넣습니다(IP, 대역, 도메인, URL 을 섞어도 자동 인식).
+
+   ![대상 입력](./docs/images/lite-deploy/16-task-targets.png)
+
+3. 2단계에서 엔진과 매개변수(포트 프리셋, 동시성, 타임아웃)를 고릅니다. NextAssets 엔진은 웹 스크린샷, 디렉터리 탐색(내장 소형 사전, 속도 제한), 동일 출처 크롤러도 켤 수 있습니다.
+
+   ![스캔 매개변수](./docs/images/lite-deploy/17-task-params.png)
+
+4. 3단계에서 확인 후 배포합니다.
+
+   ![배포 확인](./docs/images/lite-deploy/18-task-confirm.png)
+
+5. 작업이 끝나면 프로젝트, 작업 상세, 자산 상세 페이지에서 결과를 볼 수 있습니다. 작업은 일시 정지, 체크포인트 재개, 실패 시 자동 재시도를 지원하며, 프로젝트 페이지에서 Excel / PDF 보고서를 내보낼 수 있고, "모니터링 및 변경" 탭에서 정기 재스캔과 DingTalk / Feishu / WeCom / Webhook 알림을 켤 수 있습니다.
+
+   ![프로젝트 작업](./docs/images/lite-deploy/19-project-tasks.png)
+
+   ![작업 상세](./docs/images/lite-deploy/20-task-detail.png)
+
+   ![자산 상세](./docs/images/lite-deploy/21-asset-detail.png)
+
+### 8. 문제 해결
+
+```bash
+docker compose --profile agent ps -a                      # 서비스 상태
+docker compose exec -T backend wget -qO- http://nats:8222/healthz
+docker compose logs --tail 50 backend                     # 플랫폼 로그
+docker compose logs --tail 50 scanner                     # 노드 로그
+```
+
+![문제 해결](./docs/images/lite-deploy/22-troubleshooting.png)
+
+- **`docker compose` 가 `.env` 에 변수를 설정하라고 함**: 해당 변수가 비어 있습니다. 2단계로 돌아가 채우세요.
+- **`backend` 가 계속 재시작되고 로그에 `Redis 连接失败 … i/o timeout`(또는 NATS 타임아웃)**: 컨테이너끼리 통신이 안 되는 경우로, 보통 호스트 방화벽이 Docker 브리지 포워딩을 막고 있습니다. `iptables -S FORWARD`(및 `iptables-legacy -S FORWARD`)에서 기본 정책이 DROP 인지 확인하고 Docker 브리지(`br-*`) 포워딩을 허용한 뒤 재시작하세요.
+- **빌드가 `pnpm install` 단계에서 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` 로 실패**: 코드가 오래된 것입니다. `git pull` 후 다시 빌드하세요.
+- **노드가 계속 "미연결"**: `docker compose logs scanner` 를 확인하세요. `Authorization Violation` 은 ID 나 토큰이 틀렸다는 뜻입니다(토큰은 한 번만 표시되므로 노드 작업에서 재설정한 뒤 `.env` 를 고치고 `docker compose --profile agent up -d scanner`). 원격 노드는 연결 주소, `NATS_BIND`, 방화벽도 확인하세요.
+- **초기 비밀번호를 잃어버림**: 최초 초기화 로그에 한 번만 나옵니다. 아직 데이터가 없다면 `docker compose down -v` 로 볼륨을 지우고 `up -d` 로 다시 초기화할 수 있습니다(모든 데이터 삭제).
+- **PDF 보고서 생성 실패**: 플랫폼 이미지에는 CJK 글꼴이 포함되어 있습니다. 직접 빌드한 바이너리로 실행할 때는 `wqy-zenhei` 같은 TrueType CJK 글꼴을 설치하거나 `NEXTASSETS_PDF_FONT` 를 `.ttf` / `.ttc` 파일로 지정하세요.
+- **업그레이드**: `git pull && docker compose --profile agent build && docker compose --profile agent up -d`.
+
+**업무 설정은 데이터베이스 `system_settings` 테이블에 저장되며 "시스템 설정" 페이지에서 수정합니다**: 기본 스캔 매개변수, 실패 재시도와 중단 작업 재개, 알림 채널, 스캐너 이미지와 노드 연결 주소(`platform.public_nats_url`), Tencent Cloud 자격 증명, AI 어시스턴트 엔드포인트. 비밀 값은 쓰기 전용이며 `SECRET_KEY` 를 설정하면 암호화되어 저장됩니다.
 
 ## 로컬 개발
 

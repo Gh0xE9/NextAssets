@@ -67,35 +67,189 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 ```
 
 
-**⚠ Important: the following is the deployment guide for the offline / self-hosted version of this repository**
+## Lite Deployment
 
-## Quick Start
+Step-by-step deployment of the current version (platform + distributed scanner nodes, all images built locally). Every screenshot comes from a real deployment on Debian 13 with Docker 26.1 and Compose 2.26, with the terminal and browser on the same desktop. Passwords, tokens and the account seed are redacted in the screenshots.
 
-All you need is Docker with the Compose plugin:
+### 0. Prerequisites
+
+- A Linux host with Docker and the Compose v2 plugin (`docker compose version` prints a version), `git` and `openssl`.
+- Ports: web `18080` (every API requires login); NATS `14222` (bound to `127.0.0.1` by default, only exposed when remote nodes connect).
+- Building the images needs access to npm and the Go module proxy; set `NPM_REGISTRY` / `GOPROXY` in `.env` to use mirrors (see the end of `.env.example`).
+
+![Prerequisites](./docs/images/lite-deploy/01-prerequisites.png)
+
+### 1. Clone
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-cp .env.example .env          # set POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN to long random strings
-docker compose up -d --build  # builds the nextassets-platform / nextassets-scanner images locally
-docker compose logs backend | grep -i password   # if ADMIN_PASSWORD is empty, the generated admin password is printed once
 ```
 
-Open `http://localhost:18080` and sign in with the admin account (change the password from the user menu at the top right). Database migrations run automatically on first start.
+![Clone](./docs/images/lite-deploy/02-clone.png)
 
-> The stack has 4 services: PostgreSQL 16, Redis 7 (password protected), NATS 2 (JetStream with token auth, bound to `127.0.0.1:14222` by default) and the platform backend (web UI on port `18080`; every API requires login).
+> The screenshot clones from an internal mirror whose content matches the GitHub repository once synced.
 
-**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, scanner image and node connect address (`platform.public_nats_url`), Tencent Cloud credentials and the AI assistant endpoint. Cloud credentials and the AI key are write-only and are encrypted at rest when `SECRET_KEY` is set.
+### 2. Configure `.env`
 
-## Adding Scanner Nodes
+```bash
+cp .env.example .env
+# replace the four infrastructure passwords with long random strings
+for k in POSTGRES_PASSWORD REDIS_PASSWORD NATS_TOKEN NATS_SYS_PASSWORD; do
+  sed -i "s/^$k=.*/$k=$(openssl rand -hex 24)/" .env
+done
+# account key for per-node NATS auth (auth callout): line 1 is the seed (SA...), line 2 the public key (A...)
+docker run --rm natsio/nats-box nk -gen account -pubout > /tmp/nk.txt
+sed -i "s/^NATS_CALLOUT_SEED=.*/NATS_CALLOUT_SEED=$(sed -n 1p /tmp/nk.txt)/; s/^NATS_CALLOUT_ISSUER=.*/NATS_CALLOUT_ISSUER=$(sed -n 2p /tmp/nk.txt)/" .env
+rm -f /tmp/nk.txt
+# master key that encrypts cloud credentials, the AI key and notification webhooks (back it up; without it saved secrets cannot be decrypted)
+sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
+```
 
-1. On the "Nodes" page click "Add node". The platform generates a node token and a start command (the token is shown once; only its hash is stored).
-2. Run the command on the scanning machine. The node connects back over NATS and its heartbeats and results are signature-checked. Before connecting remote nodes, set `NATS_BIND=0.0.0.0` in `.env` and allow only the scanner IPs in your firewall.
-3. Local node: put the token into `SCANNER_NODE_TOKEN` (and the node ID into `SCANNER_NODE_ID`) in `.env`, then run `docker compose --profile agent up -d scanner`.
+![Configure .env](./docs/images/lite-deploy/03-env.png)
 
-**GeoLite2 note**: due to the MaxMind EULA, GeoLite2-City.mmdb / GeoLite2-ASN.mmdb are not distributed with this repository. Download them yourself and place them in `./scanner/mmdb/` (mounted read-only at `/app/mmdb` in the scanner container) for ASN and geolocation data.
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_PASSWORD` / `REDIS_PASSWORD` | Database and Redis passwords, required |
+| `NATS_TOKEN` | Password the platform itself uses for NATS (NATS user `platform`), required |
+| `NATS_SYS_PASSWORD` | NATS system account password, used to disconnect a node when it is deleted or its token is reset, required |
+| `NATS_CALLOUT_SEED` / `NATS_CALLOUT_ISSUER` | Signing key for per-node credentials, required. With Go installed you can also run `cd backend && go run . gen-nats-key` |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | Admin account. If `ADMIN_PASSWORD` is empty a random password is generated on first start and must be changed at first login |
+| `SECRET_KEY` | Master key for encrypting sensitive settings, recommended |
+| `WEB_BIND` / `WEB_PORT` | Web listener, default `0.0.0.0:18080`; use `127.0.0.1` for local-only access |
+| `NATS_BIND` / `NATS_PORT` | NATS listener, default `127.0.0.1:14222` |
+| `SCANNER_NODE_ID` / `SCANNER_NODE_TOKEN` | Credentials of the local scanner node, filled in at step 6 |
 
-![image-20250713155509753](./docs/image-20250713155509753.png)
+### 3. Build the images
+
+All images are built locally from source (`nextassets-platform` contains the frontend and backend, `nextassets-scanner` is the scanner node); no prebuilt Docker Hub images are needed.
+
+```bash
+docker compose --profile agent build
+docker images | grep nextassets
+```
+
+![Build images](./docs/images/lite-deploy/04-build-images.png)
+
+### 4. Start
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+The platform consists of 4 services: PostgreSQL 16, Redis 7, NATS 2 (JetStream + per-node auth) and the platform backend. Tables and migrations are created automatically on first start.
+
+![Start](./docs/images/lite-deploy/05-compose-up.png)
+
+### 5. First login and password change
+
+With `ADMIN_PASSWORD` empty, the initial password is printed only in the backend log of the first start:
+
+```bash
+docker compose logs backend | grep -A2 "管理员账号已初始化"
+```
+
+![Initial password in the log](./docs/images/lite-deploy/06-admin-password-log.png)
+
+Open `http://<server IP>:18080` and sign in as `admin` with the initial password:
+
+![Login](./docs/images/lite-deploy/07-login.png)
+
+After signing in with the generated password, a "change admin password" dialog is forced before anything else can be used:
+
+![Forced password change](./docs/images/lite-deploy/08-force-change-password.png)
+
+![Dashboard](./docs/images/lite-deploy/09-dashboard.png)
+
+### 6. Add and connect a scanner node
+
+1. On the "Nodes" (分布式节点) page click "Add node", enter a name and click "Create and generate connect command":
+
+   ![Add node](./docs/images/lite-deploy/10-node-create.png)
+
+2. The dialog shows the node ID, the node token and the start command. **The token is shown only once**; the platform stores only its hash, and a lost token can be reset from the node actions. Each node uses its own NATS credentials (user `node-<ID>`, password = node token) and can only access its own task, result, heartbeat and cancel subjects; deleting a node or resetting its token disconnects it immediately.
+
+   ![Connect info](./docs/images/lite-deploy/11-node-connect-info.png)
+
+3. **Local node** (same machine as the platform, over the compose network): put the node ID and token into `.env` and start the `scanner` service.
+
+   ```bash
+   # .env
+   SCANNER_NODE_ID=<node ID from the dialog>
+   SCANNER_NODE_TOKEN=<token from the dialog>
+
+   docker compose --profile agent up -d scanner
+   docker compose logs scanner | tail
+   ```
+
+   The node is connected once the log shows it connected to NATS and subscribed to `scan.tasks.<ID>`:
+
+   ![Start the local node](./docs/images/lite-deploy/12-scanner-up.png)
+
+   Back on the "Nodes" page the node is online:
+
+   ![Node online](./docs/images/lite-deploy/13-node-online.png)
+
+4. **Remote nodes** (other machines): set the node connect address under "System Settings → Scanner nodes" (for example `nats://<platform public IP>:14222`), change `NATS_BIND` to `0.0.0.0` in `.env`, run `docker compose up -d nats`, and allow only the scanner IPs in your firewall. Then run the "Docker" or "Binary" start command from the dialog on the scanning machine.
+
+**GeoLite2 note**: due to the MaxMind EULA, GeoLite2-City.mmdb / GeoLite2-ASN.mmdb are not distributed with this repository. For ASN and geolocation data, download them yourself and place them in `./scanner/mmdb/` (mounted read-only at `/app/mmdb` in the scanner container); scanning works without them.
+
+### 7. First project and scan
+
+> Only scan targets you own or are authorized to test. The demo target below is a temporary nginx container on the compose network.
+
+```bash
+docker run -d --name demo-web --network nextassets_default nginx:alpine
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
+```
+
+![Demo target](./docs/images/lite-deploy/14-demo-target.png)
+
+1. "Projects" (项目管理) → "New project":
+
+   ![New project](./docs/images/lite-deploy/15-project-create.png)
+
+2. Open the project and click "Create task". Step 1: paste targets (IPs, CIDRs, domains and URLs can be mixed and are detected automatically):
+
+   ![Targets](./docs/images/lite-deploy/16-task-targets.png)
+
+3. Step 2: engine and parameters — port preset, concurrency, timeout; the NextAssets engine can also take screenshots, run directory probing (small built-in wordlist, rate limited) and a same-origin crawler:
+
+   ![Parameters](./docs/images/lite-deploy/17-task-params.png)
+
+4. Step 3: confirm and dispatch:
+
+   ![Confirm](./docs/images/lite-deploy/18-task-confirm.png)
+
+5. When the task finishes, results are available on the project, task detail and asset detail pages. Tasks can be paused, resumed from checkpoint and retried automatically on failure; the project page can export Excel / PDF reports, and its "Monitoring & changes" tab enables scheduled rescans with DingTalk / Feishu / WeCom / Webhook notifications.
+
+   ![Project tasks](./docs/images/lite-deploy/19-project-tasks.png)
+
+   ![Task detail](./docs/images/lite-deploy/20-task-detail.png)
+
+   ![Asset detail](./docs/images/lite-deploy/21-asset-detail.png)
+
+### 8. Troubleshooting
+
+```bash
+docker compose --profile agent ps -a                      # service status
+docker compose exec -T backend wget -qO- http://nats:8222/healthz
+docker compose logs --tail 50 backend                     # platform log
+docker compose logs --tail 50 scanner                     # node log
+```
+
+![Troubleshooting](./docs/images/lite-deploy/22-troubleshooting.png)
+
+- **`docker compose` says a variable must be set in `.env`**: that variable is empty; go back to step 2.
+- **`backend` keeps restarting with `Redis 连接失败 … i/o timeout` (or a NATS timeout)**: containers cannot reach each other, usually because the host firewall blocks forwarding on the Docker bridge. Check `iptables -S FORWARD` (and `iptables-legacy -S FORWARD`) for a default DROP policy, allow forwarding for the Docker bridges (`br-*`) and restart.
+- **The build fails at `pnpm install` with `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`**: the checkout is outdated; `git pull` and rebuild.
+- **A node stays "not connected"**: check `docker compose logs scanner`. `Authorization Violation` means the ID or token is wrong (the token is shown once; reset it from the node actions, update `.env` and run `docker compose --profile agent up -d scanner`). For remote nodes also check the connect address, `NATS_BIND` and the firewall.
+- **Lost the initial password**: it appears only once in the log of the first initialization. If there is no data yet, `docker compose down -v` removes the volumes and `up -d` initializes again (this deletes all data).
+- **PDF reports fail**: the platform image ships a CJK font; when running a self-built binary, install a TrueType CJK font such as `wqy-zenhei` or point `NEXTASSETS_PDF_FONT` to a `.ttf` / `.ttc` file.
+- **Upgrade**: `git pull && docker compose --profile agent build && docker compose --profile agent up -d`.
+
+**Business settings live in the `system_settings` table and are edited on the "System Settings" page**: default scan parameters, failure retry and interrupted-task resume, notification channels, scanner image and node connect address (`platform.public_nats_url`), Tencent Cloud credentials and the AI assistant endpoint. Secrets are write-only and are encrypted at rest when `SECRET_KEY` is set.
 
 ## Local Development
 

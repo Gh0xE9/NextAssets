@@ -67,35 +67,189 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 ```
 
 
-**⚠重要：以下為倉庫離線版本部署教程**
+## Lite 版本部署
 
-## 快速開始
+下面是當前版本(平臺 + 分散式掃描節點,全部本地構建映象)從零部署的完整步驟。每一步的截圖都來自一次真實部署:Debian 13 + Docker 26.1 + Compose 2.26,終端和瀏覽器都在同一臺桌面上操作。截圖中的口令、Token 和賬戶種子已打碼。
 
-只需要 Docker(含 Compose 外掛):
+### 0. 準備環境
+
+- 一臺 Linux 主機,已安裝 Docker 和 Compose v2 外掛(`docker compose version` 能輸出版本)、`git`、`openssl`。
+- 需要用到的埠:Web `18080`(所有介面都需要登入);NATS `14222`(預設只繫結 `127.0.0.1`,遠端節點接入時才需要對外開放)。
+- 構建映象時需要訪問 npm 與 Go 模組代理;國內網路可在 `.env` 中設定 `NPM_REGISTRY` / `GOPROXY`(見 `.env.example` 末尾)。
+
+![準備環境](./docs/images/lite-deploy/01-prerequisites.png)
+
+### 1. 拉取程式碼
 
 ```bash
 git clone https://github.com/Gh0xE9/NextAssets.git
 cd NextAssets
-cp .env.example .env          # 將 POSTGRES_PASSWORD / REDIS_PASSWORD / NATS_TOKEN 改為隨機長字串
-docker compose up -d --build  # 本機建置 nextassets-platform / nextassets-scanner 映像
-docker compose logs backend | grep -i password   # ADMIN_PASSWORD 留空時,查看首次產生的管理員密碼
 ```
 
-瀏覽器開啟 `http://localhost:18080`,以管理員帳號登入(登入後可在右上角修改密碼)。首次啟動會自動完成資料庫遷移。
+![拉取程式碼](./docs/images/lite-deploy/02-clone.png)
 
-> 平台由 4 個服務組成:PostgreSQL 16、Redis 7(帶密碼)、NATS 2(JetStream + Token 認證,預設只綁定本機 `127.0.0.1:14222`)、平台後端(Web 埠 `18080`,所有介面皆需登入)。
+> 截圖環境是從內網映象倉庫克隆的,內容與 GitHub 倉庫同步後一致。
 
-**業務設定存放在資料庫 `system_settings` 表,於「系統設定」頁修改**:預設掃描參數、掃描節點映像與接入位址(`platform.public_nats_url`)、騰訊雲憑證、AI 助手介面。雲憑證與 AI Key 只寫不讀,設定 `SECRET_KEY` 後在資料庫中加密儲存。
+### 2. 配置 `.env`
 
-## 添加掃描節點
+```bash
+cp .env.example .env
+# 四个基础设施口令换成随机长字符串
+for k in POSTGRES_PASSWORD REDIS_PASSWORD NATS_TOKEN NATS_SYS_PASSWORD; do
+  sed -i "s/^$k=.*/$k=$(openssl rand -hex 24)/" .env
+done
+# NATS 节点级认证(auth callout)的账户密钥:第一行是种子(SA 开头),第二行是公钥(A 开头)
+docker run --rm natsio/nats-box nk -gen account -pubout > /tmp/nk.txt
+sed -i "s/^NATS_CALLOUT_SEED=.*/NATS_CALLOUT_SEED=$(sed -n 1p /tmp/nk.txt)/; s/^NATS_CALLOUT_ISSUER=.*/NATS_CALLOUT_ISSUER=$(sed -n 2p /tmp/nk.txt)/" .env
+rm -f /tmp/nk.txt
+# 加密保存云凭证、AI Key、通知 Webhook 的主密钥(请备份,丢失后已保存的密钥无法解密)
+sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env
+```
 
-1. 在「分散式節點」頁點擊「添加節點」,平台產生節點 Token 與啟動指令(Token 只顯示一次,平台只保存雜湊)。
-2. 在掃描機器上執行該指令,節點透過 NATS 回連平台,心跳與結果皆帶簽章校驗。遠端節點接入前,將 `.env` 中 `NATS_BIND` 改為 `0.0.0.0`,並在防火牆只放行掃描節點 IP。
-3. 本機節點:把產生的 Token 填入 `.env` 的 `SCANNER_NODE_TOKEN`(`SCANNER_NODE_ID` 填節點 ID),再執行 `docker compose --profile agent up -d scanner`。
+![配置 .env](./docs/images/lite-deploy/03-env.png)
 
-**GeoLite2 說明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不隨倉庫分發,請自行下載後放到 `./scanner/mmdb/` 目錄(scanner 容器以唯讀方式掛載到 `/app/mmdb`),用於 ASN 與地理位置識別。
+| 變數 | 說明 |
+| --- | --- |
+| `POSTGRES_PASSWORD` / `REDIS_PASSWORD` | 資料庫與 Redis 口令,必填 |
+| `NATS_TOKEN` | 平臺自身連線 NATS 的口令(NATS 使用者 `platform`),必填 |
+| `NATS_SYS_PASSWORD` | NATS 系統賬戶口令,平臺用它在刪除節點或重置 Token 時斷開該節點的連線,必填 |
+| `NATS_CALLOUT_SEED` / `NATS_CALLOUT_ISSUER` | 節點級憑據的簽發金鑰,必填。有 Go 環境也可用 `cd backend && go run . gen-nats-key` 生成 |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | 管理員賬號。`ADMIN_PASSWORD` 留空時首次啟動隨機生成,並強制首次登入後修改 |
+| `SECRET_KEY` | 敏感配置的加密主金鑰,建議設定 |
+| `WEB_BIND` / `WEB_PORT` | Web 監聽,預設 `0.0.0.0:18080`;只給本機用可改為 `127.0.0.1` |
+| `NATS_BIND` / `NATS_PORT` | NATS 監聽,預設 `127.0.0.1:14222` |
+| `SCANNER_NODE_ID` / `SCANNER_NODE_TOKEN` | 本機掃描節點的憑據,第 6 步再填 |
 
-![image-20250713155509753](./docs/image-20250713155509753.png)
+### 3. 構建本地映象
+
+映象全部從原始碼本地構建(`nextassets-platform` 含前端與後端,`nextassets-scanner` 是掃描節點),不依賴 Docker Hub 上的預構建映象。
+
+```bash
+docker compose --profile agent build
+docker images | grep nextassets
+```
+
+![構建映象](./docs/images/lite-deploy/04-build-images.png)
+
+### 4. 啟動
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+平臺由 4 個服務組成:PostgreSQL 16、Redis 7、NATS 2(JetStream + 節點級認證)、平臺後端。首次啟動會自動建表與遷移。
+
+![啟動服務](./docs/images/lite-deploy/05-compose-up.png)
+
+### 5. 首次登入並修改密碼
+
+`ADMIN_PASSWORD` 留空時,初始密碼只列印在後端首次啟動的日誌裡:
+
+```bash
+docker compose logs backend | grep -A2 "管理员账号已初始化"
+```
+
+![初始密碼日誌](./docs/images/lite-deploy/06-admin-password-log.png)
+
+瀏覽器開啟 `http://<服务器 IP>:18080`,用 `admin` 和初始密碼登入:
+
+![登入頁](./docs/images/lite-deploy/07-login.png)
+
+使用初始密碼登入後會強制彈出「修改管理員密碼」,改完才能繼續使用:
+
+![強制修改密碼](./docs/images/lite-deploy/08-force-change-password.png)
+
+![首頁](./docs/images/lite-deploy/09-dashboard.png)
+
+### 6. 新增掃描節點並接入
+
+1. 「分散式節點」頁點選「新增節點」,填寫節點名稱後點「建立並生成接入命令」:
+
+   ![新增節點](./docs/images/lite-deploy/10-node-create.png)
+
+2. 彈窗裡給出節點 ID、節點 Token 和啟動命令。**Token 只顯示這一次**,平臺只儲存雜湊;遺失後可在節點操作裡「重置 Token」。每個節點使用獨立的 NATS 憑據(使用者 `node-<ID>`,密碼即節點 Token),只能訪問自己的任務、結果、心跳和取消通道;刪除節點或重置 Token 後平臺會立即斷開它的連線。
+
+   ![接入資訊](./docs/images/lite-deploy/11-node-connect-info.png)
+
+3. **本機節點**(和平臺同一臺機器,走 compose 內網):把節點 ID 和 Token 寫進 `.env` 後啟動 `scanner` 服務。
+
+   ```bash
+   # .env
+   SCANNER_NODE_ID=<弹窗中的节点 ID>
+   SCANNER_NODE_TOKEN=<弹窗中的 Token>
+
+   docker compose --profile agent up -d scanner
+   docker compose logs scanner | tail
+   ```
+
+   日誌出現「已連線 NATS」和「已訂閱任務主題: scan.tasks.<ID>」即接入成功:
+
+   ![啟動本機節點](./docs/images/lite-deploy/12-scanner-up.png)
+
+   回到「分散式節點」頁,節點狀態變為「線上」:
+
+   ![節點線上](./docs/images/lite-deploy/13-node-online.png)
+
+4. **遠端節點**(其他機器):先在「系統設定 → 掃描節點」填寫節點接入地址(例如 `nats://<平台公网 IP>:14222`),把 `.env` 中 `NATS_BIND` 改為 `0.0.0.0` 後執行 `docker compose up -d nats`,並在防火牆中只放行掃描節點 IP;然後在掃描機器上執行彈窗中的「Docker」或「二進位制」啟動命令。
+
+**GeoLite2 說明**:受 MaxMind EULA 限制,GeoLite2-City.mmdb / GeoLite2-ASN.mmdb 不隨倉庫分發。需要 ASN 與地理位置識別時請自行下載,放到 `./scanner/mmdb/`(scanner 容器以只讀方式掛載到 `/app/mmdb`);不放也能正常掃描。
+
+### 7. 建立第一個專案並掃描
+
+> 只掃描你擁有或已獲授權的目標。下面的演示目標是在 compose 內網裡臨時起的一個 nginx 容器。
+
+```bash
+docker run -d --name demo-web --network nextassets_default nginx:alpine
+docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' demo-web
+```
+
+![演示目標](./docs/images/lite-deploy/14-demo-target.png)
+
+1. 「專案管理」→「新建專案」:
+
+   ![新建專案](./docs/images/lite-deploy/15-project-create.png)
+
+2. 進入專案,點「建立任務」。第一步貼上目標(IP、網段、域名、URL 混合貼上,自動識別):
+
+   ![填寫目標](./docs/images/lite-deploy/16-task-targets.png)
+
+3. 第二步選擇引擎和引數:埠預設、併發、超時;NextAssets 引擎還可以開啟網站截圖、目錄探測(內建小字典,限速)和同源爬蟲:
+
+   ![掃描引數](./docs/images/lite-deploy/17-task-params.png)
+
+4. 第三步確認後「確認下發」:
+
+   ![確認下發](./docs/images/lite-deploy/18-task-confirm.png)
+
+5. 任務完成後可以在專案、任務詳情和資產詳情中檢視結果;任務支援暫停、恢復、斷點續掃和失敗自動重試,專案頁右上角可匯出 Excel / PDF 報告,「監控與變更」頁可開啟定時復掃與釘釘 / 飛書 / 企業微信 / Webhook 通知。
+
+   ![專案任務](./docs/images/lite-deploy/19-project-tasks.png)
+
+   ![任務詳情](./docs/images/lite-deploy/20-task-detail.png)
+
+   ![資產詳情](./docs/images/lite-deploy/21-asset-detail.png)
+
+### 8. 常見問題排查
+
+```bash
+docker compose --profile agent ps -a                      # 各服务状态
+docker compose exec -T backend wget -qO- http://nats:8222/healthz
+docker compose logs --tail 50 backend                     # 平台日志
+docker compose logs --tail 50 scanner                     # 节点日志
+```
+
+![排查命令](./docs/images/lite-deploy/22-troubleshooting.png)
+
+- **`docker compose` 提示「請在 .env 中設定 …」**:對應變數為空,回到第 2 步補齊。
+- **`backend` 反覆重啟,日誌裡是 `Redis 连接失败 … i/o timeout`(或 NATS 連線超時)**:容器之間網路不通,通常是宿主機防火牆攔截了 Docker 網橋的轉發。用 `iptables -S FORWARD`(以及 `iptables-legacy -S FORWARD`)檢查是否預設 DROP,放行 Docker 網橋(`br-*`)的轉發後重啟。
+- **構建在 `pnpm install` 階段報 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`**:程式碼過舊,`git pull` 到最新版本後重新構建。
+- **節點一直「未接入」**:看 `docker compose logs scanner`。出現 `Authorization Violation` 說明 ID 或 Token 不對(Token 只顯示一次,可在節點操作中重置後更新 `.env` 再 `docker compose --profile agent up -d scanner`);遠端節點還要檢查節點接入地址、`NATS_BIND` 和防火牆。
+- **找不到初始密碼**:初始密碼只在首次初始化的日誌裡出現一次。還沒有資料時,可以 `docker compose down -v` 清空資料卷後重新 `up -d`(會刪除全部資料)。
+- **PDF 報告無法生成**:平臺映象已內建中文字型;自行編譯執行時請安裝 `wqy-zenhei` 等 TrueType 中文字型,或設定 `NEXTASSETS_PDF_FONT` 指向 `.ttf` / `.ttc` 檔案。
+- **升級**:`git pull && docker compose --profile agent build && docker compose --profile agent up -d`。
+
+**業務配置存放在資料庫 `system_settings` 表,在「系統設定」頁面修改**:預設掃描引數、失敗重試與中斷續掃、變化通知渠道、掃描節點映象與接入地址(`platform.public_nats_url`)、騰訊雲憑證、AI 助手介面。金鑰類配置只寫不讀,設定 `SECRET_KEY` 後加密儲存。
 
 ## 本地開發
 
