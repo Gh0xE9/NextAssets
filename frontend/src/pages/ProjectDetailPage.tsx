@@ -32,6 +32,7 @@ import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetB
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 import StatChips from "../components/StatChips";
 import ProjectMonitorPanel from "../components/ProjectMonitor";
+import ReportExportButton from "../components/ReportExport";
 import {
   type DistAsset,
   type DistScanTask,
@@ -532,6 +533,7 @@ function ProjectDetailPage() {
           >
             {currentProjectId === Number(projectId) ? "当前项目" : "设为当前项目"}
           </Button>
+          {projectId != null && <ReportExportButton scope="project" id={projectId} />}
           <Button icon={<EditOutlined />} onClick={openEdit}>编辑</Button>
           <Button
             danger

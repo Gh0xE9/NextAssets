@@ -25,6 +25,7 @@ import {
   taskVulns, assetBrief, assetFirstSeen, countryLabel } from "../api/dist";
 
 import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
+import ReportExportButton from "../components/ReportExport";
 const { Text } = Typography;
 
 const STATUS_MAP = TASK_STATUS_MAP;
@@ -330,6 +331,7 @@ title: "国家",
         </Space>
         <Space wrap>
           {task && <TaskControlButtons task={task} size="middle" onChanged={() => refresh()} />}
+          {task && <ReportExportButton scope="task" id={task.id} />}
           <Button icon={<ReloadOutlined />} onClick={() => refresh()} loading={loading}>刷新</Button>
         </Space>
       </div>

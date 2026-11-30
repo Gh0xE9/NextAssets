@@ -149,6 +149,9 @@ func main() {
 	// 定时复扫 / 资产变化 / 通知
 	v1.NewMonitorHandler(db, publisher).RegisterRoutes(api)
 
+	// 报告导出(xlsx / PDF)
+	v1.NewReportHandler(db).RegisterRoutes(api)
+
 	// 任务/项目维度扫描结果接口(资产去重、来源任务聚合)
 	resultHandler := v1.NewResultHandler(db)
 	resultHandler.RegisterRoutes(api)

@@ -28,7 +28,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/nextassets .
 
 # ---------- 阶段 3: 运行镜像 ----------
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 nextassets
+RUN apk add --no-cache ca-certificates tzdata font-wqy-zenhei && adduser -D -H -u 10001 nextassets
 WORKDIR /app
 COPY --from=backend /out/nextassets /app/nextassets
 ENV GIN_MODE=release NEXTASSETS_SERVER_HOST=0.0.0.0

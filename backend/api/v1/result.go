@@ -171,16 +171,16 @@ func (h *ResultHandler) projectStats(c *gin.Context) {
 	var assets, vulns, domains, ips int64
 	h.db.Table("assets").
 		Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
-		Where("asset_tasks.project_id = ?", projectID).Distinct().Count(&assets)
+		Where("asset_tasks.project_id = ?", projectID).Distinct("assets.id").Count(&assets)
 	h.db.Table("assets").
 		Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
-		Where("asset_tasks.project_id = ? AND assets.domain <> ''", projectID).Distinct().Count(&domains)
+		Where("asset_tasks.project_id = ? AND assets.domain <> ''", projectID).Distinct("assets.domain").Count(&domains)
 	h.db.Table("assets").
 		Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
-		Where("asset_tasks.project_id = ? AND assets.ip <> ''", projectID).Distinct().Count(&ips)
+		Where("asset_tasks.project_id = ? AND assets.ip <> ''", projectID).Distinct("assets.ip").Count(&ips)
 	h.db.Table("vuln").
 		Joins("JOIN vuln_tasks ON vuln_tasks.vuln_id = vuln.id").
-		Where("vuln_tasks.project_id = ?", projectID).Distinct().Count(&vulns)
+		Where("vuln_tasks.project_id = ?", projectID).Distinct("vuln.id").Count(&vulns)
 
 	c.JSON(http.StatusOK, gin.H{
 		"tasks":   gin.H{"total": total, "running": running, "completed": completed, "failed": failed},
