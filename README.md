@@ -165,6 +165,12 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 - **FOFA / Hunter / Quake**: in Settings, store official API credentials (encrypted, never echoed). On the Passive mapping page, select one or more platforms, enter your own query syntax, request the match count first, then pull a chosen number of assets to local storage
 - **Same scan pipeline**: import a pull job (or selected rows) into the existing task-create wizard, or dispatch a scan directly from the Passive mapping page. Either path uses the same target normalization, CIDR split, multi-node sharding, queue, and resume flow
 
+### Enterprise intel
+
+- **ICP filing lookup** (`/intel`): enter a company to list every website it has filed, with license number, domains, site name and filing company; the result is matched against the asset center, and the filed domains can be sent to a scan in one click
+- **Equity penetration**: an interactive graph of a company's holdings (Qichacha outbound-investment tree, or Tianyancha actual-control chains); click a node to penetrate that company
+- **Qichacha or Tianyancha**: store either vendor's open-platform credentials in Settings (encrypted, never echoed). Lookups are billed by the vendor, so each keyword is cached locally for 24 hours and every call is recorded in the query history
+
 ### Operations console
 
 - **Scan strategy templates**: built-in presets (common ports, Web, passive-pull-then-active-verify) plus user-saved templates (ports, engines, fscan options, node policy). Apply one in a click from the task-create wizard
@@ -487,6 +493,15 @@ Open **System Settings → Passive mapping** and store official API credentials 
 From the same page, use **Scan selected** or **Scan all**, or open the new-task wizard and choose **Import from passive mapping**. Both paths use the same pipeline: URL / IP / domain / CIDR normalization, CIDR splitting, multi-node sharding, queueing, and resume if a node drops (including a node started by auto-scaling). Only scan addresses you are authorized to test.
 
 ![Passive mapping](./docs/images/capabilities/zh-passive.png)
+
+### Enterprise intel
+
+Open **System Settings → Enterprise intel**, choose the provider and store its credentials: Qichacha `AppKey` + `SecretKey` (Account Security page of the Qichacha open platform) or the Tianyancha `Authorization` token. Secrets are encrypted and never echoed. **Test Qichacha** / **Test Tianyancha** validates the saved credentials with a keyword that matches no record, so it is normally not billed. Then open **Enterprise intel** (`/intel`):
+
+1. **ICP filing lookup**: enter the filing company (Qichacha files records by company; Tianyancha also accepts a domain). The table lists the filed websites; domains already in the asset center are tagged, and **Scan selected** / **Scan all domains** sends them to the task-create wizard.
+2. **Equity penetration**: enter a company and the depth. The graph shows holder → invested company with the holding percent on each arrow; click a company to penetrate it, and use the path tags to go back.
+
+Both providers bill per successful query. The same keyword is served from a local cache for 24 hours; tick **Force refresh** to query again. The **Query history** card records every call (provider, result count, duration, user) so the bill can be reconciled.
 
 ### Scan strategies
 

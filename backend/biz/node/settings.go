@@ -72,6 +72,11 @@ var settingDefaults = map[string]string{
 	"recon.fofa_key":   "",
 	"recon.hunter_key": "",
 	"recon.quake_key":  "",
+
+	"intel.provider":       "qichacha",
+	"intel.qcc_key":        "",
+	"intel.qcc_secret_key": "",
+	"intel.tyc_token":      "",
 }
 
 func GetSetting(db *gorm.DB, key string) string {

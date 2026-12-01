@@ -2150,5 +2150,65 @@
  [
   "实例 %s 状态为 %s; 已重新排队 %d 个任务",
   "instance %s is %s; %d task(s) requeued"
+ ],
+ [
+  "企业情报数据源凭证尚未配置（系统设置 → 企业情报）",
+  "Enterprise intel credentials are not configured (Settings → Enterprise intel)"
+ ],
+ [
+  "%v 按企业查询备案记录，请输入主办单位名称",
+  "%v files ICP records by company; enter the filing company name instead"
+ ],
+ [
+  "请输入企业名称或域名",
+  "enter a company name or a domain"
+ ],
+ [
+  "请输入企业名称",
+  "enter a company name"
+ ],
+ [
+  "关键字过长",
+  "the keyword is too long"
+ ],
+ [
+  "企业名称过长",
+  "the company name is too long"
+ ],
+ [
+  "企查查凭证有效",
+  "Qichacha accepted the credentials"
+ ],
+ [
+  "天眼查凭证有效",
+  "Tianyancha accepted the credentials"
+ ],
+ [
+  "只有管理员可以测试企业情报凭证",
+  "Only administrators can test enterprise intel credentials"
+ ],
+ [
+  "只有管理员可以清空查询记录",
+  "Only administrators can clear the query history"
+ ],
+ [
+  "不支持的企业情报数据源",
+  "Unsupported enterprise intel provider"
+ ],
+ [
+  "企查查 AppKey 只能包含字母、数字、点、下划线和连字符",
+  "intel.qcc_key may only contain letters, digits, dots, underscores and hyphens"
+ ],
+ [
+  "企查查 SecretKey 只能包含字母、数字、点、下划线和连字符",
+  "intel.qcc_secret_key may only contain letters, digits, dots, underscores and hyphens"
+ ],
+ [
+  "天眼查 Token 只能包含字母、数字、点、下划线和连字符",
+  "intel.tyc_token may only contain letters, digits, dots, underscores and hyphens"
+ ],
+ [
+  "查询记录加载失败",
+  "Failed to list queries"
  ]
 ]

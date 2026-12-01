@@ -35,6 +35,10 @@ var SecretKeys = map[string]bool{
 	"recon.fofa_key":   true,
 	"recon.hunter_key": true,
 	"recon.quake_key":  true,
+
+	"intel.qcc_key":        true,
+	"intel.qcc_secret_key": true,
+	"intel.tyc_token":      true,
 }
 
 var encryptedKeys = map[string]bool{
@@ -60,6 +64,10 @@ var encryptedKeys = map[string]bool{
 	"recon.fofa_key":   true,
 	"recon.hunter_key": true,
 	"recon.quake_key":  true,
+
+	"intel.qcc_key":        true,
+	"intel.qcc_secret_key": true,
+	"intel.tyc_token":      true,
 }
 
 const encPrefix = "enc:v1:"

@@ -35,10 +35,12 @@ import {
   KeyOutlined,
   ApiOutlined,
   AuditOutlined,
+  ApartmentOutlined,
 } from "@ant-design/icons";
 import { Link } from "react-router-dom";
 import AIAuditPanel from "../components/agent/AIAuditPanel";
 import { api, reportError } from "../api";
+import { testIntelProvider, type IntelProvider } from "../api/intel";
 import { listProjectsV1, type CloudAccount, type DistProject } from "../api/dist";
 import CloudAccountsPanel from "../components/CloudAccountsPanel";
 import { useAuth } from "../auth/AuthProvider";
@@ -169,6 +171,13 @@ const FIELD_DEFS: FieldDef[] = [
   { key: "recon.fofa_key", label: $t("FOFA API Key"), group: "recon", type: "secret", placeholder: "******" },
   { key: "recon.hunter_key", label: $t("Hunter API Key"), group: "recon", type: "secret", placeholder: "******", extra: $t("奇安信 Hunter OpenAPI") },
   { key: "recon.quake_key", label: $t("Quake Token"), group: "recon", type: "secret", placeholder: "******", extra: $t("360 Quake X-QuakeToken") },
+  { key: "intel.provider", label: $t("数据源"), group: "intel", type: "select", options: [
+    { value: "qichacha", label: $t("企查查") },
+    { value: "tianyancha", label: $t("天眼查") },
+  ], extra: $t("企业情报页使用哪家数据源做备案查询与股权穿透") },
+  { key: "intel.qcc_key", label: $t("企查查 AppKey"), group: "intel", type: "secret", placeholder: "******", extra: $t("企查查开放平台「账号安全」页的 AppKey") },
+  { key: "intel.qcc_secret_key", label: $t("企查查 SecretKey"), group: "intel", type: "secret", placeholder: "******", extra: $t("与 AppKey 配对，用于计算请求签名；接口按次计费") },
+  { key: "intel.tyc_token", label: $t("天眼查 Token"), group: "intel", type: "secret", placeholder: "******", extra: $t("天眼查开放平台的 Authorization Token；接口按次计费") },
 ];
 
 const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string }> = {
@@ -180,6 +189,7 @@ const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string 
   scan: { label: $t("默认扫描参数"), icon: <ThunderboltOutlined />, desc: $t("新建任务向导会以这些值作为初始参数。") },
   recon: { label: $t("被动测绘"), icon: <CloudDownloadOutlined />, desc: $t("配置 FOFA / Hunter / Quake 官方 API 凭证，用于被动测绘拉取。密钥加密存储，接口不回显。") },
   watch: { label: $t("暴露监测"), icon: <SafetyCertificateOutlined />, desc: $t("检查已知资产的证书到期时间和受监视的开放端口。评估结果在「暴露监测」页查看，告警走通知渠道。") },
+  intel: { label: $t("企业情报"), icon: <ApartmentOutlined />, desc: $t("接入企查查或天眼查开放平台后，可在「企业情报」页查询 ICP 备案并拉取企业备案域名，以及查看股权穿透图。凭证加密存储、接口不回显；数据源按查询次数计费，同一关键字 24 小时内走本地缓存。") },
 };
 
 // Base URL and model defaults from each vendor's OpenAI-compatible API docs.
@@ -189,7 +199,7 @@ const AI_PRESETS: Record<string, { base: string; model: string }> = {
   ollama: { base: "http://localhost:11434/v1", model: "qwen2.5:7b" },
 };
 
-const GROUP_KEYS = ["scan", "recon", "notify", "watch", "scanner", "cloud", "aws", "ai"];
+const GROUP_KEYS = ["scan", "recon", "intel", "notify", "watch", "scanner", "cloud", "aws", "ai"];
 
 interface AWSSyncResult {
   found: number;
@@ -318,6 +328,20 @@ function PlatformSettingsPage() {
   };
 
   const [testingCh, setTestingCh] = useState<string | null>(null);
+
+  const [testingIntel, setTestingIntel] = useState<string | null>(null);
+  const testIntel = async (provider: IntelProvider, label: string) => {
+    try {
+      setTestingIntel(provider);
+      const res = await testIntelProvider(provider);
+      if (res.data.ok) message.success($t("{0}:凭证有效 ({1} ms)", label, res.data.latency_ms));
+      else message.error(`${label}: ${$td(res.data.message)}`);
+    } catch (err) {
+      reportError(err, $t("测试失败"));
+    } finally {
+      setTestingIntel(null);
+    }
+  };
   const testChannel = async (channel: string, label: string) => {
     try {
       setTestingCh(channel);
@@ -499,6 +523,30 @@ function PlatformSettingsPage() {
                 />
               )}
             </Space>
+          )}
+          {group === "intel" && (
+            <div className="settings-actions">
+              <Button
+                disabled={!settings["intel.qcc_key"] || !settings["intel.qcc_secret_key"]}
+                loading={testingIntel === "qichacha"}
+                onClick={() => void testIntel("qichacha", $t("企查查"))}
+              >
+                {$t("测试企查查")}
+              </Button>
+              <Button
+                disabled={!settings["intel.tyc_token"]}
+                loading={testingIntel === "tianyancha"}
+                onClick={() => void testIntel("tianyancha", $t("天眼查"))}
+              >
+                {$t("测试天眼查")}
+              </Button>
+              <Link to="/intel">
+                <Button type="link" icon={<ApartmentOutlined />}>{$t("打开企业情报")}</Button>
+              </Link>
+              <Text type="secondary" className="settings-actions-hint">
+                {$t("用一个不会命中记录的关键字验证凭证，通常不计费；接口未开通时数据源会返回相应提示")}
+              </Text>
+            </div>
           )}
           {group === "ai" && (
             <div className="settings-actions">

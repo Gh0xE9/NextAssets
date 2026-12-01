@@ -34,6 +34,7 @@ import {
   LogoutOutlined,
   KeyOutlined,
   RobotOutlined,
+  ApartmentOutlined,
 } from "@ant-design/icons";
 import { $t } from "./i18n";
 import "./styles.css";
@@ -55,6 +56,7 @@ const SchedulesPage = lazy(() => import("./pages/SchedulesPage"));
 const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
 const VulnCenterPage = lazy(() => import("./pages/VulnCenterPage"));
 const AssistantPage = lazy(() => import("./pages/AssistantPage"));
+const IntelPage = lazy(() => import("./pages/IntelPage"));
 
 function App() {
   const screens = Grid.useBreakpoint();
@@ -88,6 +90,8 @@ function App() {
       ? "/nodes"
       : location.pathname.startsWith("/vulns")
       ? "/vulns"
+      : location.pathname.startsWith("/intel")
+      ? "/intel"
       : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
       ? "/scan-tasks"
       : location.pathname.startsWith("/passive")
@@ -129,6 +133,7 @@ function App() {
           { key: "/notes", icon: <FileTextOutlined />, text: $t("资产备注") },
           { key: "/changes", icon: <HistoryOutlined />, text: $t("资产变更") },
           { key: "/monitoring", icon: <SafetyCertificateOutlined />, text: $t("暴露监测") },
+          { key: "/intel", icon: <ApartmentOutlined />, text: $t("企业情报") },
         ],
       },
     ],
@@ -188,6 +193,7 @@ function App() {
       "/changes": $t("资产变更"),
       "/monitoring": $t("暴露监测"),
       "/schedules": $t("扫描策略"),
+      "/intel": $t("企业情报"),
     };
     const base = titles[selectedKey] ?? "NextAssets";
     document.title = selectedKey === "/" ? "NextAssets" : `${base} — NextAssets`;
@@ -289,6 +295,7 @@ function App() {
                 <Route path="/nodes" element={<NodeListPage />} />
                 <Route path="/scan-tasks" element={<ScanTaskPage />} />
                 <Route path="/passive" element={<PassiveMappingPage />} />
+                <Route path="/intel" element={<IntelPage />} />
                 <Route path="/settings" element={<PlatformSettingsPage />} />
                 <Route path="/assistant" element={<AssistantPage />} />
                 <Route path="/about" element={<AboutPage />} />

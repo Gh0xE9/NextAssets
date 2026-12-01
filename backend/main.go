@@ -18,6 +18,7 @@ import (
 	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/envgen"
+	"github.com/Gh0xE9/NextAssets/backend/biz/intel"
 	"github.com/Gh0xE9/NextAssets/backend/biz/mcptoken"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/biz/passive"
@@ -133,6 +134,9 @@ func main() {
 	if err := vulnlink.Ensure(db); err != nil {
 		panic("Vulnerability-asset backfill failed: " + err.Error())
 	}
+	if err := intel.Ensure(db); err != nil {
+		panic("Enterprise intel table initialization failed: " + err.Error())
+	}
 
 	data.InitNATS()
 
@@ -216,6 +220,7 @@ func main() {
 
 	passiveGroup := api.Group("/passive")
 	v1.NewPassiveHandler(db, publisher).RegisterRoutes(passiveGroup)
+	v1.NewIntelHandler(db).RegisterRoutes(api.Group("/intel"))
 	v1.RegisterFscanOpts(api)
 	autoscaleHandler.Start()
 

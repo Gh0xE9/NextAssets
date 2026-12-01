@@ -18,6 +18,7 @@ var (
 	portSpecRe = regexp.MustCompile(`^\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*$`)
 	modelRe    = regexp.MustCompile(`^[A-Za-z0-9._:/@-]{1,128}$`)
 	awsKeyIDRe = regexp.MustCompile(`^[A-Z0-9]{16,128}$`)
+	intelKeyRe = regexp.MustCompile(`^[A-Za-z0-9._-]{4,256}$`)
 )
 
 func ValidateImageRef(v string) bool { return imageRe.MatchString(v) }
@@ -179,6 +180,14 @@ func validateSetting(k, v string) string {
 	case "scan.default_timeout":
 		if n, err := strconv.Atoi(v); err != nil || n < 0 || n > 7*24*3600 {
 			return "Default timeout must be between 0 and 604800 seconds (0 = unlimited)"
+		}
+	case "intel.provider":
+		if v != "qichacha" && v != "tianyancha" {
+			return "Unsupported enterprise intel provider"
+		}
+	case "intel.qcc_key", "intel.qcc_secret_key", "intel.tyc_token":
+		if v != "" && !intelKeyRe.MatchString(v) {
+			return k + " may only contain letters, digits, dots, underscores and hyphens"
 		}
 	}
 	return ""
