@@ -1,6 +1,7 @@
 import { Button, Empty, Input, Space, Spin, Typography } from "antd";
 import { SendOutlined } from "@ant-design/icons";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { ReactNode } from "react";
 
 import { $t } from "../i18n";
@@ -60,9 +61,9 @@ function AssistantMessageBubble({ message }: { message: AssistantChatMessage }) 
             message.content ? (
               <div
                 style={{ whiteSpace: "normal", wordBreak: "break-word" }}
-                className="next-assistant-markdown"
+                className="next-assistant-markdown na-markdown"
               >
-                <ReactMarkdown>{message.content}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
               </div>
             ) : (
               <Spin size="small" />

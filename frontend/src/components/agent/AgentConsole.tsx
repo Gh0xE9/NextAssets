@@ -19,6 +19,7 @@ import {
   ToolOutlined,
 } from "@ant-design/icons";
 import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { Link } from "react-router-dom";
 import { agentApi, streamAgent, type AgentAction, type AgentEvent, type AgentItem, type AgentSession, type AgentStatus, type AgentStep } from "../../api/agent";
 import { $t, $td, lang } from "../../i18n";
@@ -525,8 +526,8 @@ export default function AgentConsole({ compact = false }: Props) {
                 if (it.kind === "assistant")
                   return (
                     <div key={i} className="agent-msg assistant">
-                      <div className="agent-bubble">
-                        <ReactMarkdown>{it.content}</ReactMarkdown>
+                      <div className="agent-bubble na-markdown">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{it.content}</ReactMarkdown>
                       </div>
                     </div>
                   );
