@@ -29,7 +29,7 @@ The project has since evolved into a SaaS edition. We provide authorized asset m
 
 ## Screenshots
 
-The interface screenshots below were updated on 30 November 2026. Dashboard, Asset Center, task detail and node list come from an authorized scan of the team’s domain `gh0xe9.top` on two Tencent Cloud 2C2G scanner nodes. AWS shots still use a local moto mock, not a real cloud account. The UI language can be switched between English and 中文 in the top-right corner.
+The interface screenshots below were updated on 1 December 2026 to match the current console. Asset Center, task and node shots still include results from the authorized 30 November 2026 scan of the team’s domain `gh0xe9.top` on two Tencent Cloud 2C2G scanner nodes. AWS shots still use a local moto mock, not a real cloud account. The UI language can be switched between English and 中文 in the top-right corner.
 
 | | |
 | --- | --- |
@@ -37,14 +37,16 @@ The interface screenshots below were updated on 30 November 2026. Dashboard, Ass
 | Sign-in page | Dashboard |
 | ![Asset Center](./docs/images/en/ui/03-assets.png) | ![Asset detail](./docs/images/en/ui/04-asset-detail.png) |
 | Asset Center | Asset detail |
-| ![Task detail and findings](./docs/images/en/ui/05-task-detail.png) | ![Scheduled rescans and change history](./docs/images/en/ui/06-project-monitor.png) |
-| Task detail and findings | Scheduled rescans and change history |
-| ![Scanner nodes](./docs/images/en/ui/07-nodes.png) | ![Notification settings (with notification language)](./docs/images/en/ui/08-notify-settings.png) |
-| Scanner nodes | Notification settings (with notification language) |
+| ![Task detail and findings](./docs/images/en/ui/05-task-detail.png) | ![Scan strategies](./docs/images/capabilities/en-schedules-templates.png) |
+| Task detail and findings | Scan strategy templates |
+| ![Scanner nodes](./docs/images/en/ui/07-nodes.png) | ![Notification settings](./docs/images/en/ui/08-notify-settings.png) |
+| Scanner nodes | Notification settings |
+| ![Exposure monitoring](./docs/images/capabilities/en-monitoring.png) | ![Users and permissions](./docs/images/capabilities/en-settings-users.png) |
+| Exposure monitoring | Users and permissions |
 | ![AWS asset sync](./docs/images/en/ui/09-aws-settings.png) | ![Synced AWS assets](./docs/images/en/ui/10-aws-assets.png) |
-| AWS asset sync | Synced AWS assets |
-| ![Switching the UI language](./docs/images/en/ui/11-language-switch.png) |  |
-| Switching the UI language |  |
+| AWS asset sync (local moto mock) | Synced AWS assets (local moto mock) |
+| ![Switching the UI language](./docs/images/en/ui/11-language-switch.png) | ![Asset changes](./docs/images/capabilities/en-changes.png) |
+| Switching the UI language | Asset changes |
 
 The following shots are from that same cloud walkthrough (Chinese UI unless noted). Credentials are redacted.
 
@@ -443,13 +445,13 @@ Then set the node connect address to `nats://YOUR_FRPS_PUBLIC_IP:14222`. Restric
 
 ### Asset Center
 
-Asset rows are a single compact line (about 40px). A gear button next to Refresh chooses which columns are visible; the choice is stored in the browser. Per-asset counts for sensitive findings, API endpoints, URLs and JavaScript files appear as columns and as header cards. A count of zero is grey; clicking a count opens the matching detail tab. Vulnerability counts are not yet available per asset because findings are not linked to a single asset in the current data model.
+Asset rows are a single compact line (about 40px). A gear button next to Refresh chooses which columns are visible; the choice is stored in the browser. Per-asset counts for sensitive findings, API endpoints, URLs, JavaScript files and vulnerabilities appear as columns and as header cards. A count of zero is grey; clicking a count opens the matching detail tab, including the Vulnerabilities tab. **Export all as CSV** / **Export all as JSON** writes every asset that matches the current filters (up to 50,000 rows), not only the rows already loaded on the page. Selected rows can be exported as a report. Project and task pages still export Excel and PDF.
 
 ![Asset Center](./docs/images/en/ui/03-assets.png)
 
 ### Batch operations
 
-Asset, task, project and node lists support checkboxes, Shift-click ranges and a selection bar (export, tags and batch delete; tasks also offer pause, resume, retry and cancel). Filters on Task Center (project, status, node) accept multiple values. On the new-task wizard, selecting no node assigns work automatically, one node pins the task, and two or more (or the shard toggle) split targets across those nodes.
+Asset, task, project and node lists support checkboxes, Shift-click ranges and a selection bar (export, tags and batch delete; tasks also offer pause, resume, retry and cancel). Filters on Task Center (project, status, node) accept multiple values. On the new-task wizard, selecting no node assigns work automatically, one node pins the task, and two or more (or the shard toggle) split targets across those nodes. If a node still has unfinished work, a normal delete skips it; **Force-delete and requeue** removes the node after confirmation and requeues the unfinished work onto other online nodes.
 
 ![Task multi-select](./docs/images/zh/ops/tasks-selected.png)
 
@@ -470,6 +472,47 @@ The controller only terminates nodes that it created itself and that have no run
 The screenshot below used the simulated cloud (`NEXTASSETS_AUTOSCALE_FAKE=1`) so the UI can be shown without a bill; the test-mode banner was removed.
 
 ![Auto-scaling policy](./docs/images/en/autoscale/autoscale-policy.png)
+
+### Passive mapping
+
+Open **System Settings → Passive mapping** and store official API credentials (FOFA email and API Key, Qianxin Hunter OpenAPI key, 360 Quake `X-QuakeToken`). Secrets are encrypted and never echoed. Then open **Passive mapping** (`/passive`):
+
+1. Select one or more platforms and enter each platform’s own query syntax (the languages are not interchangeable; use the vendor’s official documentation).
+2. Click **Query count** to see how many records the query matches.
+3. Enter a **Pull size** and click **Pull assets** to store that many records locally.
+
+From the same page, use **Scan selected** or **Scan all**, or open the new-task wizard and choose **Import from passive mapping**. Both paths use the same pipeline: URL / IP / domain / CIDR normalization, CIDR splitting, multi-node sharding, queueing, and resume if a node drops (including a node started by auto-scaling). Only scan addresses you are authorized to test.
+
+![Passive mapping](./docs/images/capabilities/zh-passive.png)
+
+### Scan strategies
+
+**Scan strategies** (`/schedules`) has two tabs. **Strategy templates** includes the built-in presets **Common ports**, **Web**, and **Passive pull, then active verify**, plus any templates you save (ports, engine, fscan options, node policy). Apply one in the new-task wizard with **Use a strategy template**. fscan options are switches, selects and inputs — not a raw command line.
+
+**Scheduled scans** creates tasks on a **fixed interval** (minimum 5 minutes) or a five-field **cron expression**, in `Asia/Shanghai`, `UTC`, `America/New_York` or `Europe/London` (default `Asia/Shanghai`). You can enable or disable a plan, **Run now**, and inspect **History** and the next run time. Only the targets you specify are scanned.
+
+![Strategy templates](./docs/images/capabilities/en-schedules-templates.png)
+
+### Asset changes
+
+**Asset Center → Asset Changes** (`/changes`) compares two completed scans in a project: assets added, assets that disappeared, and port or service changes. The **Rescan history** tab lists changes from scheduled project rescans. Comparison uses stored results only; it does not send new probes.
+
+![Asset changes](./docs/images/capabilities/en-changes.png)
+
+### Exposure monitoring
+
+**System Settings → Exposure monitoring** turns on an inventory-only evaluator (interval, certificate reminder windows such as `30,14,7`, watched ports, and an alert cooldown). **Asset Center → Exposure monitoring** (`/monitoring`) shows certificate expiry and critical-port findings. No new public probes are sent. Alerts use the notification channels below.
+
+![Exposure monitoring](./docs/images/capabilities/en-monitoring.png)
+
+### Notifications and users
+
+**System Settings → Notifications** enables channels (DingTalk, Feishu, WeCom, generic webhook) and selects events: new port, asset offline, asset back online, title change, task completed, task failed, node offline, new risk found, certificate expiring, and critical port exposed. Each saved channel can be **tested**. Bodies never include secrets. Leave a secret field blank on save to keep the stored value.
+
+**System Settings → Users and permissions** creates users with the **Administrator**, **Read-only** or **Project member** role. The existing `admin` account cannot be locked out or deleted from the UI.
+
+![Users and permissions](./docs/images/capabilities/en-settings-users.png)
+
 
 ### AWS asset source (EC2 / Elastic IP)
 
@@ -515,7 +558,7 @@ The system consists of two major parts: the **platform** (a single Go backend wi
 
 - Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
 - Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP) plus the embedded `fscan` SDK engine (weak passwords / POC / service identification).
-- Node management: scanner nodes are managed centrally in the web UI, with one-click provisioning and destruction of elastic nodes on selected Tencent Cloud CVM and AWS EC2 accounts.
+- Node management: scanner nodes are managed centrally in the web UI, with one-click provisioning and destruction of elastic nodes on selected Tencent Cloud CVM accounts. AWS accounts can be saved for read-only EC2 / Elastic IP import; dispatching AWS scanner nodes is not documented as a finished walkthrough in this revision.
 - Task model: a project → task hierarchy, with assets automatically deduplicated across tasks while keeping their source-task tags.
 
 The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as it can reach the platform's NATS address.

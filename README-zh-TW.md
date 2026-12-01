@@ -12,6 +12,9 @@
 - [English](README.md)
 - [조선어](README-ko-KP.md)
 
+> 2026 年 12 月 1 日後的操作說明（首次部署自動生成 `.env`、被動測繪、掃描策略、資產變更、暴露監測、通知與多用戶權限）以 [簡體中文 README](README-zh-CN.md) 和 [English README](README.md) 為準。本文件的 Lite 部署步驟仍然有效。全新主機可執行 `./scripts/up.sh -d` 或 `make env`：僅在缺少 `.env` 時生成隨機密鑰和 NATS 密鑰，已有檔案不會被覆蓋；直接執行 `docker compose up` 仍需事先準備好 `.env`。
+
+
 ## 項目簡介
 
 NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的自動化資產發現與管理平臺，支持多維度的網絡空間測繪與資產管理，覆蓋域名、IP、端口等核心信息。

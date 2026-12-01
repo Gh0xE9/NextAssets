@@ -12,6 +12,9 @@
 - [English](README.md)
 - [조선어](README-ko-KP.md)
 
+> Operator documentation added on 1 December 2026 (first-run `.env` generation, passive mapping, scan strategies, asset changes, exposure monitoring, notifications and multi-user access) is maintained in the [Simplified Chinese README](README-zh-CN.md) and the [English README](README.md). The Lite deploy steps in this file remain valid. On a fresh host, run `./scripts/up.sh -d` or `make env`: secrets and NATS keys are generated only when `.env` is missing, and an existing file is never overwritten. Plain `docker compose up` still requires a prepared `.env`.
+
+
 ## 소개
 
 NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위한 자동화된 자산 탐지 및 관리 플랫폼입니다. 도메인, IP, 포트 등 핵심 정보를 아우르는 다차원 사이버 공간 측량과 자산 관리를 지원합니다.
