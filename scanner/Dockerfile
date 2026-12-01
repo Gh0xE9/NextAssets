@@ -23,10 +23,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Nuclei powers the optional nuclei scan engine (user-maintained templates).
-# The image still builds when the download fails; the engine reports the
+# The image still builds when every download fails; the engine reports the
 # missing binary at run time and the other engines keep working.
 RUN mkdir -p /tmp/nuclei \
- && curl -fsSL "$NUCLEI_DOWNLOAD/${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION#v}_linux_amd64.zip" -o /tmp/nuclei/nuclei.zip \
+ && (curl -fsSL --max-time 300 "https://gh-proxy.com/${NUCLEI_DOWNLOAD}/${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION#v}_linux_amd64.zip" -o /tmp/nuclei/nuclei.zip \
+     || curl -fsSL --max-time 300 "${NUCLEI_DOWNLOAD}/${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION#v}_linux_amd64.zip" -o /tmp/nuclei/nuclei.zip) \
  && unzip -o /tmp/nuclei/nuclei.zip nuclei -d /usr/local/bin \
  && chmod +x /usr/local/bin/nuclei \
  || echo "warning: nuclei download failed; the nuclei engine will be unavailable in this image"
