@@ -19,8 +19,6 @@ The platform provides HTTP/HTTPS scanning, security scanning, vulnerability scan
 
 Collected scan results are automatically cleaned and deduplicated, and the system supports automated monitoring of SRC (Security Response Center) programs.
 
-The project has since evolved into a SaaS edition. We provide authorized asset mapping; for details, email `contact@nextassets.example` with the note **[测绘申请] XXX单位外部攻击面测绘**. Some screenshots are shown below.
-
 ![](./docs/screen.jpg)
 
 ![](./docs/index.jpg)

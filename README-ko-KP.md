@@ -24,10 +24,6 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 
 > PS: 이 프로젝트가 익숙하게 보인다면 맞습니다! 유사점은 순전히 우연입니다.
 
-이전에 Python으로 매우 형편없는 버전을 작성했습니다: https://github.com/Gh0xE9/NextAssets
-
-버전은 SaaS 버전으로 진화했습니다. 승인된 자산 측량을 제공하며, 자세한 내용은 `contact@nextassets.example`으로 **[测绘申请] XXX单位外部攻击面测绘** 메모를 남겨 문의해 주세요. 아래는 일부 스크린샷입니다.
-
 ![](./docs/screen.jpg)
 
 ![](./docs/index.jpg)
