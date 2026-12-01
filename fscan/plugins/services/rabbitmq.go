@@ -109,6 +109,14 @@ func (p *RabbitMQPlugin) doRabbitMQAuth(ctx context.Context, info *common.HostIn
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == 200 {
+		body, err := readServiceHTTPBody(resp.Body)
+		if err != nil || !httpBodyIdentifiesService(body, "rabbitmq") {
+			return &AuthResult{
+				Success:   false,
+				ErrorType: ErrorTypeUnknown,
+				Error:     fmt.Errorf("%s", i18n.Tr("service_not_identified", "RabbitMQ")),
+			}
+		}
 		return &AuthResult{
 			Success:   true,
 			Conn:      &rabbitMQConnWrapper{},
@@ -179,11 +187,14 @@ func (p *RabbitMQPlugin) testUnauthorizedAccess(ctx context.Context, info *commo
 		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode == 200 {
-			return &ScanResult{
-				Type:    plugins.ResultTypeVuln,
-				Success: true,
-				Service: "rabbitmq",
-				Banner:  i18n.GetText("service_unauthorized"),
+			body, err := readServiceHTTPBody(resp.Body)
+			if err == nil && httpBodyIdentifiesService(body, "rabbitmq") {
+				return &ScanResult{
+					Type:    plugins.ResultTypeVuln,
+					Success: true,
+					Service: "rabbitmq",
+					Banner:  i18n.GetText("service_unauthorized"),
+				}
 			}
 		}
 	}
@@ -196,11 +207,14 @@ func (p *RabbitMQPlugin) testUnauthorizedAccess(ctx context.Context, info *commo
 		if guestErr == nil {
 			defer func() { _ = guestResp.Body.Close() }()
 			if guestResp.StatusCode == 200 {
-				return &ScanResult{
-					Type:    plugins.ResultTypeVuln,
-					Success: true,
-					Service: "rabbitmq",
-					Banner:  i18n.GetText("rabbitmq_guest_default_password"),
+				body, err := readServiceHTTPBody(guestResp.Body)
+				if err == nil && httpBodyIdentifiesService(body, "rabbitmq") {
+					return &ScanResult{
+						Type:    plugins.ResultTypeVuln,
+						Success: true,
+						Service: "rabbitmq",
+						Banner:  i18n.GetText("rabbitmq_guest_default_password"),
+					}
 				}
 			}
 		}

@@ -95,6 +95,7 @@ func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 		Ports:      params.Ports,
 		Threads:    params.Threads,
 		Brute:      params.Brute,
+		POC:        params.POC,
 		Tags:       params.Tags,
 		Screenshot: params.Screenshot,
 		DirScan:    params.DirScan,
@@ -139,11 +140,11 @@ func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 func (p *Publisher) pickResumeNode(prefer *uint) (*ScannerNode, error) {
 	var n ScannerNode
 	if prefer != nil {
-		if err := p.db.Where("id = ? AND status = ?", *prefer, "online").First(&n).Error; err == nil {
+		if err := ScopeEligible(p.db).Where("id = ?", *prefer).First(&n).Error; err == nil {
 			return &n, nil
 		}
 	}
-	if err := p.db.Where("status = ?", "online").Order("active_tasks ASC, id ASC").First(&n).Error; err != nil {
+	if err := ScopeEligible(p.db).Order("active_tasks ASC, id ASC").First(&n).Error; err != nil {
 		return nil, fmt.Errorf("no online node available")
 	}
 	return &n, nil

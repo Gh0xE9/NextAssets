@@ -66,6 +66,8 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 			done bool
 		}
 		agg := newPortAggregator()
+		var pendingVulns []fscan.Result
+		var pendingMu sync.Mutex
 		outcomeCh := make(chan scanOutcome, 1)
 		go func() {
 			scanErr := scanner.ScanEach(ctx, func(r fscan.Result) error {
@@ -74,11 +76,9 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 
 				switch {
 				case r.IsVuln():
-					vuln := mapFscanToVuln(r)
-					if vuln != nil {
-						vulnsFound++
-						sinkEmit(a, t.TaskID, "vuln", vuln)
-					}
+					pendingMu.Lock()
+					pendingVulns = append(pendingVulns, r)
+					pendingMu.Unlock()
 				case r.IsHost() || r.IsPort() || r.IsService():
 
 					agg.add(r)
@@ -103,6 +103,16 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 			if asset := mapFscanToAsset(r, tgt.domain, t.Tags); asset != nil {
 				assetsFound++
 				sinkEmit(a, t.TaskID, "asset", asset)
+			}
+		}
+		pendingMu.Lock()
+		buffered := append([]fscan.Result(nil), pendingVulns...)
+		pendingMu.Unlock()
+		for _, r := range buffered {
+			vuln := mapFscanToVuln(r, agg)
+			if vuln != nil {
+				vulnsFound++
+				sinkEmit(a, t.TaskID, "vuln", vuln)
 			}
 		}
 
@@ -164,6 +174,9 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 	cfg.TaskID = strconv.FormatInt(t.TaskID, 10)
 
 	cfg.DisablePOCScan = true
+	if t.POC {
+		cfg.DisablePOCScan = false
+	}
 
 	for k, v := range t.FscanOpts {
 		switch k {
@@ -387,31 +400,55 @@ func mapFscanToAsset(r fscan.Result, domain string, tags []string) *model.Asset 
 	}
 }
 
-func mapFscanToVuln(r fscan.Result) *model.Vuln {
-	var name, desc string
+func mapFscanToVuln(r fscan.Result, agg *portAggregator) *model.Vuln {
+	var name, desc, service, evidence string
+	port, _ := r.Port()
+	target := r.Target
 	switch {
 	case r.IsCredential():
 		cred, ok := r.AsCredential()
 		if !ok {
 			return nil
 		}
-		name = fmt.Sprintf("%s weak credentials", cred.Service)
-
+		service = cred.Service
+		if cred.Target != "" {
+			target = cred.Target
+		}
+		name = fmt.Sprintf("%s 弱口令", cred.Service)
 		desc = fmt.Sprintf("Weak credentials found on %s: username %s, password %s", cred.Target, cred.Username, maskPassword(cred.Password))
 	default:
 		vul, ok := r.AsVulnerability()
 		if !ok {
 			return nil
 		}
+		service = vul.Service
+		if vul.Target != "" {
+			target = vul.Target
+		}
 		name = vul.Vulnerability
 		desc = fmt.Sprintf("Target %s (%s) matched vulnerability: %s", vul.Target, vul.Service, vul.Vulnerability)
+	}
+	if port == 0 {
+		if _, p, err := net.SplitHostPort(target); err == nil {
+			port, _ = strconv.Atoi(p)
+		}
+	}
+	banner, _ := r.Banner()
+	product, _ := r.DetailString("product")
+	evidence = strings.TrimSpace(strings.Join([]string{banner, product, r.Status}, " "))
+	fp := ""
+	if agg != nil {
+		fp = agg.fingerprint(target, port, service)
+	}
+	if !acceptFscanFinding(name, service, target, port, evidence+" "+desc, fp) {
+		return nil
 	}
 	risk := fscanRisk(name, r.IsCredential())
 	return &model.Vuln{
 		Name:        name,
 		Description: desc,
 		Request:     "",
-		Response:    "",
+		Response:    evidence,
 		Status:      1,
 		Risk:        risk,
 	}
@@ -583,4 +620,25 @@ func (p *portAggregator) results() []fscan.Result {
 		out = append(out, p.best[k])
 	}
 	return out
+}
+
+func (p *portAggregator) fingerprint(target string, port int, claimed string) string {
+	if p == nil {
+		return ""
+	}
+	host, _, err := net.SplitHostPort(target)
+	if err != nil {
+		host = target
+	}
+	key := fmt.Sprintf("%s:%d", host, port)
+	p.mu.Lock()
+	r, ok := p.best[key]
+	p.mu.Unlock()
+	if !ok {
+		return strings.TrimSpace(claimed)
+	}
+	svc, _ := r.Service()
+	banner, _ := r.Banner()
+	product, _ := r.DetailString("product")
+	return strings.TrimSpace(strings.Join([]string{svc, banner, product}, " "))
 }

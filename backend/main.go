@@ -200,6 +200,7 @@ func main() {
 
 	resultHandler := v1.NewResultHandler(db)
 	resultHandler.RegisterRoutes(api)
+	v1.NewVulnHandler(db).RegisterRoutes(api)
 
 	aiGroup := api.Group("/ai")
 	aiHandler := v1.NewAIHandler(db)

@@ -23,6 +23,7 @@ type ScannerNode struct {
 	InstanceID     string     `json:"instance_id,omitempty" gorm:"size:128;column:instance_id"`
 	ActiveTasks    int        `json:"active_tasks" gorm:"default:0;column:active_tasks"`
 	LastHeartbeat  *time.Time `json:"last_heartbeat" gorm:"column:last_heartbeat"`
+	DisabledAt     *time.Time `json:"disabled_at,omitempty" gorm:"column:disabled_at;index:idx_node_disabled"`
 	ArchivedAt     *time.Time `json:"archived_at,omitempty" gorm:"column:archived_at;index:idx_node_archived"`
 	CreatedAt      time.Time  `json:"created_at" gorm:"autoCreateTime;column:created_at"`
 	UpdatedAt      time.Time  `json:"updated_at" gorm:"autoUpdateTime;column:updated_at"`
@@ -94,6 +95,7 @@ type TaskParams struct {
 	Ports      string            `json:"ports,omitempty"`
 	Threads    int               `json:"threads,omitempty"`
 	Brute      bool              `json:"brute,omitempty"`
+	POC        bool              `json:"poc,omitempty"`
 	Tags       []string          `json:"tags,omitempty"`
 	Screenshot bool              `json:"screenshot,omitempty"`
 	DirScan    bool              `json:"dir_scan,omitempty"`

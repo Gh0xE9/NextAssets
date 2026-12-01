@@ -44,6 +44,7 @@ import { APIEndpoint, AssetSnapshot, ChangeLog, CORSResult, DirectoryScan, Finge
 
 import { $t, $td } from "../i18n";
 import { formatDateTime } from "../utils/format";
+import EllipsisText from "../components/EllipsisText";
 const { Title, Text, Paragraph } = Typography;
 
 type AssetDetailResponse = {
@@ -723,9 +724,10 @@ function AssetDetailPage() {
                           dataSource={vulns}
                           pagination={{ pageSize: 20, hideOnSinglePage: true }}
                           columns={[
-                            { title: $t("名称"), dataIndex: "name" },
-                            { title: $t("风险"), dataIndex: "risk", width: 100, render: (v: string) => <Tag color={v === "critical" || v === "高" || v === "high" ? "red" : v === "medium" || v === "中" ? "orange" : "gold"}>{v || "—"}</Tag> },
-                            { title: $t("描述"), dataIndex: "description", ellipsis: true },
+                            { title: $t("名称"), dataIndex: "name", ellipsis: true, render: (v: string) => <EllipsisText value={v} /> },
+                            { title: $t("风险"), dataIndex: "risk", width: 100, render: (v: string) => <Tag color={v === "critical" || v === "高" || v === "high" || v === "危急" ? "red" : v === "medium" || v === "中" ? "orange" : "gold"}>{v || "—"}</Tag> },
+                            { title: $t("描述"), dataIndex: "description", ellipsis: true, render: (v: string) => <EllipsisText value={v} /> },
+                            { title: $t("状态"), dataIndex: "status", width: 100, render: (v: number) => <Tag>{v === 0 ? $t("已验证") : v === 2 ? $t("验证失败") : $t("待验证")}</Tag> },
                           ]}
                           expandable={{ expandedRowRender: (r) => <Paragraph style={{ margin: 0, whiteSpace: "pre-wrap" }}>{r.description}</Paragraph> }}
                         />

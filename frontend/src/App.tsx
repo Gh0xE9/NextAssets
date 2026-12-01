@@ -29,6 +29,7 @@ import {
   CloudDownloadOutlined,
   ClockCircleOutlined,
   SafetyCertificateOutlined,
+  BugOutlined,
   UserOutlined,
   LogoutOutlined,
   KeyOutlined,
@@ -51,6 +52,7 @@ const ProjectDetailPage = lazy(() => import("./pages/ProjectDetailPage"));
 const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage"));
 const SchedulesPage = lazy(() => import("./pages/SchedulesPage"));
 const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
+const VulnCenterPage = lazy(() => import("./pages/VulnCenterPage"));
 
 function App() {
   const screens = Grid.useBreakpoint();
@@ -82,6 +84,8 @@ function App() {
       ? "/schedules"
       : location.pathname.startsWith("/nodes")
       ? "/nodes"
+      : location.pathname.startsWith("/vulns")
+      ? "/vulns"
       : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
       ? "/scan-tasks"
       : location.pathname.startsWith("/passive")
@@ -97,6 +101,7 @@ function App() {
     () => [
       { key: "/", icon: <HomeOutlined />, text: $t("首页") },
       { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: $t("任务中心") },
+      { key: "/vulns", icon: <BugOutlined />, text: $t("漏洞中心") },
       { key: "/schedules", icon: <ClockCircleOutlined />, text: $t("扫描策略") },
       { key: "/passive", icon: <CloudDownloadOutlined />, text: $t("被动测绘") },
       { key: "/nodes", icon: <DeploymentUnitOutlined />, text: $t("分布式节点") },
@@ -115,6 +120,7 @@ function App() {
         label: $t("资产中心"),
         children: [
           { key: "/assets", icon: <DatabaseOutlined />, text: $t("资产管理") },
+          { key: "/vulns", icon: <BugOutlined />, text: $t("漏洞中心") },
           { key: "/notes", icon: <FileTextOutlined />, text: $t("资产备注") },
           { key: "/changes", icon: <HistoryOutlined />, text: $t("资产变更") },
           { key: "/monitoring", icon: <SafetyCertificateOutlined />, text: $t("暴露监测") },
@@ -166,6 +172,7 @@ function App() {
     const titles: Record<string, string> = {
       "/": $t("首页"),
       "/scan-tasks": $t("任务中心"),
+      "/vulns": $t("漏洞中心"),
       "/passive": $t("被动测绘"),
       "/nodes": $t("分布式节点"),
       "/projects": $t("项目管理"),
@@ -269,6 +276,7 @@ function App() {
                 <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
                 <Route path="/assets" element={<AssetListPage />} />
                 <Route path="/assets/:id" element={<AssetDetailPage />} />
+                <Route path="/vulns" element={<VulnCenterPage />} />
                 <Route path="/notes" element={<AssetNotesPage />} />
                 <Route path="/changes" element={<AssetChangesPage />} />
                 <Route path="/monitoring" element={<MonitoringPage />} />

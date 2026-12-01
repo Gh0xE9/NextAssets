@@ -48,6 +48,7 @@ export interface ScanTemplate {
   dir_scan: boolean;
   crawl: boolean;
   brute: boolean;
+  poc?: boolean;
   slice: boolean;
   tags?: string;
   fscan_opts?: string;

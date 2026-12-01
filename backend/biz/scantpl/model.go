@@ -25,6 +25,7 @@ type Template struct {
 	DirScan     bool      `json:"dir_scan"`
 	Crawl       bool      `json:"crawl"`
 	Brute       bool      `json:"brute"`
+	POC         bool      `json:"poc"`
 	Slice       bool      `json:"slice"`
 	Tags        string    `json:"tags" gorm:"size:255"`
 	FscanOpts   string    `json:"fscan_opts" gorm:"type:text"`
@@ -39,7 +40,7 @@ func (Template) TableName() string { return "scan_templates" }
 // TaskParams converts a template into the params object used by task creation.
 func (t Template) TaskParams() node.TaskParams {
 	p := node.TaskParams{
-		Ports: t.Ports, Threads: t.Threads, Brute: t.Brute, Screenshot: t.Screenshot,
+		Ports: t.Ports, Threads: t.Threads, Brute: t.Brute, POC: t.POC, Screenshot: t.Screenshot,
 		DirScan: t.DirScan, Crawl: t.Crawl, TimeoutSec: t.TimeoutSec, Engine: t.Engine,
 	}
 	if joined, list, err := scanengine.Normalize(t.Engine, nil); err == nil {
@@ -84,7 +85,7 @@ func Ensure(db *gorm.DB) error {
 			"name": p.Name, "description": p.Description, "engine": p.Engine,
 			"ports": p.Ports, "threads": p.Threads, "timeout_sec": p.TimeoutSec,
 			"screenshot": p.Screenshot, "dir_scan": p.DirScan, "crawl": p.Crawl,
-			"brute": p.Brute, "slice": p.Slice, "node_policy": p.NodePolicy,
+			"brute": p.Brute, "poc": p.POC, "slice": p.Slice, "node_policy": p.NodePolicy,
 		}).Error; err != nil {
 			return err
 		}

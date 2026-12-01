@@ -40,6 +40,10 @@ type NodeView struct {
 	// CloudState is the instance state from the cloud list: "" when the list
 	// was not available, "missing" when the instance is not listed.
 	CloudState string `json:"cloud_state"`
+	// Disabled is true when an operator has taken the node out of the work
+	// pool. Disabled nodes stay online for heartbeats but are not assigned
+	// new work and do not count toward auto-scale capacity.
+	Disabled bool `json:"disabled"`
 }
 
 // State is the input of Decide.
@@ -215,7 +219,7 @@ func Decide(s State) Plan {
 			plan.ManagedLive++
 		}
 		switch {
-		case n.Status == "online":
+		case n.Status == "online" && !n.Disabled:
 			plan.Online++
 			onlineNodes = append(onlineNodes, n)
 		case n.Managed && n.Status != "offline":

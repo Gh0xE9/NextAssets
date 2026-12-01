@@ -157,6 +157,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
   const [tags, setTags] = useState<string[]>([]);
   
   const [brute, setBrute] = useState(false);
+  const [poc, setPoc] = useState(false);
   const [screenshot, setScreenshot] = useState(false);
   const [dirScan, setDirScan] = useState(false);
   const [crawl, setCrawl] = useState(false);
@@ -214,6 +215,8 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
     setDirScan(!!t.dir_scan);
     setCrawl(!!t.crawl);
     setBrute(!!t.brute);
+    const opts = typeof t.fscan_opts === "string" ? (() => { try { return JSON.parse(t.fscan_opts || "{}"); } catch { return {}; } })() : (t.fscan_opts || {});
+    setPoc(!!t.poc || opts.enable_poc === "true" || opts["-nopoc"] === "false");
   };
 
 
@@ -288,6 +291,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
     setTimeoutMode(0);
     setTags([]);
     setBrute(false);
+    setPoc(false);
     setScreenshot(false);
     setFscanMode("all");
     setFscanNobr(false);
@@ -447,6 +451,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
         ports: resolvedPorts || undefined,
         threads,
         brute,
+        poc,
         screenshot,
         dir_scan: useNextAssets ? dirScan : undefined,
         crawl: useNextAssets ? crawl : undefined,
@@ -686,7 +691,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                   {useNextAssets && useFscan && (
                     <div>{$t("两个引擎在同一任务中对同一批目标依次执行，结果合并到同一批资产。")}</div>
                   )}
-                  <div>{$t("独立的 NextAssets POC 扫描模块计划在后续版本提供；当前可在 fscan 引擎选项中开关其自带的 POC 检测。")}</div>
+                  <div>{$t("POC 扫描是一等产品选项：开启后走 fscan 自带的检查集，命中写入漏洞中心。Lite 不含单独维护的 NextAssets POC 包，也不会在界面展示利用载荷。")}</div>
                 </div>
               }
             />
@@ -809,9 +814,60 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
           {useFscan && (
             <>
               <Divider plain>{$t("fscan 引擎")}</Divider>
+              <Row gutter={[16, 12]} style={{ marginBottom: 8 }}>
+                <Col xs={24} sm={12} md={8}>
+                  <Space>
+                    <Text>{$t("弱口令检测")}</Text>
+                    <Switch
+                      checked={brute}
+                      onChange={(v) => {
+                        setBrute(v);
+                        setFscanValues((prev) => {
+                          const next = { ...prev };
+                          if (v) delete next["-nobr"];
+                          else next["-nobr"] = "true";
+                          return next;
+                        });
+                      }}
+                      checkedChildren={$t("开")}
+                      unCheckedChildren={$t("关")}
+                    />
+                  </Space>
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <Space>
+                    <Text>{$t("POC 扫描")}</Text>
+                    <Switch
+                      checked={poc}
+                      onChange={(v) => {
+                        setPoc(v);
+                        setFscanValues((prev) => {
+                          const next = { ...prev };
+                          if (v) {
+                            delete next["-nopoc"];
+                            next["enable_poc"] = "true";
+                          } else {
+                            delete next["enable_poc"];
+                            next["-nopoc"] = "true";
+                          }
+                          return next;
+                        });
+                      }}
+                      checkedChildren={$t("开")}
+                      unCheckedChildren={$t("关")}
+                    />
+                  </Space>
+                </Col>
+                <Col span={24}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {$t("POC 扫描使用 fscan 自带的检查集；Lite 不含单独维护的 NextAssets POC 包。默认关闭。界面不会展示利用载荷。")}
+                  </Text>
+                </Col>
+              </Row>
               {(() => {
                 const groups: Record<string, FscanField[]> = {};
                 for (const f of fscanFields) {
+                  if (f.key === "-nopoc" || f.key === "-nobr") continue;
                   (groups[f.group || "other"] ||= []).push(f);
                 }
                 const order = [

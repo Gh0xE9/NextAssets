@@ -285,7 +285,7 @@ function HomePage() {
       tips.push({ type: "error", text: $t("当前没有在线扫描器，请先检查扫描节点状态。") });
     }
     if ((overview?.total_vulns ?? 0) > 0) {
-      tips.push({ type: "warning", text: $t("当前共发现 {0} 个风险项，建议在资产中心优先复核。", overview?.total_vulns ?? 0) });
+      tips.push({ type: "warning", text: $t("当前共发现 {0} 个风险项，建议在漏洞中心优先复核。", overview?.total_vulns ?? 0) });
     }
     if (queuedTaskCount > 0) {
       tips.push({ type: "info", text: $t("有 {0} 个任务在排队，节点空闲后会自动继续。", queuedTaskCount) });

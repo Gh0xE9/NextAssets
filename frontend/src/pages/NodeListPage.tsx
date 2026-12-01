@@ -44,6 +44,8 @@ import {
   CheckCircleOutlined,
   ThunderboltOutlined,
   DeploymentUnitOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
 } from "@ant-design/icons";
 import { reportError } from "../api/client";
 import {
@@ -66,6 +68,8 @@ import {
   revokeNodeToken,
   terminateCloud,
   updateNode,
+  enableNode,
+  disableNode,
 } from "../api/dist";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import StatChips from "../components/StatChips";
@@ -121,7 +125,14 @@ function copyText(text: string) {
   }
 }
 
-function statusBadge(status?: string) {
+function nodeEnabled(n: ScanNode) {
+  return n.enabled !== false && !n.disabled_at;
+}
+
+function statusBadge(status?: string, enabled = true) {
+  if (!enabled && status !== "terminated") {
+    return <Badge status="warning" text={$t("已停用")} />;
+  }
   if (status === "online") return <Badge status="success" text={$t("在线")} />;
   if (status === "terminated") return <Badge status="default" text={$t("已销毁")} />;
   if (status === "offline") return <Badge status="error" text={$t("离线")} />;
@@ -586,10 +597,61 @@ function NodeListPage() {
     }
   };
 
+
+  const usableCount = () =>
+    nodes.filter((x) => nodeEnabled(x) && x.status === "online" && !x.archived_at).length;
+
+  const handleEnable = async (n: ScanNode) => {
+    try {
+      await enableNode(n.id);
+      message.success($t("已启用节点「{0}」，恢复加入任务分配", n.name));
+      await loadNodes();
+    } catch (err) {
+      reportError(err, $t("启用节点失败"));
+    }
+  };
+
+  const confirmDisable = (n: ScanNode) => {
+    const last = nodeEnabled(n) && n.status === "online" && usableCount() <= 1;
+    Modal.confirm({
+      title: $t("停用节点「{0}」?", n.name),
+      content: (
+        <div>
+          <p>{$t("停用后该节点不再分配新的扫描任务。正在执行的任务会继续跑完；尚未开始的任务会回到队列，等待其他可用节点。")}</p>
+          {last ? (
+            <p style={{ color: "#b45309" }}>{$t("这是当前唯一可分配任务的节点。停用后新的扫描会排队，直到有节点被启用或重新上线。")}</p>
+          ) : null}
+        </div>
+      ),
+      okText: $t("停用"),
+      okButtonProps: { danger: true, style: { borderRadius: 6, height: 32 } },
+      cancelText: $t("取消"),
+      onOk: async () => {
+        try {
+          const res = await disableNode(n.id);
+          message.success(
+            res.data?.warning
+              ? $t("已停用节点「{0}」。{1}", n.name, res.data.warning)
+              : $t("已停用节点「{0}」", n.name)
+          );
+          if (res.data?.warning) message.warning(res.data.warning);
+          await loadNodes();
+        } catch (err) {
+          reportError(err, $t("停用节点失败"));
+        }
+      },
+    });
+  };
+
   const nodeActions = (n: ScanNode) => ({
     items: [
       { key: "tasks", icon: <UnorderedListOutlined />, label: $t("查看任务"), onClick: () => void openTasks(n) },
       { key: "edit", icon: <EditOutlined />, label: $t("编辑"), onClick: () => openEdit(n) },
+      ...(perm.canManageNodes && !n.archived_at
+        ? [nodeEnabled(n)
+          ? { key: "disable", icon: <PauseCircleOutlined />, label: $t("停用"), onClick: () => confirmDisable(n) }
+          : { key: "enable", icon: <PlayCircleOutlined />, label: $t("启用"), onClick: () => void handleEnable(n) }]
+        : []),
       {
         key: "revoke",
         icon: <KeyOutlined />,
@@ -631,7 +693,7 @@ function NodeListPage() {
         </Space>
       ),
     },
-    { title: $t("状态"), dataIndex: "status", width: 100, render: (v) => statusBadge(v) },
+    { title: $t("状态"), dataIndex: "status", width: 120, render: (v, n) => statusBadge(v, nodeEnabled(n)) },
     {
       title: $t("主机"),
       key: "host",
@@ -826,7 +888,7 @@ function NodeListPage() {
               </Dropdown>
             }
           >
-            <div className="node-card-row">{statusBadge(n.status)}<span>{relTime(n.last_heartbeat)}</span></div>
+            <div className="node-card-row">{statusBadge(n.status, nodeEnabled(n))}<span>{relTime(n.last_heartbeat)}</span></div>
             <div className="node-card-row"><Text type="secondary">{$t("主机")}</Text><span>{n.hostname || "-"} {n.ip ? `· ${n.ip}` : ""}</span></div>
             <div className="node-card-row"><Text type="secondary">{$t("区域")}</Text><span>{n.region || "-"}</span></div>
             <div className="node-card-row"><Text type="secondary">{$t("引擎")}</Text>{engineTags(n.engines)}</div>

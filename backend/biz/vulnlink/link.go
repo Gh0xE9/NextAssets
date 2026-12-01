@@ -129,13 +129,30 @@ func assetMatches(a model.Asset, targets []Target) bool {
 	hash := a.Hash
 	for _, t := range targets {
 		host := strings.ToLower(t.Host)
+		// A port-less target must not attach to every port on the host.
+		if t.Port == 0 && t.URL == "" {
+			continue
+		}
+		if t.Port > 0 && ctxPort > 0 && t.Port != ctxPort && hash != hashOf(ip, t.Port) && hash != hashOf(host, t.Port) {
+			continue
+		}
 		if t.IP != "" && ip != "" && t.IP == ip {
-			if t.Port == 0 || ctxPort == 0 || t.Port == ctxPort || hash == hashOf(ip, t.Port) {
+			if t.Port == 0 || ctxPort == 0 {
+				if t.Port > 0 && (hash == hashOf(ip, t.Port) || hash == hashOf(host, t.Port)) {
+					return true
+				}
+				if t.Port == 0 {
+					continue
+				}
+				// Asset has no port in context: only match via hash.
+				continue
+			}
+			if t.Port == ctxPort || hash == hashOf(ip, t.Port) {
 				return true
 			}
 		}
 		if host != "" && dom != "" && host == dom {
-			if t.Port == 0 || ctxPort == 0 || t.Port == ctxPort {
+			if t.Port > 0 && (ctxPort == t.Port || ctxPort == 0 && hash == hashOf(host, t.Port)) {
 				return true
 			}
 		}
@@ -233,3 +250,6 @@ func uniqueInt64(in []int64) []int64 {
 func AssetKey(host string, port int) string {
 	return strings.ToLower(strings.TrimSpace(host)) + ":" + strconv.Itoa(port)
 }
+
+// PortFromContext is the exported form of portFromContext for list APIs.
+func PortFromContext(ctx string) int { return portFromContext(ctx) }

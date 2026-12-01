@@ -82,3 +82,16 @@ func TestClassifyRabbitMQErrorType(t *testing.T) {
 		})
 	}
 }
+
+func TestRabbitMQUnauthorizedRejectsGenericHTTP200(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("welcome"))
+	}))
+	defer server.Close()
+
+	result := NewRabbitMQPlugin().testUnauthorizedAccess(context.Background(), hostInfoFromServer(t, server), testSession())
+	if result != nil && result.Success {
+		t.Fatalf("generic HTTP 200 on /api/overview must not be RabbitMQ unauth: %#v", result)
+	}
+}

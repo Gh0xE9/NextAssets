@@ -135,6 +135,7 @@ func applyParams(req *node.TaskRequest, p node.TaskParams) {
 		req.Threads = p.Threads
 	}
 	req.Brute = p.Brute
+	req.POC = p.POC
 	req.Screenshot = p.Screenshot
 	req.DirScan = p.DirScan
 	req.Crawl = p.Crawl

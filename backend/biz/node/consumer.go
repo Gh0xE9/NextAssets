@@ -181,24 +181,23 @@ func handleResult(db *gorm.DB, msg jetstream.Msg) {
 	case "vuln":
 		var vuln model.Vuln
 		if err := json.Unmarshal(env.Data, &vuln); err == nil {
-			vuln.ID = 0
-			if err := db.Create(&vuln).Error; err != nil {
+			res, err := vulnlink.Store(db, vuln, env.TaskID)
+			if err != nil {
 				log.Printf("failed to store vulnerability (task=%d): %v", env.TaskID, err)
+			} else if res.Dropped {
+				log.Printf("dropped uncorroborated vulnerability (task=%d name=%s)", env.TaskID, vuln.Name)
 			} else {
-				linkVulnTask(db, vuln.ID, env.TaskID)
-				n, err := vulnlink.LinkVuln(db, vuln, env.TaskID)
-				if err != nil {
-					log.Printf("failed to link vulnerability to assets (task=%d vuln=%d): %v", env.TaskID, vuln.ID, err)
-				}
 				var ids []int64
-				if n > 0 {
+				if res.Linked > 0 && res.Vuln.ID > 0 {
 					var rows []model.VulnAssets
-					db.Where("vuln_id = ?", vuln.ID).Find(&rows)
+					db.Where("vuln_id = ?", res.Vuln.ID).Find(&rows)
 					for _, r := range rows {
 						ids = append(ids, r.AssetsID)
 					}
 				}
-				NotifyNewVuln(db, env.TaskID, vuln.Name, vuln.Risk, ids)
+				if res.Created {
+					NotifyNewVuln(db, env.TaskID, res.Vuln.Name, res.Vuln.Risk, ids)
+				}
 			}
 		}
 	case "log":

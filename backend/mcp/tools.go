@@ -90,7 +90,7 @@ func (p *Platform) registerTools(s *mcpsdk.Server, u *auth.User) {
 		Annotations: roAnn("Get scan task"),
 	}, p.getID("/api/v1/scan-tasks"))
 	add(false, false, true, &mcpsdk.Tool{
-		Name: "create_task", Description: "Create a scan task. Requires targets (array of hosts or CIDRs you are authorized to test). Optional name, project_id, engine (nextassets or fscan), engines (array, e.g. [\"nextassets\",\"fscan\"] to run both), ports, threads, timeout_sec, screenshot, dir_scan, crawl, brute, tags, slice, node_id, node_ids, and fscan_opts.",
+		Name: "create_task", Description: "Create a scan task. Requires targets (array of hosts or CIDRs you are authorized to test). Optional name, project_id, engine (nextassets or fscan), engines (array, e.g. [\"nextassets\",\"fscan\"] to run both), ports, threads, timeout_sec, screenshot, dir_scan, crawl, brute, poc (bundled fscan POC checks only), tags, slice, node_id, node_ids, and fscan_opts.",
 		Annotations: wrAnn("Create scan task", false),
 	}, p.createTask)
 	add(false, false, true, &mcpsdk.Tool{
@@ -125,6 +125,14 @@ func (p *Platform) registerTools(s *mcpsdk.Server, u *auth.User) {
 		Name: "get_project_stats", Description: "Get asset and finding counts for a project. Requires project id.",
 		Annotations: roAnn("Get project stats"),
 	}, p.getNamedID("/api/v1/projects/%d/stats", "id"))
+	add(true, false, false, &mcpsdk.Tool{
+		Name: "list_vulns", Description: "List vulnerabilities across assets the current user can access. Optional q, risk, status, project_id, task_id, asset_id, service, from, to, sort, order, page, and page_size. Results are the corroborated, deduplicated store; payloads are never returned.",
+		Annotations: roAnn("List vulnerabilities"),
+	}, p.getPath("/api/v1/vulns", []string{"q", "risk", "status", "project_id", "task_id", "asset_id", "service", "from", "to", "sort", "order", "page", "page_size"}))
+	add(true, false, false, &mcpsdk.Tool{
+		Name: "get_vuln", Description: "Get one vulnerability and the assets it is linked to. Requires id. Payloads are never returned.",
+		Annotations: roAnn("Get vulnerability"),
+	}, p.getID("/api/v1/vulns"))
 
 	// Nodes (writes are admin-only via API middleware)
 	add(true, false, false, &mcpsdk.Tool{
@@ -159,6 +167,14 @@ func (p *Platform) registerTools(s *mcpsdk.Server, u *auth.User) {
 		Name: "revoke_node", Description: "Revoke and rotate a scanner node's enroll token. Administrator only. Requires id. The new token is shown only in this result. NATS tokens are never returned.",
 		Annotations: wrAnn("Revoke node token", true),
 	}, p.revokeNode)
+	add(false, true, true, &mcpsdk.Tool{
+		Name: "enable_node", Description: "Enable a scanner node so it can receive new scan work again. Administrator only. Requires id. In-flight work is not changed.",
+		Annotations: wrAnn("Enable node", false),
+	}, p.enableNode)
+	add(false, true, true, &mcpsdk.Tool{
+		Name: "disable_node", Description: "Disable a scanner node so it is not assigned new scan work. Administrator only. Requires id. Dispatched or running tasks on that node are left to finish; pending work is returned to the queue. Warns if no eligible nodes remain.",
+		Annotations: wrAnn("Disable node", true),
+	}, p.disableNode)
 
 	// Templates
 	add(true, false, false, &mcpsdk.Tool{
@@ -880,6 +896,23 @@ func (p *Platform) revokeNode(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	}
 	return p.toolFromAPI(ctx, httpMethodPost, fmt.Sprintf("/api/v1/nodes/%d/revoke", id), nil, true)
 }
+
+func (p *Platform) enableNode(ctx context.Context, _ *mcpsdk.CallToolRequest, in map[string]any) (*mcpsdk.CallToolResult, any, error) {
+	id, ok := uintArg(in, "id")
+	if !ok {
+		return errResult("id is required"), nil, nil
+	}
+	return p.toolFromAPI(ctx, httpMethodPost, fmt.Sprintf("/api/v1/nodes/%d/enable", id), nil, true)
+}
+
+func (p *Platform) disableNode(ctx context.Context, _ *mcpsdk.CallToolRequest, in map[string]any) (*mcpsdk.CallToolResult, any, error) {
+	id, ok := uintArg(in, "id")
+	if !ok {
+		return errResult("id is required"), nil, nil
+	}
+	return p.toolFromAPI(ctx, httpMethodPost, fmt.Sprintf("/api/v1/nodes/%d/disable", id), nil, true)
+}
+
 
 func (p *Platform) postAutoscalePolicy(ctx context.Context, _ *mcpsdk.CallToolRequest, in map[string]any) (*mcpsdk.CallToolResult, any, error) {
 	return p.toolFromAPI(ctx, httpMethodPut, "/api/v1/autoscale/policy", in, false)

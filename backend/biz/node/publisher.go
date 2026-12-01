@@ -23,6 +23,7 @@ type TaskRequest struct {
 	Ports      string            `json:"ports"`
 	Threads    int               `json:"threads"`
 	Brute      bool              `json:"brute"`
+	POC        bool              `json:"poc"`
 	Tags       []string          `json:"tags"`
 	Screenshot bool              `json:"screenshot"`
 	DirScan    bool              `json:"dir_scan"`
@@ -44,6 +45,7 @@ type taskPayload struct {
 	Ports      string            `json:"ports"`
 	Threads    int               `json:"threads"`
 	Brute      bool              `json:"brute"`
+	POC        bool              `json:"poc,omitempty"`
 	Tags       []string          `json:"tags"`
 	Screenshot bool              `json:"screenshot"`
 	DirScan    bool              `json:"dir_scan"`
@@ -78,12 +80,12 @@ func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
 		if err := p.db.First(&n, *nodeID).Error; err != nil {
 			return nil, fmt.Errorf("node not found: %v", err)
 		}
-		if n.Status != "online" {
-			return nil, fmt.Errorf("node %s is offline", n.Name)
+		if err := NodeAssignError(&n); err != nil {
+			return nil, err
 		}
 		return &n, nil
 	}
-	if err := p.db.Where("status = ?", "online").Order("active_tasks ASC, id ASC").First(&n).Error; err != nil {
+	if err := ScopeEligible(p.db).Order("active_tasks ASC, id ASC").First(&n).Error; err != nil {
 		return nil, fmt.Errorf("no online node available")
 	}
 	return &n, nil
@@ -91,7 +93,7 @@ func (p *Publisher) pickNode(nodeID *uint) (*ScannerNode, error) {
 
 func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	var nodes []ScannerNode
-	q := p.db.Where("status = ?", "online").Order("id ASC")
+	q := ScopeEligible(p.db).Order("id ASC")
 	if len(req.NodeIDs) > 0 {
 		q = q.Where("id IN ?", req.NodeIDs)
 	}
@@ -101,6 +103,7 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	if err := normalizeTaskEngines(req); err != nil {
 		return nil, err
 	}
+	applyBundledScanOptions(req)
 
 	shards, err := targets.Shard(req.Targets, len(nodes))
 	if err != nil {
@@ -160,12 +163,14 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 	if err := normalizeTaskEngines(req); err != nil {
 		return nil, err
 	}
+	applyBundledScanOptions(req)
 	engine := req.Engine
 
 	params := TaskParams{
 		Ports:      req.Ports,
 		Threads:    req.Threads,
 		Brute:      req.Brute,
+		POC:        req.POC,
 		Tags:       req.Tags,
 		Screenshot: req.Screenshot,
 		DirScan:    req.DirScan,
@@ -221,6 +226,7 @@ func (p *Publisher) dispatchTask(task *ScanTask, req *TaskRequest, node *Scanner
 		Ports:      req.Ports,
 		Threads:    req.Threads,
 		Brute:      req.Brute,
+		POC:        req.POC,
 		Tags:       req.Tags,
 		Screenshot: req.Screenshot,
 		DirScan:    req.DirScan,
@@ -270,7 +276,7 @@ func (p *Publisher) DispatchQueuedPending() int {
 		_ = json.Unmarshal([]byte(tasks[i].Targets), &tgts)
 		req := &TaskRequest{
 			Name: tasks[i].Name, Targets: tgts, Ports: params.Ports, Threads: params.Threads,
-			Brute: params.Brute, Tags: params.Tags, Screenshot: params.Screenshot,
+			Brute: params.Brute, POC: params.POC, Tags: params.Tags, Screenshot: params.Screenshot,
 			DirScan: params.DirScan, Crawl: params.Crawl, TimeoutSec: params.TimeoutSec,
 			Engine: tasks[i].Engine, Engines: params.Engines, FscanOpts: params.FscanOpts, ProjectID: tasks[i].ProjectID,
 		}

@@ -7,10 +7,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// Ensure migrates the association table and backfills links from existing
-// vulnerability text. It is safe to run on every boot.
+// Ensure migrates association tables, reduces historical false positives
+// and duplicate rows, then backfills links from remaining vulnerability
+// text. It is safe to run on every boot.
 func Ensure(db *gorm.DB) error {
-	if err := db.AutoMigrate(&model.VulnAssets{}); err != nil {
+	if err := db.AutoMigrate(&model.Vuln{}, &model.VulnAssets{}); err != nil {
 		return err
 	}
 	var n int64
@@ -20,11 +21,11 @@ func Ensure(db *gorm.DB) error {
 	}
 	var linked int64
 	db.Model(&model.VulnAssets{}).Count(&linked)
-	// Always try a backfill; LinkVuln is idempotent.
-	res, err := Backfill(db)
-	if err != nil {
+	if err := RunBootMaintenance(db); err != nil {
 		return err
 	}
-	log.Printf("vulnerability-asset backfill: vulns=%d new_or_existing_links=%d unmatched=%d (prior rows=%d)", res.Vulns, res.Linked, res.Unmatched, linked)
+	var after int64
+	db.Model(&model.VulnAssets{}).Count(&after)
+	log.Printf("vulnerability-asset maintenance: vulns=%d prior_links=%d links_now=%d", n, linked, after)
 	return nil
 }

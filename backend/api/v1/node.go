@@ -30,10 +30,13 @@ func (h *NodesHandler) RegisterRoutes(r gin.IRoutes) {
 	r.DELETE("/:id", h.Delete)
 	r.GET("/:id/tasks", h.Tasks)
 	r.POST("/:id/revoke", h.Revoke)
+	r.POST("/:id/enable", h.Enable)
+	r.POST("/:id/disable", h.Disable)
 }
 
 type nodeView struct {
 	node.ScannerNode
+	Enabled        bool  `json:"enabled"`
 	TotalTasks     int64 `json:"total_tasks"`
 	CompletedTasks int64 `json:"completed_tasks"`
 	FailedTasks    int64 `json:"failed_tasks"`
@@ -50,7 +53,7 @@ func (h *NodesHandler) withStats(nodes []node.ScannerNode) []nodeView {
 	stats := map[uint]*nodeView{}
 	out := make([]nodeView, len(nodes))
 	for i, n := range nodes {
-		out[i] = nodeView{ScannerNode: n}
+		out[i] = nodeView{ScannerNode: n, Enabled: n.DisabledAt == nil}
 		stats[n.ID] = &out[i]
 	}
 	for _, r := range rows {
@@ -299,4 +302,48 @@ func (h *NodesHandler) Batch(c *gin.Context) {
 		requeued = node.ForceRequeueNodeTasks(h.db, forcedIDs, "node force-deleted")
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "requeued": requeued, "forced": req.Force, "errors": errors, "action": "delete"})
+}
+
+func (h *NodesHandler) Enable(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
+		return
+	}
+	n, err := node.EnableNode(h.db, uint(id))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Node not found"})
+		return
+	}
+	usable, _ := node.CountEligible(h.db)
+	c.JSON(http.StatusOK, gin.H{"ok": true, "enabled": true, "id": n.ID, "usable_nodes": usable, "node": h.withStats([]node.ScannerNode{*n})[0]})
+}
+
+func (h *NodesHandler) Disable(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil || id == 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
+		return
+	}
+	var before int64
+	h.db.Model(&node.ScanTask{}).Where("node_id = ? AND status IN ?", id, []string{"dispatched", "running"}).Count(&before)
+	n, requeued, err := node.DisableNode(h.db, uint(id))
+	if err != nil {
+		if err == gorm.ErrRecordNotFound {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Node not found"})
+			return
+		}
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	usable, _ := node.CountEligible(h.db)
+	out := gin.H{
+		"ok": true, "enabled": false, "id": n.ID, "usable_nodes": usable,
+		"requeued": requeued, "in_flight": before,
+		"node": h.withStats([]node.ScannerNode{*n})[0],
+	}
+	if usable == 0 {
+		out["warning"] = "No eligible scanner nodes remain; new scans will stay queued until a node is enabled or comes online"
+	}
+	c.JSON(http.StatusOK, out)
 }

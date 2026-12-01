@@ -24,6 +24,8 @@ export interface ScanNode {
   cloud_account_id?: number;
   cloud_provider?: string;
   archived_at?: string | null;
+  enabled?: boolean;
+  disabled_at?: string | null;
 }
 
 export interface NodeConnectInfo {
@@ -62,6 +64,8 @@ export interface DistScanTask {
   ports?: string | number;
   threads?: number;
   brute?: boolean;
+  poc?: boolean;
+  poc?: boolean;
   screenshot?: boolean;
   dir_scan?: boolean;
   crawl?: boolean;
@@ -165,6 +169,8 @@ export interface CreateScanTaskParams {
   ports?: string;
   threads?: number;
   brute?: boolean;
+  poc?: boolean;
+  poc?: boolean;
   screenshot?: boolean;
   dir_scan?: boolean;
   crawl?: boolean;
@@ -240,6 +246,12 @@ export const deleteNode = (id: number | string, force = false) =>
 
 export const revokeNodeToken = (id: number | string) =>
   api.post<NodeConnectInfo>(`/api/v1/nodes/${id}/revoke`);
+
+export const enableNode = (id: number | string) =>
+  api.post<{ ok: boolean; enabled: boolean; usable_nodes: number; warning?: string }>(`/api/v1/nodes/${id}/enable`);
+
+export const disableNode = (id: number | string) =>
+  api.post<{ ok: boolean; enabled: boolean; usable_nodes: number; requeued?: number; in_flight?: number; warning?: string }>(`/api/v1/nodes/${id}/disable`);
 
 export const getNodeTasks = (id: number | string) =>
   api.get<DistScanTask[]>(`/api/v1/nodes/${id}/tasks`);

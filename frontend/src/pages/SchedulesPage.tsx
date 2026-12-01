@@ -279,7 +279,7 @@ function TemplatesPane({ templates, canWrite, onChange }: { templates: ScanTempl
       await createTemplate({
         name: v.name, description: v.description, engine: joinEngines(normalizeEngines(undefined, v.engines)), engines: normalizeEngines(undefined, v.engines),
         ports: v.ports, threads: v.threads, timeout_sec: v.timeout_sec,
-        screenshot: !!v.screenshot, dir_scan: !!v.dir_scan, crawl: !!v.crawl, brute: !!v.brute,
+        screenshot: !!v.screenshot, dir_scan: !!v.dir_scan, crawl: !!v.crawl, brute: !!v.brute, poc: !!v.poc,
         node_policy: "auto",
       });
       message.success($t("已保存模板"));
@@ -342,6 +342,8 @@ function TemplatesPane({ templates, canWrite, onChange }: { templates: ScanTempl
             <Form.Item name="screenshot" valuePropName="checked"><Switch /> {$t("截图")}</Form.Item>
             <Form.Item name="dir_scan" valuePropName="checked"><Switch /> {$t("目录扫描")}</Form.Item>
             <Form.Item name="crawl" valuePropName="checked"><Switch /> {$t("爬取")}</Form.Item>
+            <Form.Item name="brute" valuePropName="checked"><Switch /> {$t("弱口令检测")}</Form.Item>
+            <Form.Item name="poc" valuePropName="checked"><Switch /> {$t("POC 扫描")}</Form.Item>
           </Space>
         </Form>
       </Modal>

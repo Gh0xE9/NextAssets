@@ -31,6 +31,7 @@ type Task struct {
 	Ports      string   `json:"ports"`
 	Threads    int      `json:"threads"`
 	Brute      bool     `json:"brute"`
+	POC        bool     `json:"poc,omitempty"`
 	Tags       []string `json:"tags"`
 	Screenshot bool     `json:"screenshot"`
 	DirScan    bool     `json:"dir_scan,omitempty"`

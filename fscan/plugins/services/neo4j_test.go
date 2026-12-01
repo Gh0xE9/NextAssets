@@ -54,3 +54,17 @@ func TestClassifyNeo4jErrorType(t *testing.T) {
 		})
 	}
 }
+
+func TestNeo4jAuthRejectsGenericHTTP200(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	plugin := NewNeo4jPlugin()
+	auth := plugin.doNeo4jAuth(context.Background(), hostInfoFromServer(t, server), Credential{Username: "neo4j", Password: "123456"}, testSession())
+	if auth != nil && auth.Success {
+		t.Fatalf("generic HTTP 200 on /user/neo4j must not be treated as valid credentials: %#v", auth)
+	}
+}

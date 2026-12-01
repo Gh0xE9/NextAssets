@@ -83,8 +83,17 @@ func TestMatchAndBackfill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n < 1 {
-		t.Fatalf("expected at least one IP match, got %d", n)
+	if n != 0 {
+		t.Fatalf("port-less findings must not attach to every port on the host, got %d", n)
+	}
+	v2b := model.Vuln{Name: "info", Description: "Weak credentials found on 172.21.0.7:80: username root, password ****", Risk: "high"}
+	db.Create(&v2b)
+	n, err = LinkVuln(db, v2b, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatalf("expected 1 link to port 80, got %d", n)
 	}
 
 	ids, err := MatchAssets(db, ExtractTargets("10.9.9.9:22"), 0)
@@ -102,7 +111,7 @@ func TestMatchAndBackfill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Vulns != 3 {
+	if res.Vulns != 4 {
 		t.Fatalf("vulns=%d", res.Vulns)
 	}
 	if CountsByAsset(db, []int64{a2.ID})[a2.ID] < 1 {

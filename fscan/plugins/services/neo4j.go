@@ -97,6 +97,18 @@ func (p *Neo4jPlugin) doNeo4jAuth(ctx context.Context, info *common.HostInfo, cr
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == 200 {
+		ident := strings.Contains(strings.ToLower(resp.Header.Get("Server")), "neo4j")
+		if !ident {
+			body, err := readServiceHTTPBody(resp.Body)
+			ident = err == nil && httpBodyIdentifiesService(body, "neo4j")
+		}
+		if !ident {
+			return &AuthResult{
+				Success:   false,
+				ErrorType: ErrorTypeUnknown,
+				Error:     fmt.Errorf("%s", i18n.Tr("service_not_identified", "Neo4j")),
+			}
+		}
 		return &AuthResult{
 			Success:   true,
 			Conn:      &neo4jConnWrapper{},

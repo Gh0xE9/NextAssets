@@ -245,6 +245,7 @@ func (c *Controller) gather(ctx context.Context, p Policy, acct cloudaccount.Acc
 		v := NodeView{
 			NodeID: n.ID, Name: n.Name, AccountID: n.CloudAccountID, InstanceID: n.InstanceID, Region: n.Region,
 			Managed: isManaged, Status: n.Status, Busy: busy[n.ID] || n.ActiveTasks > 0, CreatedAt: n.CreatedAt,
+			Disabled: n.DisabledAt != nil,
 		}
 		if n.LastHeartbeat != nil {
 			v.LastSeen = *n.LastHeartbeat

@@ -150,7 +150,7 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 
 ### Scanning Engines
 
-- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution, plus sensitive-information and API / JS endpoint collection, with optional directory probing and same-origin crawling) and the embedded fscan engine (fingerprinting, plus optional weak-credential and bundled POC checks). A task can run one engine or both at once against the same targets; results merge onto the same assets. fscan hits go to the vulnerability store and do not fill the Sensitive information or API columns. fscan flags are exposed as switches, selects and inputs in the task wizard — you do not need to assemble the command line by hand. A dedicated NextAssets POC scanning module is planned for a later release; the Lite fscan engine already includes an on/off option for its bundled POC checks
+- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution, plus sensitive-information and API / JS endpoint collection, with optional directory probing and same-origin crawling) and the embedded fscan engine (fingerprinting, plus optional weak-credential and bundled POC checks). A task can run one engine or both at once against the same targets; results merge onto the same assets. fscan hits go to the vulnerability store and do not fill the Sensitive information or API columns. fscan flags are exposed as switches, selects and inputs in the task wizard — you do not need to assemble the command line by hand. POC scanning is a first-class option in the task wizard, templates and schedules (off by default); when it is on, the bundled fscan check set runs. Lite does not ship a separately maintained NextAssets POC pack, and the UI never shows payloads
 - **Target slicing**: mixed targets (URL, IP, domain, or CIDR) are normalized and split; large CIDRs (/24 IPv4, /120 IPv6) and multi-target lists are round-robin sliced across all online nodes — queued, resumed if a node drops, and picked up by autoscale replacement nodes
 - **Unlimited task duration**: tasks run with no time limit by default until completion or manual cancellation; live progress and per-event logs (open ports / services / weak credentials / POC hits) stream back in real time
 
@@ -179,7 +179,8 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 ### Data & Visualization
 
 - **Asset management**: project → task → asset pipeline; assets auto-deduplicated across tasks (hash aggregation) with source-task tags and full CRUD
-- **Vulnerability store**: weak credentials, unauthorized access and POC hits are stored automatically, risk-rated, linked to assets (with a backfill from IP / port / URL), and shown as per-asset counts in Asset Center and on the asset detail page
+- **Vulnerability Center**: a first-class `/vulns` page lists corroborated findings across all assets (for example SSH weak credentials and bundled POC names), with filters, export, and links back to the asset. Weak-credential and unauthenticated-access hits are recorded only when the service fingerprint or an identifying response supports them; generic HTTP 200 results and exact duplicates are not stored. The per-asset Vulnerabilities tab uses the same store.
+- **Bundled POC scan**: create-task, templates and schedules expose POC scanning as a first-class option. When it is on, the bundled fscan check set runs (and weak-credential checks if that toggle is also on), including in dual-engine `nextassets,fscan` tasks. Lite does not ship a separately maintained NextAssets POC pack, and the UI never shows payloads. The option stays off by default.
 - **DSL search**: exact and combined queries over `ip` / `domain` / `port` / `hash` / `country` and more
 - **Visualization**: site relation graph (task-asset force-directed graph), daily discovery trends, asset distribution stats
 - **Full logs**: scan process logs are persisted line-by-line to the database and fully reviewable in task details
@@ -520,7 +521,7 @@ An official [Model Context Protocol](https://modelcontextprotocol.io) endpoint i
 
 The token inherits the issuing account's role:
 
-- **Administrator**: the same operator actions as the console, including listing nodes, dispatching official cloud scanner nodes, creating and controlling scan tasks, and managing users and settings.
+- **Administrator**: the same operator actions as the console, including listing, enabling and disabling nodes, dispatching official cloud scanner nodes, creating and controlling scan tasks (including the bundled POC option), listing the vulnerability center, and managing users and settings.
 - **Read-only**: list and get tools only. Cannot create, update, delete, start scans, provision or terminate nodes, or change settings or users. A read-only user may still issue and revoke their own MCP tokens.
 - **Project member**: the same scope as the console — only assigned projects and the actions already allowed there.
 
@@ -590,9 +591,13 @@ The system consists of two major parts: the **platform** (a single Go backend wi
 
 - Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
 - Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP / sensitive information and API / JS endpoints) plus the embedded `fscan` SDK engine (fingerprints / optional weak-credential and bundled POC checks). Both can run in one task; results merge onto the same assets.
-- Node management: scanner nodes are managed centrally in the web UI, with one-click provisioning and destruction of elastic nodes on selected Tencent Cloud CVM accounts. AWS accounts can be saved for read-only EC2 / Elastic IP import; dispatching AWS scanner nodes is not documented as a finished walkthrough in this revision.
+- Node management: scanner nodes are managed centrally in the web UI and can be enabled or disabled without being deleted. A disabled node is not assigned new work (queue, dispatch and auto-scaling skip it); in-flight dispatched or running tasks finish on that node, and pending work is returned to the queue. The same enable/disable actions are available to MCP with the same RBAC. Cloud provisioning and destruction of elastic nodes remains available on selected Tencent Cloud CVM accounts. AWS accounts can be saved for read-only EC2 / Elastic IP import; dispatching AWS scanner nodes is not documented as a finished walkthrough in this revision.
 - Task model: a project → task hierarchy, with assets automatically deduplicated across tasks while keeping their source-task tags.
 
 The scanner runs independently and can be deployed in a distributed fashion across different machines, as long as it can reach the platform's NATS address.
 
 My own scanning setup: three VPS each from providers such as Amazon and Vultr, with nodes in Japan, the United States, Singapore, as well as Hong Kong, China and Taiwan, China. Scan tasks are launched from these nodes and the data is aggregated back to a single server.
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=Gh0xE9/NextAssets&type=Date)](https://www.star-history.com/#Gh0xE9/NextAssets&Date)

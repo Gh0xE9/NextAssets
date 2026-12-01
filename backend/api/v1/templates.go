@@ -60,6 +60,7 @@ type templateReq struct {
 	DirScan     bool              `json:"dir_scan"`
 	Crawl       bool              `json:"crawl"`
 	Brute       bool              `json:"brute"`
+	POC         bool              `json:"poc"`
 	Slice       bool              `json:"slice"`
 	Tags        []string          `json:"tags"`
 	FscanOpts   map[string]string `json:"fscan_opts"`
@@ -183,7 +184,7 @@ func (r templateReq) toTemplate() (scantpl.Template, error) {
 		Name: name, Description: strings.TrimSpace(r.Description), Engine: engine,
 		Ports:   strings.ReplaceAll(strings.TrimSpace(r.Ports), " ", ""),
 		Threads: r.Threads, TimeoutSec: r.TimeoutSec, Screenshot: r.Screenshot,
-		DirScan: r.DirScan, Crawl: r.Crawl, Brute: r.Brute, Slice: r.Slice,
+		DirScan: r.DirScan, Crawl: r.Crawl, Brute: r.Brute, POC: r.POC, Slice: r.Slice,
 		NodePolicy: policy, NodeID: r.NodeID,
 	}
 	if len(r.Tags) > 0 {
