@@ -53,6 +53,27 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 | ![UI 언어 전환](./docs/images/en/ui/11-language-switch.png) |  |
 | UI 언어 전환 |  |
 
+### AI-assisted dispatch and detection rules (December 2026)
+
+Describe a job in one sentence; the assistant creates the project, dispatches the dual-engine scan and reports back the task number.
+
+![AI assistant dispatching a scan](./docs/images/capabilities/zh-ai-dispatch.png)
+
+When the scan finishes, ask for the outcome and the assistant summarizes every host and finding, including the captured weak-credential evidence.
+
+![AI assistant summarizing findings](./docs/images/capabilities/zh-ai-summary.png)
+
+The new Detection rules page keeps the user fingerprint library and the Nuclei template library; whatever is enabled ships with every scan task.
+
+![Fingerprint library](./docs/images/capabilities/zh-rules-fingerprint.png)
+
+![Nuclei template library](./docs/images/capabilities/zh-rules-nuclei.png)
+
+The task wizard gains a Nuclei engine checkbox and a subdomain brute-force switch.
+
+![Task wizard with Nuclei and subdomain options](./docs/images/capabilities/zh-task-wizard.png)
+
+
 ## 기능
 
 ### 스캔 엔진
@@ -92,6 +113,13 @@ NextAssets는 네트워크 보안 실무자와 인터넷 정보 분석가를 위
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
+
+### 탐지 규칙
+
+- **사용자 지문 라이브러리**(`/rules`):웹 지문 규칙(헤더 / 본문 / 제목 / favicon 해시를 AND로 조합, 버전 추출 정규식 지원)을 정의하면 모든 스캔 작업에 함께 전달되어 내장 규칙과 병행 적용됩니다. YAML / JSON 일괄 가져오기와 오프라인 규칙 테스트를 지원합니다
+- **Nuclei 엔진**:Nuclei YAML 템플릿 라이브러리를 관리하고(다중 문서 가져오기, 내용 기준 중복 제거, 템플릿별 활성화 / 비활성화), Nuclei 엔진을 선택한 작업은 활성화된 템플릿을 노드로 패키징해 실행하며 탐지 결과는 자산과 연동되어 취약점 센터에 기록됩니다. 노드 이미지에는 nuclei 바이너리가 포함되어 있습니다
+- **서브도메인 브루트포스**:작업 마법사 스위치로 제공되며 약 10만 개 내장 사전, 취소, 와일드카드 DNS 필터, 사용자 정의 사전과 개수 상한을 지원합니다. 발견된 서브도메인은 같은 작업의 스캔 대상으로 편입됩니다
+- **결과 가져오기**:자산 센터에서 타사 스캔 결과(일반 텍스트 / fscan 출력 / Nuclei JSONL / Nmap XML 자동 인식)를 가져와 프로젝트에 귀속하고, 파싱된 대상에 대한 원클릭 재스캔을 지원합니다
 
 ## Lite 버전 배포
 

@@ -57,6 +57,27 @@ The following shots are from that same cloud walkthrough (Chinese UI unless note
 ![Completed task](./docs/images/live/15-task-detail-completed-en.png)
 
 
+### AI-assisted dispatch and detection rules (December 2026)
+
+Describe a job in one sentence; the assistant creates the project, dispatches the dual-engine scan and reports back the task number.
+
+![AI assistant dispatching a scan](./docs/images/capabilities/zh-ai-dispatch.png)
+
+When the scan finishes, ask for the outcome and the assistant summarizes every host and finding, including the captured weak-credential evidence.
+
+![AI assistant summarizing findings](./docs/images/capabilities/zh-ai-summary.png)
+
+The new Detection rules page keeps the user fingerprint library and the Nuclei template library; whatever is enabled ships with every scan task.
+
+![Fingerprint library](./docs/images/capabilities/zh-rules-fingerprint.png)
+
+![Nuclei template library](./docs/images/capabilities/zh-rules-nuclei.png)
+
+The task wizard gains a Nuclei engine checkbox and a subdomain brute-force switch.
+
+![Task wizard with Nuclei and subdomain options](./docs/images/capabilities/zh-task-wizard.png)
+
+
 ## Product lifecycle
 
 The diagram below is the current product loop: create a project, attach scanner nodes, dispatch a scan, control it (pause, resume from a checkpoint, retry), file the results, watch for changes, notify, and export. AWS sync is an optional way to add EC2 instances and Elastic IPs to the same inventory.
@@ -170,6 +191,13 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 - **ICP filing lookup** (`/intel`): enter a company to list every website it has filed, with license number, domains, site name and filing company; the result is matched against the asset center, and the filed domains can be sent to a scan in one click
 - **Equity penetration**: an interactive graph of a company's holdings (Qichacha outbound-investment tree, or Tianyancha actual-control chains); click a node to penetrate that company
 - **Qichacha or Tianyancha**: store either vendor's open-platform credentials in Settings (encrypted, never echoed). Lookups are billed by the vendor, so each keyword is cached locally for 24 hours and every call is recorded in the query history
+
+### Detection rules & import
+
+- **User fingerprint library** (`/rules`): custom web fingerprint rules (header / body / title / favicon-hash conditions ANDed together, with version-extraction regexes) ship with every scan task alongside the built-in engine rules; YAML / JSON bulk import and an offline rule tester are built in
+- **Nuclei engine**: maintain a Nuclei YAML template library (multi-document import, content dedupe, per-template enable / disable); tasks that select the Nuclei engine carry the enabled templates to the node, and hits land in the Vulnerability Center linked to their assets. The scanner image bundles the nuclei binary
+- **Subdomain brute force**: a task-wizard switch backed by a built-in ~100k-word dictionary, with cancellation, wildcard-DNS filtering, a custom wordlist and a size cap; discovered subdomains join the same scan as first-class assets
+- **Import scan results**: paste third-party results into the Asset Center — plain lines, fscan output, Nuclei JSONL and nmap XML are auto-detected — archived under the project, with one-click rescan over the parsed targets
 
 ### Operations console
 

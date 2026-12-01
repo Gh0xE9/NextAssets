@@ -53,6 +53,27 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 | ![切換介面語言](./docs/images/zh/ui/11-language-switch.png) |  |
 | 切換介面語言 |  |
 
+### 对话式扫描与检测规则（2026 年 12 月）
+
+用一句话向 AI 助手交代任务：自动创建项目、下发双引擎扫描并回报任务编号。
+
+![AI 助手下发扫描任务](./docs/images/capabilities/zh-ai-dispatch.png)
+
+扫完直接问结果：AI 汇总全部主机与漏洞（含弱口令凭据证据）。
+
+![AI 助手汇总扫描结果](./docs/images/capabilities/zh-ai-summary.png)
+
+「检测规则」页承载用户指纹库与 Nuclei 模板库，启用内容随任务下发到扫描节点。
+
+![指纹库](./docs/images/capabilities/zh-rules-fingerprint.png)
+
+![Nuclei 模板库](./docs/images/capabilities/zh-rules-nuclei.png)
+
+任务向导新增 Nuclei 引擎勾选与子域名爆破开关。
+
+![任务向导](./docs/images/capabilities/zh-task-wizard.png)
+
+
 ## 功能特性
 
 ### 掃描引擎
@@ -91,6 +112,13 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 0 3 * * 1 /tools/scanner -d example.com,blog.example.com --brute -t 64 -g "演示站点"
 ```
 
+
+### 檢測規則
+
+- **使用者指紋庫**（`/rules`）:自訂 Web 指紋規則（回應標頭 / 回應體 / 標題 / favicon 雜湊按 AND 組合，支援版本擷取正則），隨每次掃描任務下發到節點，與內建規則並存；支援 YAML / JSON 批次匯入和離線測試
+- **Nuclei 引擎**:維護 Nuclei YAML 範本庫（多文件匯入、按內容去重、啟停）。任務勾選 Nuclei 引擎後，啟用的範本打包下發到節點執行，命中寫入漏洞中心並關聯資產；節點映像內建 nuclei
+- **子網域爆破**:任務精靈開關，內建約 10 萬級字典，支援取消、泛解析過濾、自訂字典與條數上限；發現的子網域直接併入本次掃描
+- **結果入庫掃描**:資產中心一鍵匯入第三方掃描結果（純文字 / fscan 輸出 / Nuclei JSONL / Nmap XML 自動識別），歸檔到專案並支援一鍵複掃
 
 ## Lite 版本部署
 
