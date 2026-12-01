@@ -415,7 +415,10 @@ func mapFscanToVuln(r fscan.Result, agg *portAggregator) *model.Vuln {
 			target = cred.Target
 		}
 		name = fmt.Sprintf("%s 弱口令", cred.Service)
-		desc = fmt.Sprintf("Weak credentials found on %s: username %s, password %s", cred.Target, cred.Username, maskPassword(cred.Password))
+		// The found password is recorded in full so operators can verify and
+		// rotate it; weak-credential findings are only stored for authorized
+		// targets scanned by this platform.
+		desc = fmt.Sprintf("Weak credentials found on %s: username %s, password %s", cred.Target, cred.Username, cred.Password)
 	default:
 		vul, ok := r.AsVulnerability()
 		if !ok {
@@ -504,18 +507,6 @@ func fscanRisk(name string, credential bool) string {
 		return "中"
 	}
 	return "中"
-}
-
-func maskPassword(p string) string {
-	switch n := len([]rune(p)); {
-	case n == 0:
-		return "(empty)"
-	case n <= 2:
-		return strings.Repeat("*", n)
-	default:
-		r := []rune(p)
-		return string(r[0]) + strings.Repeat("*", n-2) + string(r[n-1])
-	}
 }
 
 func flagBool(v any) (bool, bool) {
