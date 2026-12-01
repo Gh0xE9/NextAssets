@@ -24,10 +24,6 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 
 > PS：如果你覺得這個項目眼熟，那就對了！如有雷同，純屬巧合。
 
-之前我用 Python 寫過一個非常拉胯的版本：https://github.com/Gh0xE9/NextAssets
-
-版本已進化為 SaaS 版，我們提供授權用的資產測繪，詳情請發送郵件 `contact@nextassets.example` 備註 **[测绘申请] XXX单位外部攻击面测绘**，下面為部分截圖
-
 ![](./docs/screen.jpg)
 
 ![](./docs/index.jpg)
