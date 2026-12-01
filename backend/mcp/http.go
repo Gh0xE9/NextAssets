@@ -15,7 +15,7 @@ import (
 
 const (
 	serverName    = "nextassets"
-	serverVersion = "0.0.1"
+	serverVersion = "0.0.3"
 	// Path is the Streamable HTTP endpoint on the platform (same port as the UI).
 	Path = "/mcp"
 )

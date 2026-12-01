@@ -13,7 +13,7 @@ import { $t } from "../i18n";
 const { Title, Text, Paragraph } = Typography;
 
 export default function AboutPage() {
-  const [version, setVersion] = useState("v1.0-lite");
+  const [version, setVersion] = useState("v0.0.3");
 
   useEffect(() => {
     document.title = $t("关于 — NextAssets");
