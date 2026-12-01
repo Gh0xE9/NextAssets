@@ -3,6 +3,7 @@ package agent
 import (
 	"bufio"
 	"context"
+	"crypto/md5"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -107,7 +108,7 @@ func (a *Agent) runNucleiEngine(ctx context.Context, t *Task, cancelCh chan stru
 		}
 	}
 
-	urls := probeWebURLs(ctx, t, targets)
+	urls, opens := probeWebURLs(ctx, t, targets)
 	if len(urls) == 0 {
 		summary := "engine=nuclei: no web service found on the targets"
 		a.publishEnvelope(t.TaskID, "log", map[string]any{"message": summary})
@@ -115,6 +116,30 @@ func (a *Agent) runNucleiEngine(ctx context.Context, t *Task, cancelCh chan stru
 			a.publishEnvelope(t.TaskID, "done", map[string]any{"summary": summary})
 		}
 		return summary, nil
+	}
+	// Emit one asset per open web endpoint so the hits link to assets.
+	tags := strings.Join(t.Tags, ",")
+	for _, op := range opens {
+		ctxMap := map[string]any{
+			"engine":  "nuclei",
+			"port":    op.port,
+			"ports":   []string{strconv.Itoa(op.port)},
+			"service": op.scheme,
+			"url":     op.url,
+			"is_web":  true,
+		}
+		if op.domain != "" {
+			ctxMap["domain"] = op.domain
+		}
+		ctxJSON, _ := json.Marshal(ctxMap)
+		a.publishEnvelope(t.TaskID, "asset", model.Asset{
+			Domain:  op.domain,
+			IP:      op.ip,
+			Tags:    tags,
+			Hash:    fmt.Sprintf("%x", md5.Sum([]byte(fmt.Sprintf("%s:%d", op.ip, op.port)))),
+			Context: string(ctxJSON),
+			Status:  1,
+		})
 	}
 	urlFile := filepath.Join(dir, "urls.txt")
 	if err := os.WriteFile(urlFile, []byte(strings.Join(urls, "\n")), 0o644); err != nil {
@@ -250,12 +275,23 @@ func hitToVuln(hit nucleiHit) *model.Vuln {
 	}
 }
 
+// webOpen is one open web endpoint found by the probe.
+type webOpen struct {
+	host   string // domain when known, else IP
+	ip     string
+	domain string
+	port   int
+	scheme string
+	url    string
+}
+
 // probeWebURLs TCP-probes the web ports of every target and returns the URLs
-// nuclei should test. Domain targets keep their hostname so virtual hosts work.
+// nuclei should test plus every open endpoint (for asset emission). Domain
+// targets keep their hostname so virtual hosts work.
 func probeWebURLs(ctx context.Context, t *Task, targets []struct {
 	ip     string
 	domain string
-}) []string {
+}) ([]string, []webOpen) {
 	ports := []int{}
 	if spec := strings.TrimSpace(t.Ports); spec != "" {
 		if parsed, err := scanner.ParsePorts(spec); err == nil {
@@ -276,6 +312,7 @@ func probeWebURLs(ctx context.Context, t *Task, targets []struct {
 	}
 	type openPort struct {
 		host   string // domain when known, else IP
+		ip     string
 		port   int
 		domain bool
 	}
@@ -317,7 +354,7 @@ func probeWebURLs(ctx context.Context, t *Task, targets []struct {
 						isDomain = true
 					}
 					mu.Lock()
-					opens = append(opens, openPort{host: host, port: p, domain: isDomain})
+					opens = append(opens, openPort{host: host, ip: tgt.ip, port: p, domain: isDomain})
 					mu.Unlock()
 				}
 			}
@@ -336,6 +373,7 @@ feed:
 
 	seen := map[string]bool{}
 	var domainURLs, ipURLs []string
+	out := make([]webOpen, 0, len(opens))
 	for _, op := range opens {
 		scheme := "http"
 		if op.port == 443 || op.port == 8443 {
@@ -350,13 +388,20 @@ feed:
 			continue
 		}
 		seen[u] = true
+		ip := op.ip
+		if ip == "" {
+			ip = op.host
+		}
+		w := webOpen{host: op.host, ip: ip, port: op.port, scheme: scheme, url: u}
 		if op.domain {
+			w.domain = op.host
 			domainURLs = append(domainURLs, u)
 		} else {
 			ipURLs = append(ipURLs, u)
 		}
+		out = append(out, w)
 	}
-	return append(domainURLs, ipURLs...)
+	return append(domainURLs, ipURLs...), out
 }
 
 func safeFileName(id string, idx int) string {
