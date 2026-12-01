@@ -212,6 +212,10 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 			taskLog(p.db, 0, w)
 		}
 	}
+	// dispatchTask builds the wire payload from req, so the resolved rules and
+	// templates must land back on the request, not only in the stored params.
+	req.FingerprintRules = params.FingerprintRules
+	req.NucleiTemplates = params.NucleiTemplates
 	paramsJSON, _ := json.Marshal(params)
 	targetsJSON, _ := json.Marshal(req.Targets)
 

@@ -106,6 +106,13 @@ func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 		FscanOpts:  params.FscanOpts,
 		Attempt:    attempt,
 		Skip:       skip,
+
+		SubdomainBrute:   params.SubdomainBrute,
+		SubdomainMax:     params.SubdomainMax,
+		SubdomainThreads: params.SubdomainThreads,
+		SubdomainWords:   params.SubdomainWords,
+		FingerprintRules: params.FingerprintRules,
+		NucleiTemplates:  params.NucleiTemplates,
 	}
 	body, _ := json.Marshal(payload)
 	js := p.jetstreamJS()
