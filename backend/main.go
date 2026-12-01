@@ -14,17 +14,19 @@ import (
 
 	"github.com/Gh0xE9/NextAssets/backend/api/v1"
 	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
-	"github.com/Gh0xE9/NextAssets/backend/biz/vulnlink"
-	"github.com/Gh0xE9/NextAssets/backend/biz/watch"
-	"github.com/Gh0xE9/NextAssets/backend/biz/scantpl"
-	"github.com/Gh0xE9/NextAssets/backend/biz/schedule"
-	"github.com/Gh0xE9/NextAssets/backend/biz/envgen"
 	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
+	"github.com/Gh0xE9/NextAssets/backend/biz/envgen"
+	"github.com/Gh0xE9/NextAssets/backend/biz/mcptoken"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/biz/passive"
+	"github.com/Gh0xE9/NextAssets/backend/biz/scantpl"
+	"github.com/Gh0xE9/NextAssets/backend/biz/schedule"
+	"github.com/Gh0xE9/NextAssets/backend/biz/vulnlink"
+	"github.com/Gh0xE9/NextAssets/backend/biz/watch"
 	"github.com/Gh0xE9/NextAssets/backend/config"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
+	naMCP "github.com/Gh0xE9/NextAssets/backend/mcp"
 	"github.com/Gh0xE9/NextAssets/backend/middleware"
 
 	"github.com/gin-gonic/gin"
@@ -57,7 +59,10 @@ __   _ _______ _     _ _______ _______ _______ _______ _______ _______ _______
 }
 
 func main() {
-	
+
+	if len(os.Args) > 1 && os.Args[1] == "mcp-stdio" {
+		os.Exit(naMCP.RunStdio())
+	}
 	if len(os.Args) > 1 && os.Args[1] == "gen-nats-key" {
 		seed, pub, err := node.GenerateCalloutKey()
 		if err != nil {
@@ -95,17 +100,14 @@ func main() {
 		panic("Database connection failed: " + err.Error())
 	}
 
-	
 	if err := data.CheckDatabaseConnection(db); err != nil {
 		panic("Database connection check failed: " + err.Error())
 	}
 
-	
 	if err := data.InitDatabase(db); err != nil {
 		panic("Database initialization failed: " + err.Error())
 	}
 
-	
 	if err := node.EnsureNodeTables(db); err != nil {
 		panic("Scanner node table initialization failed: " + err.Error())
 	}
@@ -131,21 +133,21 @@ func main() {
 		panic("Vulnerability-asset backfill failed: " + err.Error())
 	}
 
-	
 	data.InitNATS()
 
-	
 	node.StartConsumers(db)
 	node.StartNATSAuthCallout(db)
 	node.StartTaskScheduler(db)
 
-	
 	node.MigrateNodeTokens(db)
 
-	
 	authSvc, err := auth.Init(db)
 	if err != nil {
 		panic("Auth module initialization failed: " + err.Error())
+	}
+	tokenSvc, err := mcptoken.Init(db)
+	if err != nil {
+		panic("MCP token table initialization failed: " + err.Error())
 	}
 
 	if os.Getenv("GIN_MODE") == "" {
@@ -155,65 +157,54 @@ func main() {
 	r.Use(gin.Recovery(), requestLogger())
 	_ = r.SetTrustedProxies(trustedProxies())
 
-	
 	authHandler := v1.NewAuthHandler(authSvc)
 	authHandler.RegisterPublic(r.Group("/api/v1/auth"))
 
-	
 	apiAuth := middleware.Auth(authSvc, "/api/v1/auth/login", "/api/v1/auth/logout")
 
 	api := r.Group("/api/v1", apiAuth, middleware.Authorize(), middleware.Audit())
 	authHandler.RegisterPrivate(api.Group("/auth"))
 
-	
 	assetGroup := api.Group("/assets")
 	assetHandler := InitAssetHandler(db)
 	assetHandler.RegisterRoutes(assetGroup)
 
-	
 	dashboardGroup := api.Group("/dashboard")
 	dashboardHandler := InitDashboardHandler(db)
 	dashboardHandler.RegisterRoutes(dashboardGroup)
 
-	
 	nodesGroup := api.Group("/nodes")
 	nodesHandler := v1.NewNodesHandler(db)
 	nodesHandler.RegisterRoutes(nodesGroup)
 
-	
 	projectsGroup := api.Group("/projects")
 	projectsHandler := v1.NewProjectHandler(db)
 	projectsHandler.RegisterRoutes(projectsGroup)
 
-	
 	tasksGroup := api.Group("/scan-tasks")
 	publisher := node.NewPublisher(db, data.JS())
 	tasksHandler := v1.NewTasksHandler(db, publisher)
 	tasksHandler.RegisterRoutes(tasksGroup)
 
-	
 	v1.NewMonitorHandler(db, publisher).RegisterRoutes(api)
 	v1.NewTemplatesHandler(db).RegisterRoutes(api.Group("/templates"))
 	v1.NewSchedulesHandler(db, publisher).RegisterRoutes(api.Group("/schedules"))
 	v1.NewDiffHandler(db).RegisterRoutes(api)
 	v1.NewWatchHandler(db).RegisterRoutes(api)
 	v1.NewUsersHandler(authSvc).RegisterRoutes(api.Group("/users"))
+	v1.NewMCPTokenHandler(tokenSvc).RegisterRoutes(api.Group("/mcp/tokens"))
 	schedule.StartRunner(db, publisher)
 	v1.StartWatchRunner(db)
 
-	
 	v1.NewReportHandler(db).RegisterRoutes(api)
 
-	
 	resultHandler := v1.NewResultHandler(db)
 	resultHandler.RegisterRoutes(api)
 
-	
 	aiGroup := api.Group("/ai")
 	aiHandler := v1.NewAIHandler(db)
 	aiHandler.RegisterRoutes(aiGroup)
 
-	
 	cloudGroup := api.Group("/cloud")
 	cloudHandler := v1.NewCloudHandler(db)
 	cloudHandler.RegisterRoutes(cloudGroup)
@@ -226,19 +217,19 @@ func main() {
 	v1.RegisterFscanOpts(api)
 	autoscaleHandler.Start()
 
-	
 	settingsGroup := api.Group("/settings")
 	settingsHandler := v1.NewSettingsHandler(db)
 	settingsHandler.RegisterRoutes(settingsGroup)
 
-	
 	compat := v1.NewCompatHandler(db, InitDashboardHandler(db), InitAssetHandler(db))
 	compat.RegisterRoutes(r.Group("/api", apiAuth, middleware.Authorize(), middleware.Audit()))
 
+	platformMCP := &naMCP.Platform{Auth: authSvc, Tokens: tokenSvc, API: r}
+	r.Any("/mcp", gin.WrapH(platformMCP.Handler()))
+	r.Any("/mcp/*filepath", gin.WrapH(platformMCP.Handler()))
+
 	port := config.Get().Server.Port
 
-	
-	
 	assetsFS, err := fs.Sub(frontendFS, "dict/assets")
 	if err != nil {
 		panic("Cannot load the assets files: " + err.Error())
@@ -249,7 +240,6 @@ func main() {
 		panic("Cannot load the assets files: " + err.Error())
 	}
 
-	
 	flagsFS, err := fs.Sub(frontendFS, "dict/flags")
 	if err != nil {
 		panic("Cannot load the flags files: " + err.Error())
@@ -258,10 +248,6 @@ func main() {
 	r.StaticFS("/img", http.FS(imgFS))
 	r.StaticFS("/flags", http.FS(flagsFS))
 
-	
-	
-	
-	
 	assetFileServer := http.FileServer(http.FS(assetsFS))
 	r.GET("/assets", func(c *gin.Context) { serveFrontendIndex(c, &frontendFS) })
 	r.GET("/assets/*filepath", func(c *gin.Context) {
@@ -278,7 +264,6 @@ func main() {
 		serveFrontendIndex(c, &frontendFS)
 	})
 
-	
 	r.GET("/", func(c *gin.Context) {
 		content, err := frontendFS.ReadFile("dict/index.html")
 		if err != nil {
@@ -289,17 +274,14 @@ func main() {
 		c.Data(200, "text/html; charset=utf-8", content)
 	})
 
-	
 	r.NoRoute(func(c *gin.Context) {
 		path := c.Request.URL.Path
 
-		
 		if strings.HasPrefix(path, "/api") {
 			c.JSON(404, gin.H{"error": "API endpoint not found"})
 			return
 		}
 
-		
 		content, err := frontendFS.ReadFile("dict/index.html")
 		if err != nil {
 			c.JSON(500, gin.H{"error": "Cannot read the frontend files"})
@@ -326,7 +308,7 @@ func requestLogger() gin.HandlerFunc {
 		c.Next()
 		p := c.Request.URL.Path
 		status := c.Writer.Status()
-		if strings.HasPrefix(p, "/api") || status >= 500 {
+		if strings.HasPrefix(p, "/api") || strings.HasPrefix(p, "/mcp") || status >= 500 {
 			log.Printf("[http] %d %s %s %s %s", status, c.Request.Method, p, time.Since(start).Round(time.Millisecond), c.ClientIP())
 		}
 	}

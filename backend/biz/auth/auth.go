@@ -269,6 +269,12 @@ func (s *Service) Login(clientKey, username, password string) (string, time.Time
 	return tok, exp, u, err
 }
 
+// IssueSession mints a short-lived console session JWT for the user.
+// Used for in-process API dispatch; the token is not logged.
+func (s *Service) IssueSession(u *User) (string, time.Time, error) {
+	return s.issue(u)
+}
+
 func (s *Service) issue(u *User) (string, time.Time, error) {
 	s.mu.RLock()
 	secret := s.secret

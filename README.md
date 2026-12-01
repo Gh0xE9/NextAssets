@@ -174,6 +174,7 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 - **Exposure monitoring**: periodically evaluate the known inventory for certificate expiry windows and watched / critical open ports, surface findings on the Exposure monitoring page, and alert through the same channels. Defaults avoid repeat spam; windows and port lists are configurable. No new public probes are sent
 - **Full exports**: server-side CSV / JSON of all matching assets (current filters), a report for selected assets, and a task- or project-level full export — not only the rows loaded in the table
 - **Multi-user RBAC**: administrator, read-only, and project-only roles. The existing `admin` account is kept and cannot be locked out. User management lives in Settings; APIs enforce the same permissions as the UI
+- **Official MCP interface**: AI clients can operate the platform over the Model Context Protocol (Streamable HTTP at `/mcp` on the same UI port, plus an optional stdio helper). Personal access tokens are issued in Settings, shown once, and can be revoked. The same RBAC as the console applies; tool results never include secrets
 
 ### Data & Visualization
 
@@ -512,6 +513,37 @@ From the same page, use **Scan selected** or **Scan all**, or open the new-task 
 **System Settings → Users and permissions** creates users with the **Administrator**, **Read-only** or **Project member** role. The existing `admin` account cannot be locked out or deleted from the UI.
 
 ![Users and permissions](./docs/images/capabilities/en-settings-users.png)
+
+### MCP interface
+
+An official [Model Context Protocol](https://modelcontextprotocol.io) endpoint is served at `/mcp` on the same port as the console (for example `http://127.0.0.1:18080/mcp`). It uses Streamable HTTP as defined by the MCP specification. Every call requires a personal access token in the `Authorization: Bearer` header. Tokens are created under **System Settings → MCP**, shown only once, stored as a hash, and can be revoked at any time.
+
+The token inherits the issuing account's role:
+
+- **Administrator**: the same operator actions as the console, including listing nodes, dispatching official cloud scanner nodes, creating and controlling scan tasks, and managing users and settings.
+- **Read-only**: list and get tools only. Cannot create, update, delete, start scans, provision or terminate nodes, or change settings or users. A read-only user may still issue and revoke their own MCP tokens.
+- **Project member**: the same scope as the console — only assigned projects and the actions already allowed there.
+
+Tool results never include Tencent or AWS secret keys, NATS tokens or seeds, user passwords, vendor FOFA / Hunter / Quake keys, or raw token values after they have been listed once. Settings tools report whether a secret is configured, not its value. First-run setup still does not overwrite an existing `.env`.
+
+Example Cursor or Claude Desktop remote config (replace the token with the value shown at creation):
+
+```json
+{
+  "mcpServers": {
+    "nextassets": {
+      "url": "http://127.0.0.1:18080/mcp",
+      "headers": {
+        "Authorization": "Bearer na_mcp_your_token"
+      }
+    }
+  }
+}
+```
+
+A stdio helper is built as `nextassets-mcp` (also `nextassets mcp-stdio`). Set `NEXTASSETS_URL` to the platform base URL and `NEXTASSETS_MCP_TOKEN` to the personal token. The helper only forwards official JSON-RPC messages; it does not bypass RBAC.
+
+Do not point MCP tools at targets you are not authorized to test, and do not use cloud-provision tools unless you intend to create billable instances.
 
 
 ### AWS asset source (EC2 / Elastic IP)

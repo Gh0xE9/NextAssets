@@ -33,6 +33,7 @@ import {
   ThunderboltOutlined,
   EllipsisOutlined,
   KeyOutlined,
+  ApiOutlined,
 } from "@ant-design/icons";
 import { api, reportError } from "../api";
 import { listProjectsV1, type CloudAccount, type DistProject } from "../api/dist";
@@ -40,6 +41,7 @@ import CloudAccountsPanel from "../components/CloudAccountsPanel";
 import { useAuth } from "../auth/AuthProvider";
 import ChangePasswordModal from "../components/ChangePasswordModal";
 import UsersPanel from "../components/UsersPanel";
+import MCPTokensPanel from "../components/MCPTokensPanel";
 import { usePerm } from "../hooks/usePerm";
 
 import { $t, $td } from "../i18n";
@@ -525,6 +527,20 @@ function PlatformSettingsPage() {
       ),
     },
     {
+      key: "mcp",
+      label: (
+        <Space>
+          <ApiOutlined />
+          <span>{$t("MCP 接口")}</span>
+        </Space>
+      ),
+      children: (
+        <div className="settings-pane">
+          <MCPTokensPanel />
+        </div>
+      ),
+    },
+    {
       key: "users",
       label: (
         <Space>
@@ -567,7 +583,7 @@ function PlatformSettingsPage() {
       : []),
   ];
 
-  const showSave = activeTab !== "security" && activeTab !== "users" && perm.canManageSettings;
+  const showSave = activeTab !== "security" && activeTab !== "users" && activeTab !== "mcp" && perm.canManageSettings;
 
   return (
     <div className="page-stack">
@@ -602,7 +618,7 @@ function PlatformSettingsPage() {
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : (
           <Form form={form} layout="vertical" requiredMark={false}>
-            <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
+            <Tabs className="settings-tabs" activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
             {showSave && (
               <Text type="secondary" className="settings-footnote">
                 {$t("保存会提交所有分组的配置;密钥类字段留空表示不修改。")}

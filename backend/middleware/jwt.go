@@ -47,6 +47,11 @@ func Auth(svc *auth.Service, public ...string) gin.HandlerFunc {
 			c.Next()
 			return
 		}
+		if u := auth.UserFromContext(c.Request.Context()); u != nil && u.Enabled {
+			auth.SetContext(c, u, &auth.Claims{Username: u.Username, UserID: u.ID, Role: u.Role, Version: u.TokenVersion})
+			c.Next()
+			return
+		}
 		tok, fromCookie := tokenFromRequest(c)
 		if tok == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Not signed in", "code": "unauthenticated"})
@@ -97,6 +102,13 @@ func Authorize() gin.HandlerFunc {
 		}
 		method := c.Request.Method
 
+		// Every signed-in user, including read-only, may manage their own
+		// MCP / personal access tokens. Handlers are scoped to the caller.
+		if strings.HasPrefix(path, "/api/v1/mcp/tokens") {
+			c.Next()
+			return
+		}
+
 		if strings.HasPrefix(path, "/api/v1/users") || strings.HasPrefix(path, "/api/users") {
 			if !u.IsAdmin() {
 				forbid(c, "Only administrators can manage users")
@@ -128,7 +140,9 @@ func isMutating(method, path string) bool {
 	switch path {
 	case "/api/v1/assets/query", "/api/v1/assets/export",
 		"/api/v1/auth/password", "/api/v1/auth/logout",
-		"/api/v1/diffs", "/api/v1/watch/evaluate":
+		"/api/v1/diffs", "/api/v1/watch/evaluate",
+		"/api/v1/passive/count", "/api/v1/passive/parse-targets",
+		"/api/v1/passive/assets/targets":
 		return false
 	}
 	if strings.HasSuffix(path, "/export") || strings.HasSuffix(path, "/report") || strings.HasSuffix(path, "/query") {

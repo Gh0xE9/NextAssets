@@ -574,7 +574,10 @@ body {
   }
 }
 
-/* Tabs inside a filling card should use the remaining height. */
+/* Tabs inside a filling card should use the remaining height.
+   Newer Ant Design uses .ant-tabs-content-active / -hidden (not only
+   .ant-tabs-tabpane). Never set display:flex on all .ant-tabs-content
+   or hidden panes stay visible and stack. */
 .page-fill-card > .ant-card-body > .ant-tabs,
 .page-stack > .ant-card:last-of-type > .ant-card-body > .ant-tabs {
   display: flex;
@@ -583,16 +586,24 @@ body {
   min-height: 0;
 }
 .page-fill-card .ant-tabs-content-holder,
-.page-fill-card .ant-tabs-content,
+.page-fill-card .ant-tabs-body-holder,
+.page-fill-card .ant-tabs-content-active,
 .page-fill-card .ant-tabs-tabpane-active,
 .page-stack > .ant-card:last-of-type .ant-tabs-content-holder,
-.page-stack > .ant-card:last-of-type .ant-tabs-content,
+.page-stack > .ant-card:last-of-type .ant-tabs-body-holder,
+.page-stack > .ant-card:last-of-type .ant-tabs-content-active,
 .page-stack > .ant-card:last-of-type .ant-tabs-tabpane-active {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
   height: 100%;
+}
+.page-fill-card .ant-tabs-content-hidden,
+.page-fill-card .ant-tabs-tabpane-hidden,
+.page-stack > .ant-card:last-of-type .ant-tabs-content-hidden,
+.page-stack > .ant-card:last-of-type .ant-tabs-tabpane-hidden {
+  display: none !important;
 }
 
 /* Create-task modal: the whole dialog fits the viewport; footer stays put. */
@@ -1607,4 +1618,15 @@ body {
 .stat-chips .anticon {
   font-size: 16px;
   line-height: 0 !important;
+}
+
+/* Keep every settings tab visible when English labels overflow a single row. */
+.settings-tabs > .ant-tabs-nav .ant-tabs-nav-wrap {
+  overflow: visible;
+}
+.settings-tabs > .ant-tabs-nav .ant-tabs-nav-list {
+  flex-wrap: wrap;
+}
+.settings-tabs > .ant-tabs-nav .ant-tabs-nav-operations {
+  display: none !important;
 }

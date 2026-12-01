@@ -19,11 +19,13 @@ COPY backend/ ./
 COPY --from=frontend /fe/dist /fe/dist
 RUN rm -rf dict && cp -r /fe/dist dict
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/nextassets .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/nextassets-mcp ./cmd/nextassets-mcp
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates tzdata font-wqy-zenhei && adduser -D -H -u 10001 nextassets
 WORKDIR /app
 COPY --from=backend /out/nextassets /app/nextassets
+COPY --from=backend /out/nextassets-mcp /app/nextassets-mcp
 ENV GIN_MODE=release NEXTASSETS_SERVER_HOST=0.0.0.0
 USER nextassets
 EXPOSE 8080

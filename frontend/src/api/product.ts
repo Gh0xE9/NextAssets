@@ -214,3 +214,24 @@ export function exportTask(taskId: number | string, format: "csv" | "json" | "xl
 export function exportProject(projectId: number | string, format: "csv" | "json" | "xlsx" | "pdf") {
   return downloadExport(`/api/v1/projects/${projectId}/export?format=${format}`, undefined, `project-${projectId}.${format}`);
 }
+
+export interface MCPToken {
+  id: number;
+  user_id: number;
+  name: string;
+  token_prefix: string;
+  expires_at?: string | null;
+  last_used_at?: string | null;
+  revoked: boolean;
+  created_at: string;
+}
+
+export interface CreatedMCPToken extends MCPToken {
+  token: string;
+}
+
+export const listMCPTokens = () =>
+  api.get<{ items: MCPToken[]; total: number }>("/api/v1/mcp/tokens");
+export const createMCPToken = (data: { name?: string; expires_in_days?: number }) =>
+  api.post<CreatedMCPToken>("/api/v1/mcp/tokens", data);
+export const revokeMCPToken = (id: number) => api.delete(`/api/v1/mcp/tokens/${id}`);
