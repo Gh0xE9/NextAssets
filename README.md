@@ -78,6 +78,24 @@ The task wizard gains a Nuclei engine checkbox and a subdomain brute-force switc
 ![Task wizard with Nuclei and subdomain options](./docs/images/capabilities/zh-task-wizard.png)
 
 
+
+Every finding lands in the Vulnerability Center, linked back to its asset.
+
+![Vulnerability Center](./docs/images/capabilities/zh-vuln-center.png)
+
+Third-party scan results go into the Asset Center through the import dialog.
+
+![Import scan results](./docs/images/capabilities/zh-import.png)
+
+Enterprise intel — ICP filings and equity graphs — lives on its own page.
+
+![Enterprise intel](./docs/images/capabilities/zh-intel.png)
+
+Scan logs stream back per event in the task detail.
+
+![Live scan logs](./docs/images/capabilities/zh-task-logs.png)
+
+
 ## Product lifecycle
 
 The diagram below is the current product loop: create a project, attach scanner nodes, dispatch a scan, control it (pause, resume from a checkpoint, retry), file the results, watch for changes, notify, and export. AWS sync is an optional way to add EC2 instances and Elastic IPs to the same inventory.
