@@ -229,7 +229,7 @@ func main() {
 	passiveGroup := api.Group("/passive")
 	v1.NewPassiveHandler(db, publisher).RegisterRoutes(passiveGroup)
 	v1.NewIntelHandler(db).RegisterRoutes(api.Group("/intel"))
-	v1.NewFingerprintHandler(db).RegisterRoutes(assetGroup)
+	v1.NewFingerprintHandler(db).RegisterRoutes(api)
 	v1.NewNucleiHandler(db).RegisterRoutes(api)
 	v1.NewImportHandler(db, publisher).RegisterRoutes(assetGroup)
 	v1.RegisterFscanOpts(api)

@@ -330,12 +330,15 @@ func (h *ImportHandler) Import(c *gin.Context) {
 	for _, it := range items {
 		rows = append(rows, node.ImportAsset{IP: it.IP, Domain: it.Domain, Port: it.Port, Source: format})
 	}
-	taskID, created, dup, err := node.RecordImportedAssets(h.db, name, req.ProjectID, format, rows)
+	taskID, created, dup, skipped, err := node.RecordImportedAssets(h.db, name, req.ProjectID, format, rows)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Import failed"})
 		return
 	}
-	resp := gin.H{"task_id": taskID, "parsed": len(items), "created": created, "duplicate": dup, "format": format, "warnings": warns}
+	resp := gin.H{"task_id": taskID, "parsed": len(items), "created": created, "duplicate": dup, "domain_only_skipped": skipped, "format": format, "warnings": warns}
+	if skipped > 0 {
+		resp["warnings"] = append(warns, fmt.Sprintf("%d domain-only rows were skipped: the asset center stores IP-backed assets; use the rescan to resolve them", skipped))
+	}
 
 	if req.Scan {
 		uniq := map[string]bool{}

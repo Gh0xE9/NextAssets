@@ -4,6 +4,7 @@ import (
 	"crypto/md5"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
@@ -29,10 +30,11 @@ func (a ImportAsset) Hash() string {
 
 // RecordImportedAssets stores imported results as a completed placeholder task
 // so the assets are project-scoped, listed in the task center, and visible to
-// project users with access to that project.
-func RecordImportedAssets(db *gorm.DB, name string, projectID *uint, source string, items []ImportAsset) (uint, int, int, error) {
+// project users with access to that project. Rows without an IP are skipped
+// (the assets table requires an inet IP); they are counted, not dropped silently.
+func RecordImportedAssets(db *gorm.DB, name string, projectID *uint, source string, items []ImportAsset) (taskID, created, dup, skipped uint, err error) {
 	if len(items) == 0 {
-		return 0, 0, 0, fmt.Errorf("no assets to import")
+		return 0, 0, 0, 0, fmt.Errorf("no assets to import")
 	}
 	now := time.Now()
 	task := ScanTask{
@@ -45,12 +47,21 @@ func RecordImportedAssets(db *gorm.DB, name string, projectID *uint, source stri
 	}
 	_ = db.Create(&task).Error
 
-	created, dup := 0, 0
+	created, dup = 0, 0
 	for _, it := range items {
+		if strings.TrimSpace(it.IP) == "" {
+			// Domain-only rows cannot be stored (the ip column is inet NOT NULL);
+			// they still participate in the rescan targets chosen by the caller.
+			skipped++
+			continue
+		}
 		ctxMap := map[string]any{"engine": "import", "source": source}
 		if it.Port > 0 {
 			ctxMap["port"] = it.Port
 			ctxMap["ports"] = []string{fmt.Sprintf("%d", it.Port)}
+		}
+		if it.Domain != "" {
+			ctxMap["domain"] = it.Domain
 		}
 		ctxJSON, _ := json.Marshal(ctxMap)
 		a := model.Asset{
@@ -76,8 +87,8 @@ func RecordImportedAssets(db *gorm.DB, name string, projectID *uint, source stri
 		recordIngestChanges(db, task.ID, nil, &a)
 		linkAssetTask(db, a.ID, task.ID)
 	}
-	task.ResultSummary = fmt.Sprintf("imported %d assets (%d duplicates skipped, source %s)", created, dup, source)
+	task.ResultSummary = fmt.Sprintf("imported %d assets (%d duplicates, %d domain-only skipped, source %s)", created, dup, skipped, source)
 	_ = db.Model(&task).Updates(map[string]any{"result_summary": task.ResultSummary}).Error
 	InvalidateDashboardCache()
-	return task.ID, created, dup, nil
+	return task.ID, created, dup, skipped, nil
 }
