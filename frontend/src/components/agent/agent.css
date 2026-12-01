@@ -1,0 +1,139 @@
+.agent-console {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.agent-sidebar {
+  flex: 0 0 248px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid #eef0f3;
+  background: #fafbfc;
+}
+.agent-sidebar-head {
+  padding: 12px;
+  border-bottom: 1px solid #eef0f3;
+}
+.agent-sidebar-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px;
+}
+.agent-conv {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #334155;
+  font-size: 13px;
+}
+.agent-conv:hover { background: #eef2f7; }
+.agent-conv.active { background: #e8efff; color: #1d4ed8; font-weight: 500; }
+.agent-conv-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-conv-del { opacity: 0; }
+.agent-conv:hover .agent-conv-del { opacity: 1; }
+.agent-main {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.agent-main-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid #eef0f3;
+}
+.agent-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  background: #f8fafc;
+}
+.agent-thread { max-width: 880px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.agent-msg { display: flex; }
+.agent-msg.user { justify-content: flex-end; }
+.agent-bubble {
+  max-width: 86%;
+  padding: 8px 12px;
+  border-radius: 6px;
+  line-height: 1.6;
+  font-size: 14px;
+  word-break: break-word;
+}
+.agent-msg.user .agent-bubble { background: #1d4ed8; color: #fff; white-space: pre-wrap; }
+.agent-msg.assistant .agent-bubble { background: #fff; border: 1px solid #e5e7eb; color: #0f172a; }
+.agent-bubble p { margin: 0 0 6px; }
+.agent-bubble p:last-child { margin-bottom: 0; }
+.agent-bubble pre { background: #f1f5f9; padding: 8px; border-radius: 6px; overflow: auto; }
+.agent-step {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13px;
+}
+.agent-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  cursor: pointer;
+  user-select: none;
+}
+.agent-step-tool { white-space: nowrap; flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #0f172a; }
+.agent-step-args { flex: 1 1 auto; min-width: 0; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.agent-step-body { border-top: 1px solid #eef0f3; padding: 8px 10px; color: #334155; }
+.agent-step-body pre { margin: 0; white-space: pre-wrap; word-break: break-all; font-size: 12px; background: #f8fafc; border-radius: 6px; padding: 6px 8px; }
+.agent-card {
+  border: 1px solid #c7d2fe;
+  background: #f5f7ff;
+  border-radius: 6px;
+  padding: 12px;
+  margin: 0 10px 10px;
+}
+.agent-card.danger { border-color: #fecaca; background: #fff7f7; }
+.agent-card-title { font-weight: 600; color: #0f172a; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.agent-composer {
+  flex: 0 0 auto;
+  border-top: 1px solid #eef0f3;
+  padding: 12px 16px;
+  background: #fff;
+}
+.agent-composer-inner { max-width: 880px; margin: 0 auto; display: flex; gap: 8px; align-items: flex-end; }
+.agent-empty { max-width: 720px; margin: 32px auto 0; text-align: center; }
+.agent-examples { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; margin-top: 16px; text-align: left; }
+.agent-example {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  background: #fff;
+  padding: 10px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #334155;
+  line-height: 1.5;
+}
+.agent-example:hover { border-color: #1d4ed8; color: #1d4ed8; }
+.agent-console.compact .agent-sidebar { display: none; }
+.agent-console.compact .agent-scroll { padding: 12px; }
+.agent-console.compact .agent-examples { grid-template-columns: 1fr; }
+@media (max-width: 860px) {
+  .agent-sidebar { display: none; }
+}

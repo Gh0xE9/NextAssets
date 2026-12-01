@@ -65,7 +65,6 @@ export interface DistScanTask {
   threads?: number;
   brute?: boolean;
   poc?: boolean;
-  poc?: boolean;
   screenshot?: boolean;
   dir_scan?: boolean;
   crawl?: boolean;
@@ -169,7 +168,6 @@ export interface CreateScanTaskParams {
   ports?: string;
   threads?: number;
   brute?: boolean;
-  poc?: boolean;
   poc?: boolean;
   screenshot?: boolean;
   dir_scan?: boolean;

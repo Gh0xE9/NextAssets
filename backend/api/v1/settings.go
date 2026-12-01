@@ -33,6 +33,10 @@ func publicSettings(db *gorm.DB) map[string]string {
 		}
 		if node.SecretKeys[k] {
 			v = node.MaskSecret(v)
+			// The model API key is never echoed, not even its last characters.
+			if k == "ai.api_key" && v != "" {
+				v = "********"
+			}
 		}
 		out[k] = v
 	}

@@ -174,6 +174,7 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 - **Exposure monitoring**: periodically evaluate the known inventory for certificate expiry windows and watched / critical open ports, surface findings on the Exposure monitoring page, and alert through the same channels. Defaults avoid repeat spam; windows and port lists are configurable. No new public probes are sent
 - **Full exports**: server-side CSV / JSON of all matching assets (current filters), a report for selected assets, and a task- or project-level full export — not only the rows loaded in the table
 - **Multi-user RBAC**: administrator, read-only, and project-only roles. The existing `admin` account is kept and cannot be locked out. User management lives in Settings; APIs enforce the same permissions as the UI
+- **AI assistant that operates the platform**: configure a function-calling model in Settings, then describe a job in chat; the assistant calls the same tools as MCP with your RBAC, asks you to confirm billable or destructive actions, collects credentials through a secure masked card that never reaches the model, and records every call in the AI audit log
 - **Official MCP interface**: AI clients can operate the platform over the Model Context Protocol (Streamable HTTP at `/mcp` on the same UI port, plus an optional stdio helper). Personal access tokens are issued in Settings, shown once, and can be revoked. The same RBAC as the console applies; tool results never include secrets
 
 ### Data & Visualization
@@ -514,6 +515,18 @@ From the same page, use **Scan selected** or **Scan all**, or open the new-task 
 **System Settings → Users and permissions** creates users with the **Administrator**, **Read-only** or **Project member** role. The existing `admin` account cannot be locked out or deleted from the UI.
 
 ![Users and permissions](./docs/images/capabilities/en-settings-users.png)
+
+### AI assistant
+
+The built-in **AI Assistant** page (`/assistant`, also a compact panel on the home page) turns a sentence such as "run a full scan of example.com and rescan weekly" or "connect Tencent Cloud and provision 2 nodes" into platform actions. The model plans the steps and calls tools through function calling; each call is shown in the chat as a collapsible step with a redacted argument summary and its status. Replies stream, chats are kept per user, and **Stop** cancels a run.
+
+- **Configure**: **System Settings → AI Assistant** — provider (OpenAI, DeepSeek, Ollama or any OpenAI-compatible endpoint), API Base, API key and a model that supports function calling. The key is encrypted at rest and never shown again. **Test connection** sends a fixed function-calling probe with no platform data. Without a model, the page explains how to set it up.
+- **Same tools and RBAC as MCP**: the assistant calls the MCP server's tool registry in-process, as the signed-in user. Read-only accounts only get look-up tools, project members stay in their projects, and the assistant never escalates.
+- **Confirmation**: billable actions (cloud provisioning, auto-scaling), destructive actions (delete, terminate, disable, batch), user/role/settings changes, and scans on targets the user did not write in the chat show a confirm card and run only after **Confirm**.
+- **Secure secret input**: when a step needs a Tencent/AWS key pair, a FOFA/Hunter/Quake key or a notification webhook, the assistant shows a masked input card. The value is written through the existing encrypted settings or cloud-account API and is never sent to the model provider, stored in chat history, logged, or shown again — the model only sees "configured". Secrets pasted into the chat are removed before they reach the model. MCP tokens are issued only in Settings.
+- **Audit**: **System Settings → AI audit** (administrators) lists every assistant tool call with user, tool, redacted arguments, gate, decision, result and time.
+
+Scan only assets you own or are authorized to test. The assistant does not provide exploit code or attack instructions.
 
 ### MCP interface
 

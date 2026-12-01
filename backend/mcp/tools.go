@@ -12,7 +12,29 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// ToolHandler is the in-process signature shared by the MCP server and the
+// in-product AI assistant. The request argument is unused by every handler
+// and may be nil when called in-process.
+type ToolHandler = mcpsdk.ToolHandlerFor[map[string]any, any]
+
+// ToolEntry is one tool in the shared registry.
+type ToolEntry struct {
+	Tool    *mcpsdk.Tool
+	Handler ToolHandler
+}
+
 func (p *Platform) registerTools(s *mcpsdk.Server, u *auth.User) {
+	for _, e := range p.ToolsFor(u) {
+		mcpsdk.AddTool(s, e.Tool, e.Handler)
+	}
+}
+
+// ToolsFor returns the tools visible to u after RBAC filtering. It is the
+// single tool registry used by the MCP endpoint, the stdio bridge and the
+// in-product AI assistant, so role checks and secret redaction live in one
+// place. Handlers must be called with a context carrying auth.WithUser(u).
+func (p *Platform) ToolsFor(u *auth.User) []ToolEntry {
+	var out []ToolEntry
 	add := func(readOnly, adminOnly, write bool, t *mcpsdk.Tool, fn func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error)) {
 		if adminOnly && !u.IsAdmin() {
 			return
@@ -23,7 +45,7 @@ func (p *Platform) registerTools(s *mcpsdk.Server, u *auth.User) {
 		if !readOnly && !write && !u.CanWrite() && !strings.HasPrefix(t.Name, "create_mcp_token") && !strings.HasPrefix(t.Name, "revoke_mcp_token") {
 			return
 		}
-		mcpsdk.AddTool(s, t, fn)
+		out = append(out, ToolEntry{Tool: t, Handler: fn})
 	}
 
 	// Identity
@@ -450,6 +472,10 @@ func (p *Platform) registerTools(s *mcpsdk.Server, u *auth.User) {
 		Name: "get_ai_status", Description: "Get whether the AI assistant is configured. The API key is never returned.",
 		Annotations: roAnn("Get AI status"),
 	}, p.getPath("/api/v1/ai/status", nil))
+	add(true, true, false, &mcpsdk.Tool{
+		Name: "list_ai_audit", Description: "List the AI assistant tool-call audit log (user, tool, redacted arguments, result, time). Administrator only. Optional limit, offset, username, and tool.",
+		Annotations: roAnn("List AI audit log"),
+	}, p.getPath("/api/v1/ai/agent/audit", []string{"limit", "offset", "username", "tool"}))
 	add(true, false, false, &mcpsdk.Tool{
 		Name: "parse_passive_targets", Description: "Parse target text into the same structure the Passive mapping page uses.",
 		Annotations: roAnn("Parse passive targets"),
@@ -461,14 +487,15 @@ func (p *Platform) registerTools(s *mcpsdk.Server, u *auth.User) {
 		Annotations: roAnn("List MCP tokens"),
 	}, p.getPath("/api/v1/mcp/tokens", nil))
 	// create/revoke registered even for read-only (write=false, readOnly=false special-cased)
-	mcpsdk.AddTool(s, &mcpsdk.Tool{
+	out = append(out, ToolEntry{Tool: &mcpsdk.Tool{
 		Name: "create_mcp_token", Description: "Create a personal MCP token for the current user. The raw token is returned only in this result and cannot be retrieved later. Optional name and expires_in_days.",
 		Annotations: wrAnn("Create MCP token", false),
-	}, p.createMCPToken)
-	mcpsdk.AddTool(s, &mcpsdk.Tool{
+	}, Handler: p.createMCPToken})
+	out = append(out, ToolEntry{Tool: &mcpsdk.Tool{
 		Name: "revoke_mcp_token", Description: "Revoke one of the current user's MCP tokens. Requires id.",
 		Annotations: wrAnn("Revoke MCP token", true),
-	}, p.deleteID("/api/v1/mcp/tokens"))
+	}, Handler: p.deleteID("/api/v1/mcp/tokens")})
+	return out
 }
 
 func (p *Platform) whoami(ctx context.Context, _ *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
@@ -912,7 +939,6 @@ func (p *Platform) disableNode(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 	}
 	return p.toolFromAPI(ctx, httpMethodPost, fmt.Sprintf("/api/v1/nodes/%d/disable", id), nil, true)
 }
-
 
 func (p *Platform) postAutoscalePolicy(ctx context.Context, _ *mcpsdk.CallToolRequest, in map[string]any) (*mcpsdk.CallToolResult, any, error) {
 	return p.toolFromAPI(ctx, httpMethodPut, "/api/v1/autoscale/policy", in, false)

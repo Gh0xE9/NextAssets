@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/agent"
 	"github.com/Gh0xE9/NextAssets/backend/api/v1"
 	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
@@ -226,6 +227,10 @@ func main() {
 	compat.RegisterRoutes(r.Group("/api", apiAuth, middleware.Authorize(), middleware.Audit()))
 
 	platformMCP := &naMCP.Platform{Auth: authSvc, Tokens: tokenSvc, API: r}
+	if err := agent.Ensure(db); err != nil {
+		panic("AI assistant table initialization failed: " + err.Error())
+	}
+	agent.NewHandler(db, platformMCP, v1.ValidateAIBase).RegisterRoutes(api.Group("/ai/agent"))
 	r.Any("/mcp", gin.WrapH(platformMCP.Handler()))
 	r.Any("/mcp/*filepath", gin.WrapH(platformMCP.Handler()))
 

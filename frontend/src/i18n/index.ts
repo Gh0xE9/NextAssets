@@ -1,5 +1,9 @@
 import enDict from "./en.json";
-import serverPairs from "./server.json";
+import enAgent from "./en.agent.json";
+import serverPairsBase from "./server.json";
+import serverPairsAgent from "./server.agent.json";
+
+const serverPairs = [...(serverPairsBase as [string, string][]), ...(serverPairsAgent as [string, string][])];
 
 export type Lang = "zh" | "en";
 const STORAGE_KEY = "nextassets.lang";
@@ -27,7 +31,7 @@ export function setLang(l: Lang) {
   window.location.reload();
 }
 
-const EN = enDict as Record<string, string>;
+const EN = { ...(enAgent as Record<string, string>), ...(enDict as Record<string, string>) };
 
 function fill(s: string, args: unknown[]) {
   return args.length ? s.replace(/\{(\d+)\}/g, (m, i) => (Number(i) < args.length ? String(args[Number(i)] ?? "") : m)) : s;

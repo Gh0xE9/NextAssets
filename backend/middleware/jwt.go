@@ -142,7 +142,12 @@ func isMutating(method, path string) bool {
 		"/api/v1/auth/password", "/api/v1/auth/logout",
 		"/api/v1/diffs", "/api/v1/watch/evaluate",
 		"/api/v1/passive/count", "/api/v1/passive/parse-targets",
-		"/api/v1/passive/assets/targets":
+		"/api/v1/passive/assets/targets",
+		// The assistant endpoints only relay chat; every tool call inside is
+		// authorized again as the same user by the shared tool registry.
+		"/api/v1/ai/agent/chat", "/api/v1/ai/agent/actions/:key",
+		"/api/v1/ai/agent/sessions", "/api/v1/ai/agent/sessions/:key",
+		"/api/v1/ai/chat", "/api/v1/ai/chat/sessions", "/api/v1/ai/chat/sessions/:key":
 		return false
 	}
 	if strings.HasSuffix(path, "/export") || strings.HasSuffix(path, "/report") || strings.HasSuffix(path, "/query") {
@@ -161,6 +166,8 @@ func isAdminWritePath(path, method string) bool {
 		"/api/v1/autoscale",
 		"/api/v1/nodes",
 		"/api/v1/notify/test",
+		"/api/v1/ai/test",
+		"/api/v1/ai/agent/test",
 	}
 	for _, p := range prefixes {
 		if path == p || strings.HasPrefix(path, p+"/") {

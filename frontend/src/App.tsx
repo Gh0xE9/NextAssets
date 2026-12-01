@@ -33,6 +33,7 @@ import {
   UserOutlined,
   LogoutOutlined,
   KeyOutlined,
+  RobotOutlined,
 } from "@ant-design/icons";
 import { $t } from "./i18n";
 import "./styles.css";
@@ -53,6 +54,7 @@ const TaskDetailPage = lazy(() => import("./pages/TaskDetailPage"));
 const SchedulesPage = lazy(() => import("./pages/SchedulesPage"));
 const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
 const VulnCenterPage = lazy(() => import("./pages/VulnCenterPage"));
+const AssistantPage = lazy(() => import("./pages/AssistantPage"));
 
 function App() {
   const screens = Grid.useBreakpoint();
@@ -92,6 +94,8 @@ function App() {
       ? "/passive"
       : location.pathname.startsWith("/about")
       ? "/about"
+      : location.pathname.startsWith("/assistant")
+      ? "/assistant"
       : location.pathname.startsWith("/settings") ||
         location.pathname.startsWith("/agent")
       ? "/settings"
@@ -100,6 +104,7 @@ function App() {
   const standaloneItems = useMemo(
     () => [
       { key: "/", icon: <HomeOutlined />, text: $t("首页") },
+      { key: "/assistant", icon: <RobotOutlined />, text: $t("AI 助手") },
       { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: $t("任务中心") },
       { key: "/vulns", icon: <BugOutlined />, text: $t("漏洞中心") },
       { key: "/schedules", icon: <ClockCircleOutlined />, text: $t("扫描策略") },
@@ -285,6 +290,7 @@ function App() {
                 <Route path="/scan-tasks" element={<ScanTaskPage />} />
                 <Route path="/passive" element={<PassiveMappingPage />} />
                 <Route path="/settings" element={<PlatformSettingsPage />} />
+                <Route path="/assistant" element={<AssistantPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route
                   path="/agent"

@@ -1,0 +1,254 @@
+[
+ [
+  "AI 正在处理这个对话,请稍候",
+  "the assistant is still working on this conversation"
+ ],
+ [
+  "请先处理对话中待确认的卡片",
+  "answer the pending card in this conversation first"
+ ],
+ [
+  "这张卡片已经处理过了",
+  "this card was already answered"
+ ],
+ [
+  "只有管理员可以查看 AI 审计日志",
+  "Only administrators can review the AI audit log"
+ ],
+ [
+  "只有管理员可以测试模型连接",
+  "Only administrators can test the model connection"
+ ],
+ [
+  "连接成功,耗时 %d ms,模型可以调用工具",
+  "Connected in %d ms; function calling accepted"
+ ],
+ [
+  "连接成功,耗时 %d ms,但模型没有调用探测工具,用这个模型执行操作可能不稳定",
+  "Connected in %d ms; the model replied without calling the probe tool, so tool use may be unreliable with this model"
+ ],
+ [
+  "模型接口返回 HTTP %d(API Key 无效或没有权限)",
+  "the model API returned HTTP %d (the API key is invalid or lacks permission)"
+ ],
+ [
+  "模型接口返回 HTTP %d(请检查 API Base 和模型名称)",
+  "the model API returned HTTP %d (check the API Base and model name)"
+ ],
+ [
+  "模型接口返回 HTTP %d(触发限流或额度用尽)",
+  "the model API returned HTTP %d (rate limited or quota exhausted)"
+ ],
+ [
+  "模型接口返回 HTTP %d(该模型可能不支持函数调用)",
+  "the model API returned HTTP %d (the model may not support function calling)"
+ ],
+ [
+  "模型接口返回 HTTP %d",
+  "the model API returned HTTP %d"
+ ],
+ [
+  "无法连接模型 API Base",
+  "cannot reach the model API Base"
+ ],
+ [
+  "模型接口返回了无法解析的内容",
+  "the model API returned an unreadable response"
+ ],
+ [
+  "缺少字段 %s",
+  "missing field %s"
+ ],
+ [
+  "当前账号无权保存这些凭据",
+  "your account cannot store these credentials"
+ ],
+ [
+  "当前账号无权执行",
+  "not permitted for this account"
+ ],
+ [
+  "已拒绝模型传入的密钥",
+  "secret values refused"
+ ],
+ [
+  "参数格式错误",
+  "invalid arguments"
+ ],
+ [
+  "输入的消息过长",
+  "The message is too long"
+ ],
+ [
+  "卡片不存在",
+  "Card not found"
+ ],
+ [
+  "单轮工具步数必须在 1 到 30 之间",
+  "Assistant steps per turn must be between 1 and 30"
+ ],
+ [
+  "不支持的模型服务商",
+  "Unsupported AI provider"
+ ],
+ [
+  "%d 条",
+  "%d item(s)"
+ ],
+ [
+  "已配置",
+  "configured"
+ ],
+ [
+  "用户已拒绝",
+  "user declined"
+ ],
+ [
+  "用户已取消",
+  "user cancelled"
+ ],
+ [
+  "等待用户确认",
+  "waiting for user confirmation"
+ ],
+ [
+  "等待安全输入",
+  "waiting for secure input"
+ ],
+ [
+  "该角色无此工具",
+  "tool not available for this role"
+ ],
+ [
+  "模型在参数中传入了密钥",
+  "secret values in model arguments"
+ ],
+ [
+  "下发云节点",
+  "Provision cloud nodes"
+ ],
+ [
+  "终止云节点",
+  "Terminate cloud nodes"
+ ],
+ [
+  "创建扫描任务",
+  "Create scan task"
+ ],
+ [
+  "列出项目",
+  "List projects"
+ ],
+ [
+  "获取项目",
+  "Get project"
+ ],
+ [
+  "创建项目",
+  "Create project"
+ ],
+ [
+  "删除项目",
+  "Delete project"
+ ],
+ [
+  "删除扫描任务",
+  "Delete scan task"
+ ],
+ [
+  "批量操作扫描任务",
+  "Batch scan tasks"
+ ],
+ [
+  "列出扫描任务",
+  "List scan tasks"
+ ],
+ [
+  "获取扫描任务",
+  "Get scan task"
+ ],
+ [
+  "控制扫描任务",
+  "Control scan task"
+ ],
+ [
+  "创建定时策略",
+  "Create schedule"
+ ],
+ [
+  "列出节点",
+  "List nodes"
+ ],
+ [
+  "删除节点",
+  "Delete node"
+ ],
+ [
+  "停用节点",
+  "Disable node"
+ ],
+ [
+  "启用节点",
+  "Enable node"
+ ],
+ [
+  "创建云账号",
+  "Create cloud account"
+ ],
+ [
+  "更新云账号",
+  "Update cloud account"
+ ],
+ [
+  "删除云账号",
+  "Delete cloud account"
+ ],
+ [
+  "列出云账号",
+  "List cloud accounts"
+ ],
+ [
+  "更新自动伸缩策略",
+  "Update autoscale policy"
+ ],
+ [
+  "更新系统设置",
+  "Update settings"
+ ],
+ [
+  "获取系统设置",
+  "Get settings"
+ ],
+ [
+  "创建用户",
+  "Create user"
+ ],
+ [
+  "更新用户",
+  "Update user"
+ ],
+ [
+  "删除用户",
+  "Delete user"
+ ],
+ [
+  "搜索资产",
+  "Search assets"
+ ],
+ [
+  "删除资产",
+  "Delete asset"
+ ],
+ [
+  "列出漏洞",
+  "List vulnerabilities"
+ ],
+ [
+  "获取总览",
+  "Get overview"
+ ],
+ [
+  "我是谁",
+  "Who am I"
+ ]
+]

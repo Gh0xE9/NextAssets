@@ -34,7 +34,10 @@ import {
   EllipsisOutlined,
   KeyOutlined,
   ApiOutlined,
+  AuditOutlined,
 } from "@ant-design/icons";
+import { Link } from "react-router-dom";
+import AIAuditPanel from "../components/agent/AIAuditPanel";
 import { api, reportError } from "../api";
 import { listProjectsV1, type CloudAccount, type DistProject } from "../api/dist";
 import CloudAccountsPanel from "../components/CloudAccountsPanel";
@@ -93,9 +96,23 @@ const FIELD_DEFS: FieldDef[] = [
   },
   
   { key: "ai.enabled", label: $t("启用 AI 助手"), group: "ai", type: "switch", extra: $t("开启后 AI 助手将调用下方配置的模型") },
+  {
+    key: "ai.provider",
+    label: $t("模型服务商"),
+    group: "ai",
+    type: "select",
+    options: [
+      { value: "openai_compatible", label: $t("OpenAI 兼容接口(自定义)") },
+      { value: "openai", label: "OpenAI" },
+      { value: "deepseek", label: "DeepSeek" },
+      { value: "ollama", label: $t("Ollama(本机)") },
+    ],
+    extra: $t("均使用 OpenAI Chat Completions 协议,模型需支持函数调用(tools)"),
+  },
   { key: "ai.api_base", label: "API Base", group: "ai", placeholder: "https://api.openai.com/v1", extra: $t("OpenAI 兼容接口地址(含 /v1),必须为 https;本机模型可用 http://localhost") },
-  { key: "ai.api_key", label: "API Key", group: "ai", type: "secret", placeholder: "sk-..." },
+  { key: "ai.api_key", label: "API Key", group: "ai", type: "secret", placeholder: "sk-...", extra: $t("加密存储,保存后不再显示") },
   { key: "ai.model", label: $t("模型"), group: "ai", placeholder: "gpt-4o-mini" },
+  { key: "ai.max_steps", label: $t("单轮最多工具步数"), group: "ai", type: "number", placeholder: "12", min: 1, max: 30, extra: $t("AI 在一次回复中最多连续调用的工具次数") },
   
   { key: "scan.default_ports", label: $t("默认端口"), group: "scan", placeholder: $t("留空使用内置 Web 端口集"), extra: $t("新建任务时的默认端口,例如 80,443,8000-9000") },
   { key: "scan.default_threads", label: $t("默认并发线程"), group: "scan", type: "number", placeholder: "200", min: 1, max: 2000 },
@@ -158,11 +175,18 @@ const GROUP_META: Record<string, { label: string; icon: ReactNode; desc: string 
   aws: { label: "AWS", icon: <CloudOutlined />, desc: $t("保存一个或多个 AWS 账号,用于开通扫描节点,或只读同步 EC2 实例与弹性 IP 到资产中心。凭证按密钥加密存储,接口不回显。") },
   cloud: { label: $t("云节点"), icon: <CloudServerOutlined />, desc: $t("保存一个或多个腾讯云账号,并设置开通节点时的默认规格。在「分布式节点」页选择要用的账号进行下发。") },
   scanner: { label: $t("扫描节点"), icon: <SettingOutlined />, desc: $t("扫描节点镜像与接入地址,用于生成节点部署命令。") },
-  ai: { label: $t("AI 助手"), icon: <RobotOutlined />, desc: $t("接入 OpenAI 兼容的大模型接口。") },
+  ai: { label: $t("AI 助手"), icon: <RobotOutlined />, desc: $t("接入支持函数调用的大模型后,AI 助手可以按你的权限直接操作平台:创建项目和扫描任务、配置定时复扫、接入云账号和下发节点等。计费或删除类操作会先请你确认,密钥通过安全输入卡片提交,不会发送给模型。") },
   notify: { label: $t("通知"), icon: <BellOutlined />, desc: $t("把任务、节点、风险和监测事件推送到钉钉、飞书、企业微信或通用 Webhook。已配置的渠道可以单独测试。Webhook 地址含令牌,按密钥加密存储。") },
   scan: { label: $t("默认扫描参数"), icon: <ThunderboltOutlined />, desc: $t("新建任务向导会以这些值作为初始参数。") },
   recon: { label: $t("被动测绘"), icon: <CloudDownloadOutlined />, desc: $t("配置 FOFA / Hunter / Quake 官方 API 凭证，用于被动测绘拉取。密钥加密存储，接口不回显。") },
   watch: { label: $t("暴露监测"), icon: <SafetyCertificateOutlined />, desc: $t("检查已知资产的证书到期时间和受监视的开放端口。评估结果在「暴露监测」页查看，告警走通知渠道。") },
+};
+
+// Base URL and model defaults from each vendor's OpenAI-compatible API docs.
+const AI_PRESETS: Record<string, { base: string; model: string }> = {
+  openai: { base: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  deepseek: { base: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+  ollama: { base: "http://localhost:11434/v1", model: "qwen2.5:7b" },
 };
 
 const GROUP_KEYS = ["scan", "recon", "notify", "watch", "scanner", "cloud", "aws", "ai"];
@@ -197,7 +221,7 @@ function PlatformSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState("scan");
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "scan");
   const [pwOpen, setPwOpen] = useState(false);
   const { session } = useAuth();
   const perm = usePerm();
@@ -283,7 +307,7 @@ function PlatformSettingsPage() {
   const testAI = async () => {
     try {
       setTestingAI(true);
-      const res = await api.post<{ success: boolean; message: string }>("/api/v1/ai/test");
+      const res = await api.post<{ success: boolean; message: string }>("/api/v1/ai/agent/test", undefined, { timeout: 40000 });
       if (res.data.success) message.success($td(res.data.message));
       else message.error($td(res.data.message));
     } catch (err) {
@@ -481,8 +505,11 @@ function PlatformSettingsPage() {
               <Button onClick={() => void testAI()} loading={testingAI}>
                 {$t("测试连接")}
               </Button>
+              <Link to="/assistant">
+                <Button type="link" icon={<RobotOutlined />}>{$t("打开 AI 助手")}</Button>
+              </Link>
               <Text type="secondary" className="settings-actions-hint">
-                {$t("使用已保存的配置发送一次最小请求")}
+                {$t("使用已保存的配置发送一次带函数调用的探测请求,不包含平台数据")}
               </Text>
             </div>
           )}
@@ -515,7 +542,7 @@ function PlatformSettingsPage() {
             <Col xs={24} lg={12}>
               <Card size="small" title={$t("安全说明")}>
                 <ul className="settings-notes">
-                  <li>{$t("云凭证与 AI Key 只写不读,页面仅显示末 4 位。")}</li>
+                  <li>{$t("云凭证只写不读,页面仅显示末 4 位;AI Key 保存后完全不回显。")}</li>
                   <li>{$t("设置环境变量 NEXTASSETS_SECRET_KEY 后,密钥在数据库中加密存储。")}</li>
                   <li>{$t("扫描节点 Token 只在创建或重置时显示一次,平台只保存哈希。")}</li>
                   <li>{$t("节点上报的结果与心跳均需签名校验,非任务所属节点的结果会被丢弃。")}</li>
@@ -540,6 +567,24 @@ function PlatformSettingsPage() {
         </div>
       ),
     },
+    ...(perm.isAdmin
+      ? [
+          {
+            key: "ai-audit",
+            label: (
+              <Space>
+                <AuditOutlined />
+                <span>{$t("AI 审计")}</span>
+              </Space>
+            ),
+            children: (
+              <div className="settings-pane">
+                <AIAuditPanel />
+              </div>
+            ),
+          },
+        ]
+      : []),
     {
       key: "users",
       label: (
@@ -583,7 +628,7 @@ function PlatformSettingsPage() {
       : []),
   ];
 
-  const showSave = activeTab !== "security" && activeTab !== "users" && activeTab !== "mcp" && perm.canManageSettings;
+  const showSave = activeTab !== "security" && activeTab !== "users" && activeTab !== "mcp" && activeTab !== "ai-audit" && perm.canManageSettings;
 
   return (
     <div className="page-stack">
@@ -617,7 +662,16 @@ function PlatformSettingsPage() {
         ) : loading && Object.keys(settings).length === 0 ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : (
-          <Form form={form} layout="vertical" requiredMark={false}>
+          <Form
+            form={form}
+            layout="vertical"
+            requiredMark={false}
+            onValuesChange={(changed: Record<string, unknown>) => {
+              const p = changed["ai.provider"];
+              const preset = typeof p === "string" ? AI_PRESETS[p] : undefined;
+              if (preset) form.setFieldsValue({ "ai.api_base": preset.base, "ai.model": preset.model });
+            }}
+          >
             <Tabs className="settings-tabs" activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
             {showSave && (
               <Text type="secondary" className="settings-footnote">

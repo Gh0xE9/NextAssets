@@ -120,3 +120,8 @@ func ContainsSecretString(raw string, secrets ...string) bool {
 	}
 	return false
 }
+
+// IsSecretKey reports whether a JSON or settings key names secret material.
+// The AI assistant uses it to keep raw secrets out of model-authored tool
+// arguments; MCP results use the same rule for redaction.
+func IsSecretKey(key string) bool { return secretName(key) }

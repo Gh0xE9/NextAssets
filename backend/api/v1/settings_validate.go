@@ -86,6 +86,16 @@ func validateSetting(k, v string) string {
 		if err := ValidateAIBase(v); err != nil {
 			return err.Error()
 		}
+	case "ai.provider":
+		switch v {
+		case "", "openai_compatible", "openai", "deepseek", "ollama", "custom":
+		default:
+			return "Unsupported AI provider"
+		}
+	case "ai.max_steps":
+		if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 30 {
+			return "Assistant steps per turn must be between 1 and 30"
+		}
 	case "ai.model":
 		if v != "" && !modelRe.MatchString(v) {
 			return "The model name contains invalid characters"

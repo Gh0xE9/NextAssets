@@ -16,7 +16,7 @@ type SystemSetting struct {
 func (SystemSetting) TableName() string { return "system_settings" }
 
 var settingDefaults = map[string]string{
-	
+
 	"cloud.secret_id":         "",
 	"cloud.secret_key":        "",
 	"cloud.region":            "ap-guangzhou",
@@ -24,35 +24,37 @@ var settingDefaults = map[string]string{
 	"cloud.image_id":          "",
 	"cloud.vpc_id":            "",
 	"cloud.security_group_id": "",
-	
+
 	"scanner.image":            "nextassets-scanner:latest",
 	"scanner.image_url":        "",
 	"platform.public_nats_url": "",
-	
-	"ai.enabled":  "false",
-	"ai.api_base": "https://api.openai.com/v1",
-	"ai.api_key":  "",
-	"ai.model":    "gpt-4o-mini",
-	
+
+	"ai.enabled":   "false",
+	"ai.api_base":  "https://api.openai.com/v1",
+	"ai.api_key":   "",
+	"ai.model":     "gpt-4o-mini",
+	"ai.provider":  "openai_compatible",
+	"ai.max_steps": "12",
+
 	"scan.default_ports":      "",
 	"scan.default_threads":    "200",
 	"scan.default_timeout":    "3600",
 	"scan.default_screenshot": "false",
-	
+
 	"scan.retry_max":         "2",
 	"scan.retry_backoff_sec": "30",
 	"scan.auto_resume":       "true",
-	
+
 	"notify.enabled": "false",
 	"notify.events":  "new_port,offline,title_change,online,task_completed,task_failed,node_offline,new_vuln,cert_expiry,critical_port",
 	"notify.lang":    "zh",
 
-	"watch.enabled":               "true",
-	"watch.interval_min":          "60",
-	"watch.cert_windows":          "30,14,7",
-	"watch.critical_ports":        "21,22,23,25,110,143,445,1433,1521,2049,2375,2376,3306,3389,5432,5900,6379,9200,11211,27017",
-	"watch.alert_cooldown_hours":  "24",
-	
+	"watch.enabled":              "true",
+	"watch.interval_min":         "60",
+	"watch.cert_windows":         "30,14,7",
+	"watch.critical_ports":       "21,22,23,25,110,143,445,1433,1521,2049,2375,2376,3306,3389,5432,5900,6379,9200,11211,27017",
+	"watch.alert_cooldown_hours": "24",
+
 	"aws.access_key_id":       "",
 	"aws.secret_access_key":   "",
 	"aws.regions":             "us-east-1",
