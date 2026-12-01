@@ -74,6 +74,24 @@ NextAssets 是一個面向網絡安全從業者與互聯網情報分析人員的
 ![任务向导](./docs/images/capabilities/zh-task-wizard.png)
 
 
+
+全部命中進入漏洞中心，並自動關聯到資產。
+
+![漏洞中心](./docs/images/capabilities/zh-vuln-center.png)
+
+第三方掃描結果透過「匯入結果」對話方塊進入資產中心。
+
+![匯入掃描結果](./docs/images/capabilities/zh-import.png)
+
+ICP 備案與股權穿透在獨立的「企業情報」頁。
+
+![企業情報](./docs/images/capabilities/zh-intel.png)
+
+任務詳情逐條回傳即時掃描日誌。
+
+![即時掃描日誌](./docs/images/capabilities/zh-task-logs.png)
+
+
 ## 功能特性
 
 ### 掃描引擎
