@@ -34,9 +34,9 @@ type ScanTask struct {
 	ID            uint       `json:"id" gorm:"primaryKey;autoIncrement;column:id"`
 	Name          string     `json:"name" gorm:"size:200;column:name"`
 	NodeID        *uint      `json:"node_id" gorm:"column:node_id;comment:null=自动分配第一个在线节点"`
-	Engine        string     `json:"engine" gorm:"size:32;default:'nextassets';column:engine;comment:nextassets/fscan"`
+	Engine        string     `json:"engine" gorm:"size:64;default:'nextassets';column:engine;comment:comma-separated: nextassets,fscan"`
 	Targets       string     `json:"targets" gorm:"type:text;column:targets;comment:JSON数组字符串"`
-	Params        string     `json:"params" gorm:"type:text;column:params;comment:JSON:ports,threads,brute,tags,screenshot,timeout_sec,engine,fscan_opts"`
+	Params        string     `json:"params" gorm:"type:text;column:params;comment:JSON:ports,threads,brute,tags,screenshot,timeout_sec,engine,engines,fscan_opts"`
 	ProjectID     *uint      `json:"project_id" gorm:"column:project_id;comment:所属项目，删除项目后保留原值（无外键约束）"`
 	Status        string     `json:"status" gorm:"size:20;default:'pending';column:status;comment:pending/dispatched/running/pausing/paused/interrupted/retry_wait/completed/failed/cancelled"`
 	Progress      int        `json:"progress" gorm:"default:0;column:progress"`
@@ -100,5 +100,6 @@ type TaskParams struct {
 	Crawl      bool              `json:"crawl,omitempty"`
 	TimeoutSec int               `json:"timeout_sec,omitempty"`
 	Engine     string            `json:"engine,omitempty"`
+	Engines    []string          `json:"engines,omitempty"`
 	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
 }

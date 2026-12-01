@@ -21,7 +21,7 @@ const (
 	version                   = "1.2.0"
 	heartbeatInterval         = 15 * time.Second
 	defaultTaskTimeout        = 24 * time.Hour
-	defaultMaxConcurrentTasks = 4 
+	defaultMaxConcurrentTasks = 4
 )
 
 type Task struct {
@@ -33,25 +33,26 @@ type Task struct {
 	Brute      bool     `json:"brute"`
 	Tags       []string `json:"tags"`
 	Screenshot bool     `json:"screenshot"`
-	DirScan    bool     `json:"dir_scan,omitempty"` 
-	Crawl      bool     `json:"crawl,omitempty"`    
-	Attempt    int      `json:"attempt,omitempty"`  
-	Skip       []string `json:"skip,omitempty"`     
+	DirScan    bool     `json:"dir_scan,omitempty"`
+	Crawl      bool     `json:"crawl,omitempty"`
+	Attempt    int      `json:"attempt,omitempty"`
+	Skip       []string `json:"skip,omitempty"`
 
-	skipped    int            
+	skipped    int
 	TimeoutSec int            `json:"timeout_sec"`
-	Engine     string         `json:"engine,omitempty"`     
-	FscanOpts  map[string]any `json:"fscan_opts,omitempty"` 
+	Engine     string         `json:"engine,omitempty"`
+	Engines    []string       `json:"engines,omitempty"`
+	FscanOpts  map[string]any `json:"fscan_opts,omitempty"`
 }
 
 type Envelope struct {
-	Type    string          `json:"type"` 
+	Type    string          `json:"type"`
 	TaskID  int64           `json:"task_id"`
 	NodeID  int64           `json:"node_id"`
 	Attempt int             `json:"attempt,omitempty"`
 	Ts      string          `json:"ts"`
 	Data    json.RawMessage `json:"data"`
-	Sig     string          `json:"sig"` 
+	Sig     string          `json:"sig"`
 }
 
 type Heartbeat struct {
@@ -62,7 +63,7 @@ type Heartbeat struct {
 	ActiveTasks int      `json:"active_tasks"`
 	MaxTasks    int      `json:"max_tasks"`
 	Engines     string   `json:"engines"`
-	Tasks       []string `json:"tasks,omitempty"` 
+	Tasks       []string `json:"tasks,omitempty"`
 	Ts          string   `json:"ts"`
 	Sig         string   `json:"sig"`
 }
@@ -80,7 +81,6 @@ type Agent struct {
 
 	activeTasks atomic.Int64
 
-	
 	cancelMu    sync.Mutex
 	cancelledMu sync.RWMutex
 	cancelled   map[uint64]int
@@ -119,7 +119,6 @@ func Run() error {
 		url = "nats://127.0.0.1:4222"
 	}
 
-	
 	opts := []nats.Option{
 		nats.MaxReconnects(-1),
 		nats.ReconnectWait(2 * time.Second),
@@ -128,11 +127,7 @@ func Run() error {
 			log.Printf("[agent] NATS reconnecting: %v", e)
 		}),
 	}
-	
-	
-	
-	
-	
+
 	opts = append(opts, nats.CustomInboxPrefix(fmt.Sprintf("_INBOX_node%d", a.nodeID)), nats.Name(fmt.Sprintf("scanner-node-%d", a.nodeID)))
 	if token := os.Getenv("NEXTASSETS_NATS_TOKEN"); token != "" {
 		opts = append(opts, nats.Token(token))
@@ -164,8 +159,6 @@ func Run() error {
 	}
 	a.js = js
 
-	
-	
 	if _, err := a.nc.Subscribe(fmt.Sprintf("scan.cancel.%d.*", a.nodeID), func(m *nats.Msg) {
 		parts := strings.Split(m.Subject, ".")
 		if len(parts) != 4 {
@@ -203,11 +196,9 @@ func Run() error {
 		return fmt.Errorf("failed to subscribe to the cancel subject: %w", err)
 	}
 
-	
 	taskSubj := fmt.Sprintf("scan.tasks.%d", a.nodeID)
 	durable := fmt.Sprintf("scanner-node-%d", a.nodeID)
-	
-	
+
 	if err := js.DeleteConsumer("SCAN_TASKS", durable); err == nil {
 		log.Printf("[agent] recreated durable consumer %s (unfinished tasks will be redelivered)", durable)
 	}
@@ -220,7 +211,7 @@ func Run() error {
 	a.maxTasks = maxTasks
 	sem := make(chan struct{}, maxTasks)
 	if _, err := js.Subscribe(taskSubj, func(m *nats.Msg) {
-		
+
 		var probe struct {
 			TaskID  uint64 `json:"task_id"`
 			Attempt int    `json:"attempt"`
@@ -236,8 +227,7 @@ func Run() error {
 			}
 			log.Printf("[agent] received task %d (waiting for a free slot)", probe.TaskID)
 		}
-		
-		
+
 		acquired := false
 		for !acquired {
 			if a.isStopped(probe.TaskID, probe.Attempt) {
@@ -261,10 +251,9 @@ func Run() error {
 	}
 	log.Printf("[agent] subscribed to task subject: %s (durable=%s)", taskSubj, durable)
 
-	
 	go a.heartbeatLoop()
 
-	select {} 
+	select {}
 }
 
 func hostname() string {
@@ -290,7 +279,7 @@ func outboundIP() string {
 func (a *Agent) heartbeatLoop() {
 	ticker := time.NewTicker(heartbeatInterval)
 	defer ticker.Stop()
-	a.publishHeartbeat() 
+	a.publishHeartbeat()
 	for range ticker.C {
 		a.publishHeartbeat()
 	}
@@ -317,15 +306,14 @@ func (a *Agent) publishHeartbeat() {
 }
 
 func (a *Agent) handleTaskMessage(m *nats.Msg) {
-	
-	
+
 	_ = m.Ack()
 	var t Task
 	if err := json.Unmarshal(m.Data, &t); err != nil {
 		log.Printf("[agent] failed to parse task: %v", err)
 		return
 	}
-	
+
 	if t.NodeID == 0 {
 		t.NodeID = a.nodeID
 	}

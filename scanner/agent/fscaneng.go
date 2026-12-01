@@ -21,18 +21,18 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 	targets []struct {
 		ip     string
 		domain string
-	}, total int) error {
+	}, total int, cfg engineRunConfig) (string, error) {
 
 	fcfg, err := buildFscanConfig(t)
 	if err != nil {
-		return fmt.Errorf("fscan initialization failed: %w", err)
+		return "", fmt.Errorf("fscan initialization failed: %w", err)
 	}
 
 	var assetsFound, vulnsFound int
 	done := 0
 	statusTick := func() {
 		done++
-		a.publishStatus(t, done, total)
+		a.publishProgress(t, done, total, cfg)
 	}
 
 	log.Printf("[agent] task %d using the fscan engine, targets: %d", t.TaskID, total)
@@ -43,13 +43,13 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 	for _, tgt := range targets {
 		if err := ctx.Err(); err != nil {
 			if isCancelled(cancelCh) {
-				return fmt.Errorf("cancelled")
+				return "", fmt.Errorf("cancelled")
 			}
-			return fmt.Errorf("task timed out: %w", err)
+			return "", fmt.Errorf("task timed out: %w", err)
 		}
 
 		target := fscan.Target{Host: tgt.ip}
-		
+
 		portInts, err := parsePortList(t.Ports)
 		if err != nil {
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
@@ -59,8 +59,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		target.Ports = portInts
 
 		scanner := fscan.NewScanner(*fcfg)
-		
-		
+
 		perTargetTimeout := fscanTargetTimeout(len(portInts), t.FscanOpts)
 		type scanOutcome struct {
 			err  error
@@ -81,8 +80,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 						sinkEmit(a, t.TaskID, "vuln", vuln)
 					}
 				case r.IsHost() || r.IsPort() || r.IsService():
-					
-					
+
 					agg.add(r)
 				}
 				return nil
@@ -98,7 +96,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		case <-time.After(perTargetTimeout):
 			skipped = true
 		case <-cancelCh:
-			return fmt.Errorf("cancelled")
+			return "", fmt.Errorf("cancelled")
 		}
 
 		for _, r := range agg.results() {
@@ -107,8 +105,8 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 				sinkEmit(a, t.TaskID, "asset", asset)
 			}
 		}
-		
-		if ctx.Err() == nil {
+
+		if ctx.Err() == nil && cfg.emitCheckpoint {
 			a.publishEnvelope(t.TaskID, "checkpoint", map[string]any{"key": targetKey(tgt.ip, tgt.domain)})
 		}
 		if skipped {
@@ -117,7 +115,7 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 			})
 		} else if scanFail != nil {
 			if ctx.Err() != nil && isCancelled(cancelCh) {
-				return fmt.Errorf("cancelled")
+				return "", fmt.Errorf("cancelled")
 			}
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
 				"message": fmt.Sprintf("fscan scan of %s failed: %v", tgt.ip, scanFail),
@@ -126,10 +124,11 @@ func (a *Agent) runFscanEngine(ctx context.Context, t *Task, cancelCh chan struc
 		statusTick()
 	}
 
-	a.publishEnvelope(t.TaskID, "done", map[string]any{
-		"summary": fmt.Sprintf("engine=fscan: scanned %d targets, found %d assets, %d vulns", total, assetsFound, vulnsFound),
-	})
-	return nil
+	summary := fmt.Sprintf("engine=fscan: scanned %d targets, found %d assets, %d vulns", total, assetsFound, vulnsFound)
+	if cfg.emitDone {
+		a.publishEnvelope(t.TaskID, "done", map[string]any{"summary": summary})
+	}
+	return summary, nil
 }
 
 func toBool(v any) (bool, bool) {
@@ -155,8 +154,7 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 	cfg := &fscan.Config{
 		Threads:      t.Threads,
 		DisableBrute: !t.Brute,
-		
-		
+
 		Timeout:    5 * time.Second,
 		WebTimeout: 8 * time.Second,
 	}
@@ -164,12 +162,9 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 		cfg.Threads = 100
 	}
 	cfg.TaskID = strconv.FormatInt(t.TaskID, 10)
-	
-	
+
 	cfg.DisablePOCScan = true
 
-	
-	
 	for k, v := range t.FscanOpts {
 		switch k {
 		case "timeout_sec", "timeout", "-time":
@@ -271,7 +266,7 @@ func buildFscanConfig(t *Task) (*fscan.Config, error) {
 		case "extra":
 			// Obscure CLI leftovers are intentionally ignored by the embedded API.
 		case "target_timeout":
-			
+
 		default:
 			log.Printf("[agent] ignoring unknown fscan_opts key: %s", k)
 		}
@@ -370,7 +365,6 @@ func mapFscanToAsset(r fscan.Result, domain string, tags []string) *model.Asset 
 		return nil
 	}
 
-	
 	geo, _ := utils.GetGeoInfo(host)
 	geoMap := map[string]string{}
 	if geo != nil {
@@ -402,7 +396,7 @@ func mapFscanToVuln(r fscan.Result) *model.Vuln {
 			return nil
 		}
 		name = fmt.Sprintf("%s weak credentials", cred.Service)
-		
+
 		desc = fmt.Sprintf("Weak credentials found on %s: username %s, password %s", cred.Target, cred.Username, maskPassword(cred.Password))
 	default:
 		vul, ok := r.AsVulnerability()
@@ -418,7 +412,7 @@ func mapFscanToVuln(r fscan.Result) *model.Vuln {
 		Description: desc,
 		Request:     "",
 		Response:    "",
-		Status:      1, 
+		Status:      1,
 		Risk:        risk,
 	}
 }
@@ -518,7 +512,7 @@ func fscanTargetTimeout(ports int, opts map[string]any) time.Duration {
 		}
 	}
 	if ports == 0 {
-		ports = 200 
+		ports = 200
 	}
 	d := 45*time.Second + time.Duration(ports)*30*time.Millisecond
 	if d < 60*time.Second {

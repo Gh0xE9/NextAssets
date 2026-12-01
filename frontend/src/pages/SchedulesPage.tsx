@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert, Button, Card, Drawer, Empty, Form, Input, InputNumber, Modal, Popconfirm,
-  Segmented, Select, Space, Switch, Table, Tabs, Tag, Typography, message,
+  Checkbox, Segmented, Select, Space, Switch, Table, Tabs, Tag, Typography, message,
 } from "antd";
 import {
   ClockCircleOutlined, DeleteOutlined, PlayCircleOutlined, PlusOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { $t } from "../i18n";
+import { EngineTags } from "../components/EngineTags";
+import { ENGINE_FSCAN, ENGINE_NEXTASSETS, joinEngines, normalizeEngines, type ScanEngineId } from "../utils/engines";
 import { formatDateTime } from "../utils/format";
 import { usePerm } from "../hooks/usePerm";
 import { api, reportError } from "../api";
@@ -76,6 +78,7 @@ export default function SchedulesPage() {
       form.setFieldsValue({
         ...row,
         targets: parseTargets(row.targets).join("\n"),
+        engines: normalizeEngines(row.engine),
       });
     }
   };
@@ -86,7 +89,9 @@ export default function SchedulesPage() {
     const body = {
       name: v.name, enabled: !!v.enabled, kind: v.kind, interval_min: v.interval_min || 0,
       cron_expr: v.cron_expr, timezone: v.timezone || "Asia/Shanghai",
-      template_id: v.template_id, project_id: v.project_id, targets, engine: v.engine,
+      template_id: v.template_id, project_id: v.project_id, targets,
+      engine: Array.isArray(v.engines) && v.engines.length ? joinEngines(v.engines) : (v.engine || ""),
+      engines: Array.isArray(v.engines) && v.engines.length ? v.engines : undefined,
     };
     setSaving(true);
     try {
@@ -229,6 +234,14 @@ export default function SchedulesPage() {
           <Form.Item name="template_id" label={$t("策略模板")}>
             <Select allowClear options={templates.map((t) => ({ value: t.id, label: t.builtin ? `${t.name} (${$t("内置")})` : t.name }))} placeholder={$t("使用模板中的端口、引擎和选项")} />
           </Form.Item>
+          <Form.Item name="engines" label={$t("引擎")} extra={$t("可同时选择 NextAssets 与 fscan。若使用模板，模板中的引擎会在运行时套用；此处填写可覆盖。")}>
+            <Checkbox.Group
+              options={[
+                { value: ENGINE_NEXTASSETS, label: "NextAssets" },
+                { value: ENGINE_FSCAN, label: "fscan" },
+              ]}
+            />
+          </Form.Item>
           <Form.Item name="targets" label={$t("目标")} rules={[{ required: true, message: $t("请填写目标") }]} extra={$t("每行一个 IP、CIDR、域名或 URL。只扫描你拥有授权的目标。")}>
             <Input.TextArea rows={6} placeholder={"172.21.0.7\napp.example.com"} />
           </Form.Item>
@@ -264,7 +277,7 @@ function TemplatesPane({ templates, canWrite, onChange }: { templates: ScanTempl
     const v = await form.validateFields();
     try {
       await createTemplate({
-        name: v.name, description: v.description, engine: v.engine || "nextassets",
+        name: v.name, description: v.description, engine: joinEngines(normalizeEngines(undefined, v.engines)), engines: normalizeEngines(undefined, v.engines),
         ports: v.ports, threads: v.threads, timeout_sec: v.timeout_sec,
         screenshot: !!v.screenshot, dir_scan: !!v.dir_scan, crawl: !!v.crawl, brute: !!v.brute,
         node_policy: "auto",
@@ -289,7 +302,7 @@ function TemplatesPane({ templates, canWrite, onChange }: { templates: ScanTempl
     >
       <Paragraph type="secondary" style={{ marginBottom: 8 }}>{t.description || $t("无说明")}</Paragraph>
       <Space wrap size={[8, 4]}>
-        <Tag>{t.engine === "fscan" ? "FScan" : "NextAssets"}</Tag>
+        <EngineTags engine={t.engine} />
         {t.ports && <Tag>{$t("端口")}: {t.ports.length > 48 ? t.ports.slice(0, 48) + "…" : t.ports}</Tag>}
         {t.screenshot && <Tag>{$t("截图")}</Tag>}
         {t.dir_scan && <Tag>{$t("目录扫描")}</Tag>}
@@ -313,11 +326,16 @@ function TemplatesPane({ templates, canWrite, onChange }: { templates: ScanTempl
         </Empty>
       ) : custom.map(card)}
       <Modal title={$t("保存为模板")} open={open} onCancel={() => setOpen(false)} onOk={() => void save()} okText={$t("保存")}>
-        <Form form={form} layout="vertical" initialValues={{ engine: "nextassets", threads: 200, timeout_sec: 3600 }}>
+        <Form form={form} layout="vertical" initialValues={{ engines: [ENGINE_NEXTASSETS], threads: 200, timeout_sec: 3600 }}>
           <Form.Item name="name" label={$t("名称")} rules={[{ required: true }]}><Input /></Form.Item>
           <Form.Item name="description" label={$t("说明")}><Input.TextArea rows={2} /></Form.Item>
-          <Form.Item name="engine" label={$t("引擎")}>
-            <Select options={[{ value: "nextassets", label: "NextAssets" }, { value: "fscan", label: "FScan" }]} />
+          <Form.Item name="engines" label={$t("引擎")} initialValue={[ENGINE_NEXTASSETS]} rules={[{ type: "array", min: 1, message: $t("请至少选择一个扫描引擎") }]}>
+            <Checkbox.Group
+              options={[
+                { value: ENGINE_NEXTASSETS, label: "NextAssets" },
+                { value: ENGINE_FSCAN, label: "fscan" },
+              ]}
+            />
           </Form.Item>
           <Form.Item name="ports" label={$t("端口")}><Input placeholder="80,443,8080,8443" /></Form.Item>
           <Space>

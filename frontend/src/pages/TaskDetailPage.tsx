@@ -26,12 +26,15 @@ import {
   type SourceTaskRef,
   type DistVuln,
   getScanTask,
+  deleteScanTask,
   taskAssets,
   taskVulns, assetBrief, assetFirstSeen, countryLabel, batchAssets, isIntranetCountry, isUnknownCountry} from "../api/dist";
 
-import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons } from "../components/TaskControls";
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskControlButtons, confirmDeleteTasks, taskIsActive } from "../components/TaskControls";
+import { usePerm } from "../hooks/usePerm";
 import ReportExportButton from "../components/ReportExport";
 import { $t, $td } from "../i18n";
+import { EngineTags } from "../components/EngineTags";
 import { formatDateTime } from "../utils/format";
 import { summarizePortList } from "../utils/ports";
 import EllipsisText from "../components/EllipsisText";
@@ -87,11 +90,6 @@ function statusTag(status?: string) {
   return <Tag color={info.color}>{info.label}</Tag>;
 }
 
-function engineTag(engine?: string) {
-  if (engine === "fscan") return <Tag color="purple">{$t("fscan 引擎")}</Tag>;
-  if (engine === "nextassets") return <Tag color="geekblue">{$t("NextAssets 引擎")}</Tag>;
-  return <Tag>{engine ?? "-"}</Tag>;
-}
 
 function SourceTasksTags({ tasks }: { tasks?: SourceTaskRef[] }) {
   if (!Array.isArray(tasks) || tasks.length === 0) return <Text type="secondary">-</Text>;
@@ -129,6 +127,7 @@ function parseTaskParams(raw: unknown): Record<string, unknown> {
 function TaskDetailPage() {
   const { taskId } = useParams<{ taskId: string }>();
   const navigate = useNavigate();
+  const perm = usePerm();
 
   const [task, setTask] = useState<DistScanTask | null>(null);
   const [loading, setLoading] = useState(false);
@@ -371,6 +370,25 @@ function TaskDetailPage() {
         <Space wrap>
           {task && <TaskControlButtons task={task} size="middle" onChanged={() => refresh()} />}
           {task && <ReportExportButton scope="task" id={task.id} />}
+          {task && perm.canWrite && (
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() =>
+                confirmDeleteTasks({
+                  count: 1,
+                  hasActive: taskIsActive(task.status),
+                  onOk: async () => {
+                    await deleteScanTask(task.id);
+                    message.success($t("任务已删除"));
+                    navigate("/scan-tasks");
+                  },
+                })
+              }
+            >
+              {$t("删除")}
+            </Button>
+          )}
           <Button icon={<ReloadOutlined />} onClick={() => refresh()} loading={loading}>{$t("刷新")}</Button>
         </Space>
       </div>
@@ -390,7 +408,7 @@ function TaskDetailPage() {
             <div style={{ flex: "1 1 280px", minWidth: 0 }}>
               <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small" bordered={false}>
                 <Descriptions.Item label={$t("引擎")}>
-                  {engineTag((paramValue("engine") as string | undefined) ?? task?.engine)}
+                  {<EngineTags engine={(paramValue("engine") as string | undefined) ?? task?.engine} />}
                 </Descriptions.Item>
                 <Descriptions.Item label={$t("节点")}>{task?.node_name ?? $t("自动分配")}</Descriptions.Item>
                 <Descriptions.Item label={$t("项目")}>

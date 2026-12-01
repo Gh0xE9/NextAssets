@@ -467,7 +467,7 @@ body {
   min-width: 0;
   min-height: 0;
   height: 100%;
-  overflow: auto;
+  overflow: hidden;
 }
 .page-stack > .ant-card:last-of-type {
   flex: 1 1 auto;
@@ -535,7 +535,151 @@ body {
   gap: 12px;
 }
 .page-fill-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
   overflow: auto;
+}
+.page-fill-split {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+.page-fill-split.ant-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+.page-fill-split > .ant-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.page-fill-split > .ant-col > .page-fill-card,
+.page-fill-split > .ant-col > .ant-card {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+@media (max-width: 991px) {
+  .page-fill-split {
+    overflow: auto;
+  }
+  .page-fill-split > .ant-col {
+    min-height: 280px;
+  }
+}
+
+/* Tabs inside a filling card should use the remaining height. */
+.page-fill-card > .ant-card-body > .ant-tabs,
+.page-stack > .ant-card:last-of-type > .ant-card-body > .ant-tabs {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.page-fill-card .ant-tabs-content-holder,
+.page-fill-card .ant-tabs-content,
+.page-fill-card .ant-tabs-tabpane-active,
+.page-stack > .ant-card:last-of-type .ant-tabs-content-holder,
+.page-stack > .ant-card:last-of-type .ant-tabs-content,
+.page-stack > .ant-card:last-of-type .ant-tabs-tabpane-active {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+/* Create-task modal: the whole dialog fits the viewport; footer stays put. */
+.task-create-modal.ant-modal {
+  top: 16px;
+  padding-bottom: 0;
+  max-width: calc(100vw - 24px);
+}
+.task-create-modal .ant-modal-container,
+.task-create-modal .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+}
+.task-create-modal .ant-modal-header {
+  flex: 0 0 auto;
+}
+.task-create-modal .ant-modal-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden !important;
+  padding-top: 12px;
+  padding-bottom: 8px;
+}
+.task-create-modal .ant-modal-footer {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  margin-top: 0;
+  background: #fff;
+  border-top: 1px solid #e5e7eb;
+}
+.task-create-shell {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.task-create-steps {
+  flex: 0 0 auto;
+  margin: 0 0 16px;
+}
+.task-create-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+.fscan-section {
+  margin-bottom: 16px;
+}
+.fscan-section:last-child {
+  margin-bottom: 0;
+}
+.fscan-section-title {
+  display: block;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: #0f172a;
+  border-bottom: 1px solid #eef0f3;
+}
+.fscan-switch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-bottom: 12px;
+}
+.fscan-switch-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.fscan-field-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #64748b;
 }
 .page-center {
   align-items: center;
@@ -1183,6 +1327,18 @@ body {
   height: 24px;
 }
 .ant-table-thead > tr > th {
+  white-space: nowrap;
+}
+.ant-table-tbody > tr > td.ant-table-cell-ellipsis,
+.ant-table-tbody > tr > td.cell-clip {
+  overflow: hidden;
+}
+.ant-table-tbody > tr > td.cell-clip .ant-typography,
+.ant-table-tbody > tr > td.ant-table-cell-ellipsis .ant-typography {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 /* Page toolbars: 12px between groups, 8px within groups */

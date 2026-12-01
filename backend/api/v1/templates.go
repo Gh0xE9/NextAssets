@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	"github.com/Gh0xE9/NextAssets/backend/biz/scanengine"
 	"github.com/Gh0xE9/NextAssets/backend/biz/scantpl"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -51,6 +52,7 @@ type templateReq struct {
 	Name        string            `json:"name"`
 	Description string            `json:"description"`
 	Engine      string            `json:"engine"`
+	Engines     []string          `json:"engines"`
 	Ports       string            `json:"ports"`
 	Threads     int               `json:"threads"`
 	TimeoutSec  int               `json:"timeout_sec"`
@@ -169,9 +171,9 @@ func (r templateReq) toTemplate() (scantpl.Template, error) {
 	if name == "" {
 		return scantpl.Template{}, errf("Enter a template name")
 	}
-	engine := strings.TrimSpace(r.Engine)
-	if engine == "" {
-		engine = "nextassets"
+	engine, _, err := scanengine.Normalize(r.Engine, r.Engines)
+	if err != nil {
+		return scantpl.Template{}, err
 	}
 	policy := strings.TrimSpace(r.NodePolicy)
 	if policy == "" {
@@ -179,7 +181,7 @@ func (r templateReq) toTemplate() (scantpl.Template, error) {
 	}
 	t := scantpl.Template{
 		Name: name, Description: strings.TrimSpace(r.Description), Engine: engine,
-		Ports: strings.ReplaceAll(strings.TrimSpace(r.Ports), " ", ""),
+		Ports:   strings.ReplaceAll(strings.TrimSpace(r.Ports), " ", ""),
 		Threads: r.Threads, TimeoutSec: r.TimeoutSec, Screenshot: r.Screenshot,
 		DirScan: r.DirScan, Crawl: r.Crawl, Brute: r.Brute, Slice: r.Slice,
 		NodePolicy: policy, NodeID: r.NodeID,

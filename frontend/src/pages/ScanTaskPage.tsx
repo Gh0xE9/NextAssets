@@ -23,6 +23,7 @@ import {
   CaretRightOutlined,
   RedoOutlined,
   ThunderboltOutlined,
+  DeleteOutlined,
 } from "@ant-design/icons";
 import {
   type DistProject,
@@ -36,10 +37,12 @@ import {
 } from "../api/dist";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 
-import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions, CANCELLABLE, PAUSABLE, RESUMABLE } from "../components/TaskControls";
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions, CANCELLABLE, PAUSABLE, RESUMABLE, confirmDeleteTasks, taskIsActive } from "../components/TaskControls";
 import SelectionBar from "../components/SelectionBar";
+import EllipsisText from "../components/EllipsisText";
 import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
 import { $t } from "../i18n";
+import { EngineTags } from "../components/EngineTags";
 import { usePerm } from "../hooks/usePerm";
 import { formatDateTime } from "../utils/format";
 const { Text } = Typography;
@@ -52,11 +55,6 @@ function statusTag(status?: string) {
   return <Tag color={info.color}>{info.label}</Tag>;
 }
 
-function engineTag(engine?: string) {
-  if (engine === "fscan") return <Tag color="purple">{$t("fscan 引擎")}</Tag>;
-  if (engine === "nextassets") return <Tag color="geekblue">{$t("NextAssets 引擎")}</Tag>;
-  return <Tag>{engine ?? "-"}</Tag>;
-}
 
 function getErrMsg(err: unknown): string {
   const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
@@ -154,7 +152,7 @@ function ScanTaskPage() {
   const canResume = selectedTasks.some((t) => RESUMABLE.includes(t.status ?? ""));
   const canRetry = selectedTasks.some((t) => (t.status ?? "") === "failed");
 
-  const runBatch = async (action: "cancel" | "pause" | "resume" | "retry") => {
+  const runBatch = async (action: "cancel" | "pause" | "resume" | "retry" | "delete") => {
     const ids = selectedTasks
       .filter((t) => {
         const s = t.status ?? "";
@@ -162,6 +160,7 @@ function ScanTaskPage() {
         if (action === "pause") return PAUSABLE.includes(s);
         if (action === "resume") return RESUMABLE.includes(s);
         if (action === "retry") return s === "failed";
+        if (action === "delete") return true;
         return false;
       })
       .map((t) => t.id);
@@ -169,7 +168,10 @@ function ScanTaskPage() {
     const { data } = await batchScanTasks({ action, ids });
     const ok = data.ok ?? 0;
     const fail = data.failed ?? 0;
-    if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
+    if (action === "delete") {
+      if (fail === 0) message.success($t("已删除 {0} 个任务", ok));
+      else message.warning($t("已删除 {0} 个任务,{1} 个失败", ok, fail));
+    } else if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
     else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
     taskSel.clear();
     void loadTasks(true);
@@ -190,25 +192,20 @@ function ScanTaskPage() {
       key: "name",
       width: 200,
       ellipsis: true,
-      render: (_: unknown, r: DistScanTask) => r.name || $t("任务 #{0}", r.id),
+      className: "cell-clip",
+      render: (_: unknown, r: DistScanTask) => <EllipsisText value={r.name || $t("任务 #{0}", r.id)} />,
     },
     {
       title: $t("项目"),
       key: "project",
       width: 150,
       ellipsis: true,
+      className: "cell-clip",
       render: (_: unknown, r: DistScanTask) =>
         r.project_id != null ? (
-          <Button
-            type="link"
-            size="small"
-            style={{ paddingLeft: 0 }}
-            onClick={() => navigate(`/projects/${r.project_id}`)}
-          >
-            {r.project_name || $t("项目 #{0}", r.project_id)}
-          </Button>
+          <EllipsisText value={r.project_name || $t("项目 #{0}", r.project_id)} to={`/projects/${r.project_id}`} />
         ) : (
-          <Text type="secondary">-</Text>
+          <EllipsisText value="" />
         ),
     },
     { title: $t("状态"), dataIndex: "status", key: "status", className: "cell-nowrap", width: 100, render: (v?: string) => statusTag(v) },
@@ -235,22 +232,23 @@ function ScanTaskPage() {
       key: "node_name",
       width: 130,
       ellipsis: true,
-      render: (v?: string | null) => v || <Text type="secondary">{$t("自动分配")}</Text>,
+      className: "cell-clip",
+      render: (v?: string | null) => <EllipsisText value={v || $t("自动分配")} />,
     },
     {
       title: $t("引擎"),
       dataIndex: "engine",
       key: "engine",
       width: 140,
-      render: (v?: string) => engineTag(v),
+      render: (v?: string) => <EngineTags engine={v} />,
     },
     {
       title: $t("目标"),
       key: "targets",
       width: 220,
       ellipsis: true,
-      render: (_: unknown, r: DistScanTask) =>
-        taskTargets(r).join(", ") || "-",
+      className: "cell-clip",
+      render: (_: unknown, r: DistScanTask) => <EllipsisText value={taskTargets(r).join(", ")} />,
     },
     {
       title: $t("创建时间"),
@@ -269,7 +267,7 @@ function ScanTaskPage() {
     {
       title: $t("操作"),
       key: "actions",
-      width: 130,
+      width: 200,
       fixed: "right" as const,
       className: "cell-nowrap",
       render: (_: unknown, record: DistScanTask) => (
@@ -380,6 +378,22 @@ function ScanTaskPage() {
           <Button size="small" icon={<CaretRightOutlined />} disabled={!canResume} onClick={() => void runBatch("resume")}>{$t("恢复")}</Button>
           <Button size="small" icon={<RedoOutlined />} disabled={!canRetry} onClick={() => void runBatch("retry")}>{$t("重试")}</Button>
           <Button size="small" danger icon={<StopOutlined />} disabled={!canCancel} onClick={() => void runBatch("cancel")}>{$t("取消")}</Button>
+          {perm.canWrite && (
+            <Button
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() =>
+                confirmDeleteTasks({
+                  count: selectedTasks.length,
+                  hasActive: selectedTasks.some((t) => taskIsActive(t.status)),
+                  onOk: () => runBatch("delete"),
+                })
+              }
+            >
+              {$t("删除")}
+            </Button>
+          )}
         </SelectionBar>
         <Table
           rowSelection={taskSel.rowSelection}
@@ -387,6 +401,7 @@ function ScanTaskPage() {
           columns={columns}
           rowKey={taskKey}
           loading={loading}
+          tableLayout="fixed"
           pagination={{
             pageSizeOptions: [10, 20, 50],
             showSizeChanger: true,
@@ -399,7 +414,7 @@ function ScanTaskPage() {
               </Button>
             ),
           }}
-          scroll={{ x: "max-content" }}
+          scroll={{ x: 1280 }}
         />
       </Card>
 

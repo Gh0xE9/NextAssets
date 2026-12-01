@@ -106,6 +106,10 @@ func taskRequest(db *gorm.DB, s *Schedule) (*node.TaskRequest, error) {
 			applyParams(req, p)
 		}
 	}
+	// A schedule-level engine selection overrides the template when the user set one.
+	if strings.TrimSpace(s.Engine) != "" {
+		req.Engine = s.Engine
+	}
 	if req.Engine == "" {
 		req.Engine = "nextassets"
 	}
@@ -139,6 +143,9 @@ func applyParams(req *node.TaskRequest, p node.TaskParams) {
 	}
 	if p.Engine != "" {
 		req.Engine = p.Engine
+	}
+	if len(p.Engines) > 0 {
+		req.Engines = p.Engines
 	}
 	if len(p.Tags) > 0 {
 		req.Tags = p.Tags

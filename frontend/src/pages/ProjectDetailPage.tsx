@@ -54,10 +54,11 @@ import {
   updateProjectV1,
 } from "../api/dist";
 
-import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions, CANCELLABLE, PAUSABLE, RESUMABLE } from "../components/TaskControls";
+import { TASK_STATUS_MAP, ACTIVE_TASK_STATUS, TaskRowActions, CANCELLABLE, PAUSABLE, RESUMABLE, confirmDeleteTasks, taskIsActive } from "../components/TaskControls";
 import SelectionBar from "../components/SelectionBar";
 import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
 import { $t, $td } from "../i18n";
+import { EngineTags } from "../components/EngineTags";
 import { formatDateTime } from "../utils/format";
 import {
   ColumnPickerButton,
@@ -110,11 +111,6 @@ function statusTag(status?: string) {
   return <Tag color={info.color}>{info.label}</Tag>;
 }
 
-function engineTag(engine?: string) {
-  if (engine === "fscan") return <Tag color="purple">{$t("fscan 引擎")}</Tag>;
-  if (engine === "nextassets") return <Tag color="geekblue">{$t("NextAssets 引擎")}</Tag>;
-  return <Tag>{engine ?? "-"}</Tag>;
-}
 
 function vulnLevelTag(v: DistVuln) {
   const key = String(v.level ?? v.severity ?? v.risk ?? "").toLowerCase();
@@ -380,7 +376,7 @@ function ProjectDetailPage() {
   const selectedAssetRows = filteredAssets.filter((a) => assetSel.selected.includes(assetRowKey(a)));
   const selectedAssetIds = selectedAssetRows.map((a) => a.id).filter((id): id is number | string => id != null);
 
-  const runTaskBatch = async (action: "cancel" | "pause" | "resume" | "retry") => {
+  const runTaskBatch = async (action: "cancel" | "pause" | "resume" | "retry" | "delete") => {
     const ids = selectedTasks
       .filter((t) => {
         const s = t.status ?? "";
@@ -388,6 +384,7 @@ function ProjectDetailPage() {
         if (action === "pause") return PAUSABLE.includes(s);
         if (action === "resume") return RESUMABLE.includes(s);
         if (action === "retry") return s === "failed";
+        if (action === "delete") return true;
         return false;
       })
       .map((t) => t.id);
@@ -395,7 +392,10 @@ function ProjectDetailPage() {
     const { data } = await batchScanTasks({ action, ids });
     const ok = data.ok ?? 0;
     const fail = data.failed ?? 0;
-    if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
+    if (action === "delete") {
+      if (fail === 0) message.success($t("已删除 {0} 个任务", ok));
+      else message.warning($t("已删除 {0} 个任务,{1} 个失败", ok, fail));
+    } else if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
     else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
     taskSel.clear();
     void loadTasks(true);
@@ -408,9 +408,10 @@ function ProjectDetailPage() {
       key: "name",
       width: 200,
       ellipsis: true,
-      render: (_: unknown, r: DistScanTask) => r.name || $t("任务 #{0}", r.id),
+      className: "cell-clip",
+      render: (_: unknown, r: DistScanTask) => <EllipsisText value={r.name || $t("任务 #{0}", r.id)} />,
     },
-    { title: $t("引擎"), dataIndex: "engine", key: "engine", width: 140, render: (v?: string) => engineTag(v) },
+    { title: $t("引擎"), dataIndex: "engine", key: "engine", width: 140, render: (v?: string) => <EngineTags engine={v} /> },
     { title: $t("状态"), dataIndex: "status", key: "status", className: "cell-nowrap", width: 100, render: (v?: string) => statusTag(v) },
     {
       title: $t("进度"),
@@ -435,22 +436,23 @@ function ProjectDetailPage() {
       key: "node_name",
       width: 120,
       ellipsis: true,
-      render: (v?: string | null) => v || <Text type="secondary">{$t("自动分配")}</Text>,
+      className: "cell-clip",
+      render: (v?: string | null) => <EllipsisText value={v || $t("自动分配")} />,
     },
     {
       title: $t("目标"),
       key: "targets",
       width: 220,
       ellipsis: true,
-      render: (_: unknown, r: DistScanTask) =>
-        taskTargets(r).join(", ") || "-",
+      className: "cell-clip",
+      render: (_: unknown, r: DistScanTask) => <EllipsisText value={taskTargets(r).join(", ")} />,
     },
     { title: $t("创建时间"), dataIndex: "created_at", key: "created_at", className: "cell-nowrap", width: 165, render: fmtTime },
     { title: $t("完成"), dataIndex: "finished_at", key: "finished_at", className: "cell-nowrap", width: 165, render: fmtTime },
     {
       title: $t("操作"),
       key: "actions",
-      width: 130,
+      width: 200,
       fixed: "right" as const,
       className: "cell-nowrap",
       render: (_: unknown, r: DistScanTask) => (
@@ -709,6 +711,20 @@ function ProjectDetailPage() {
             <Button size="small" icon={<CaretRightOutlined />} disabled={!selectedTasks.some((t) => RESUMABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("resume")}>{$t("恢复")}</Button>
             <Button size="small" icon={<RedoOutlined />} disabled={!selectedTasks.some((t) => (t.status ?? "") === "failed")} onClick={() => void runTaskBatch("retry")}>{$t("重试")}</Button>
             <Button size="small" danger icon={<StopOutlined />} disabled={!selectedTasks.some((t) => CANCELLABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("cancel")}>{$t("取消")}</Button>
+            <Button
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() =>
+                confirmDeleteTasks({
+                  count: selectedTasks.length,
+                  hasActive: selectedTasks.some((t) => taskIsActive(t.status)),
+                  onOk: () => runTaskBatch("delete"),
+                })
+              }
+            >
+              {$t("删除")}
+            </Button>
           </SelectionBar>
           <Table
             rowSelection={taskSel.rowSelection}
@@ -716,9 +732,10 @@ function ProjectDetailPage() {
             columns={taskColumns}
             rowKey={taskKey}
             loading={tasksLoading}
+            tableLayout="fixed"
             pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 个任务", total) }}
             locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无任务，点击右上角「创建任务」下发扫描")} /> }}
-            scroll={{ x: "max-content" }}
+            scroll={{ x: 1100 }}
           />
           </>
         )}

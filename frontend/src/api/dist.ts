@@ -172,7 +172,8 @@ export interface CreateScanTaskParams {
   timeout_sec?: number;
   node_id?: number | string | null;
   node_ids?: number[];
-  engine?: "nextassets" | "fscan";
+  engine?: string;
+  engines?: string[];
   fscan_opts?: Record<string, string>;
 }
 
@@ -279,8 +280,10 @@ export const resumeScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/resume`);
 export const retryScanTask = (id: number | string) =>
   api.post(`/api/v1/scan-tasks/${id}/retry`);
+export const deleteScanTask = (id: number | string) =>
+  api.delete(`/api/v1/scan-tasks/${id}`);
 
-export const batchScanTasks = (data: { action: "cancel" | "pause" | "resume" | "retry"; ids: Array<number | string> }) =>
+export const batchScanTasks = (data: { action: "cancel" | "pause" | "resume" | "retry" | "delete"; ids: Array<number | string> }) =>
   api.post<{ ok: number; failed: number; errors?: string[] }>("/api/v1/scan-tasks/batch", data);
 
 export const batchDeleteNodes = (ids: Array<number | string>, force = false) =>

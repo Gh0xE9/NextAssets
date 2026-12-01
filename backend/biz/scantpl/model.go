@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	"github.com/Gh0xE9/NextAssets/backend/biz/scanengine"
 	"gorm.io/gorm"
 )
 
@@ -16,7 +17,7 @@ type Template struct {
 	Description string    `json:"description" gorm:"size:500"`
 	Builtin     bool      `json:"builtin" gorm:"index"`
 	OwnerUserID *uint     `json:"owner_user_id,omitempty" gorm:"index"`
-	Engine      string    `json:"engine" gorm:"size:32;default:'nextassets'"`
+	Engine      string    `json:"engine" gorm:"size:64;default:'nextassets'"`
 	Ports       string    `json:"ports" gorm:"size:512"`
 	Threads     int       `json:"threads"`
 	TimeoutSec  int       `json:"timeout_sec"`
@@ -40,6 +41,10 @@ func (t Template) TaskParams() node.TaskParams {
 	p := node.TaskParams{
 		Ports: t.Ports, Threads: t.Threads, Brute: t.Brute, Screenshot: t.Screenshot,
 		DirScan: t.DirScan, Crawl: t.Crawl, TimeoutSec: t.TimeoutSec, Engine: t.Engine,
+	}
+	if joined, list, err := scanengine.Normalize(t.Engine, nil); err == nil {
+		p.Engine = joined
+		p.Engines = list
 	}
 	if t.Tags != "" {
 		var tags []string

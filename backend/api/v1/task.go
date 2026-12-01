@@ -31,6 +31,7 @@ func (h *TasksHandler) RegisterRoutes(r gin.IRoutes) {
 	r.POST("/batch", h.Batch)
 	r.GET("/:id", h.Get)
 	r.POST("/:id/cancel", h.Cancel)
+	r.DELETE("/:id", h.Delete)
 	r.POST("/:id/pause", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.PauseTask(id) }))
 	r.POST("/:id/resume", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.ResumeTask(id, "manual") }))
 	r.POST("/:id/retry", h.control(func(id uint) (*node.ScanTask, error) { return h.pub.ResumeTask(id, "manual") }))
@@ -295,6 +296,33 @@ func deref(p *uint) uint {
 	return *p
 }
 
+func (h *TasksHandler) Delete(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
+		return
+	}
+	var existing node.ScanTask
+	if err := h.db.First(&existing, id).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	if !taskVisible(c, &existing) {
+		return
+	}
+	if err := h.pub.DeleteTask(uint(id)); err != nil {
+		code := http.StatusBadRequest
+		if err.Error() == "Task not found" {
+			code = http.StatusNotFound
+		} else {
+			code = http.StatusInternalServerError
+		}
+		c.JSON(code, gin.H{"error": err.Error()})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Deleted", "id": uint(id)})
+}
+
 func (h *TasksHandler) Batch(c *gin.Context) {
 	var req struct {
 		Action string `json:"action"`
@@ -331,6 +359,8 @@ func (h *TasksHandler) Batch(c *gin.Context) {
 			_, err = h.pub.PauseTask(id)
 		case "resume", "retry":
 			_, err = h.pub.ResumeTask(id, "manual")
+		case "delete":
+			err = h.pub.DeleteTask(id)
 		default:
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
 			return
@@ -346,7 +376,6 @@ func (h *TasksHandler) Batch(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "errors": errors, "action": req.Action})
 }
-
 
 func taskAccessible(c *gin.Context, task *node.ScanTask) bool {
 	if task == nil {

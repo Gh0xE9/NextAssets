@@ -301,11 +301,7 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 	var existing model.Asset
 	err := db.Where("hash = ?", asset.Hash).First(&existing).Error
 	if err == nil {
-
-		asset.ID = existing.ID
-		asset.CreateTime = existing.CreateTime
-		asset.Note = existing.Note
-		asset.Tags = mergeTags(existing.Tags, asset.Tags)
+		mergeIncomingAsset(&existing, &asset)
 		if err := db.Save(&asset).Error; err != nil {
 			log.Printf("failed to update asset (hash=%s): %v", asset.Hash, err)
 		}

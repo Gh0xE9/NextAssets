@@ -8,28 +8,28 @@ import (
 
 // Schedule is a recurring scan job.
 type Schedule struct {
-	ID           uint       `json:"id" gorm:"primaryKey"`
-	Name         string     `json:"name" gorm:"size:200;not null"`
-	Enabled      bool       `json:"enabled" gorm:"index"`
-	Kind         string     `json:"kind" gorm:"size:16;not null"` // interval | cron
-	IntervalMin  int        `json:"interval_min"`
-	CronExpr     string     `json:"cron_expr" gorm:"size:64"`
-	Timezone     string     `json:"timezone" gorm:"size:64;default:Asia/Shanghai"`
-	TemplateID   *uint      `json:"template_id"`
-	ProjectID    *uint      `json:"project_id" gorm:"index"`
-	Targets      string     `json:"targets" gorm:"type:text"` // JSON array
-	Engine       string     `json:"engine" gorm:"size:32"`
-	Params       string     `json:"params" gorm:"type:text"` // JSON TaskParams
-	NodeID       *uint      `json:"node_id"`
-	Slice        bool       `json:"slice"`
-	CreatedBy    uint       `json:"created_by" gorm:"index"`
-	LastRunAt    *time.Time `json:"last_run_at"`
-	NextRunAt    *time.Time `json:"next_run_at" gorm:"index"`
-	LastStatus   string     `json:"last_status" gorm:"size:32"`
-	LastError    string     `json:"last_error" gorm:"type:text"`
-	LastTaskID   *uint      `json:"last_task_id"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
+	ID          uint       `json:"id" gorm:"primaryKey"`
+	Name        string     `json:"name" gorm:"size:200;not null"`
+	Enabled     bool       `json:"enabled" gorm:"index"`
+	Kind        string     `json:"kind" gorm:"size:16;not null"` // interval | cron
+	IntervalMin int        `json:"interval_min"`
+	CronExpr    string     `json:"cron_expr" gorm:"size:64"`
+	Timezone    string     `json:"timezone" gorm:"size:64;default:Asia/Shanghai"`
+	TemplateID  *uint      `json:"template_id"`
+	ProjectID   *uint      `json:"project_id" gorm:"index"`
+	Targets     string     `json:"targets" gorm:"type:text"` // JSON array
+	Engine      string     `json:"engine" gorm:"size:64"`
+	Params      string     `json:"params" gorm:"type:text"` // JSON TaskParams
+	NodeID      *uint      `json:"node_id"`
+	Slice       bool       `json:"slice"`
+	CreatedBy   uint       `json:"created_by" gorm:"index"`
+	LastRunAt   *time.Time `json:"last_run_at"`
+	NextRunAt   *time.Time `json:"next_run_at" gorm:"index"`
+	LastStatus  string     `json:"last_status" gorm:"size:32"`
+	LastError   string     `json:"last_error" gorm:"type:text"`
+	LastTaskID  *uint      `json:"last_task_id"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 func (Schedule) TableName() string { return "scan_schedules" }

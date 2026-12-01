@@ -10,7 +10,7 @@ import {
   InputNumber,
   Modal,
   Row,
-  Segmented,
+  Checkbox,
   Select,
   Slider,
   Alert,
@@ -37,7 +37,16 @@ import {
   listProjectsV1,
 } from "../api/dist";
 
-import { $t } from "../i18n";
+import { $t, lang } from "../i18n";
+import { EngineTags } from "./EngineTags";
+import {
+  ENGINE_FSCAN,
+  ENGINE_NEXTASSETS,
+  hasEngine,
+  joinEngines,
+  normalizeEngines,
+  type ScanEngineId,
+} from "../utils/engines";
 const { TextArea } = Input;
 const { Text, Paragraph } = Typography;
 
@@ -94,15 +103,23 @@ const FSCAN_MODES = [
   { value: "poc", label: $t("poc POC 检测") },
 ];
 
-const ENGINE_MAP: Record<string, { color: string; label: string }> = {
-  nextassets: { color: "geekblue", label: $t("NextAssets 引擎") },
-  fscan: { color: "purple", label: $t("fscan 引擎") },
+
+const FSCAN_GROUP_ORDER = ["scan", "web", "auth", "advanced", "other"];
+const FSCAN_GROUP_LABELS: Record<string, string> = {
+  scan: $t("扫描参数"),
+  web: $t("Web 检测"),
+  auth: $t("认证与弱口令"),
+  advanced: $t("高级选项"),
+  other: $t("其他"),
 };
 
-function engineTag(engine?: string) {
-  const info =
-    ENGINE_MAP[engine ?? "nextassets"] ?? { color: "default", label: engine ?? $t("未知引擎") };
-  return <Tag color={info.color}>{info.label}</Tag>;
+function fscanFieldLabel(f: FscanField): string {
+  if (lang === "en" && f.label_en) return f.label_en;
+  return f.label || f.key;
+}
+
+function fscanGroupLabel(group: string): string {
+  return FSCAN_GROUP_LABELS[group] || group;
 }
 
 export interface TaskCreateModalProps {
@@ -128,7 +145,9 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
   const [targetsText, setTargetsText] = useState("");
   
   const [sliceMode, setSliceMode] = useState(false);
-  const [engine, setEngine] = useState<"nextassets" | "fscan">("nextassets");
+  const [engines, setEngines] = useState<ScanEngineId[]>([ENGINE_NEXTASSETS]);
+  const useNextAssets = hasEngine(engines, ENGINE_NEXTASSETS);
+  const useFscan = hasEngine(engines, ENGINE_FSCAN);
   const [portMode, setPortMode] = useState<string>($t("常用Web 80,443,8080,8443"));
   const [customPorts, setCustomPorts] = useState<string[]>([]);
   const [portInput, setPortInput] = useState("");
@@ -174,7 +193,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
     setTemplateId(id);
     const t = templates.find((x) => x.id === id);
     if (!t) return;
-    if (t.engine === "fscan" || t.engine === "nextassets") setEngine(t.engine);
+    setEngines(normalizeEngines(t.engine, t.engines));
     if (t.ports) {
       const preset = PORT_PRESETS.find((p) => p.value === t.ports);
       if (preset) {
@@ -261,7 +280,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
     setTaskName("");
     setTaskNameTouched(false);
     setTargetsText(initialTargets?.trim() || "");
-    setEngine("nextassets");
+    setEngines([ENGINE_NEXTASSETS]);
     setPortMode($t("常用Web 80,443,8080,8443"));
     setCustomPorts([]);
     setPortInput("");
@@ -373,6 +392,10 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
       return;
     }
     if (step === 1) {
+      if (engines.length === 0) {
+        message.warning($t("请至少选择一个扫描引擎"));
+        return;
+      }
       if (portMode === "__custom__" && customPorts.length === 0) {
         message.warning($t("自定义端口模式至少添加一个端口"));
         return;
@@ -397,8 +420,12 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
       message.warning($t("请输入任务名称"));
       return;
     }
+    if (engines.length === 0) {
+      message.warning($t("请至少选择一个扫描引擎"));
+      return;
+    }
     const fscanOpts: Record<string, string> =
-      engine === "fscan"
+      useFscan
         ? Object.fromEntries(
             Object.entries(fscanValues).filter(([k, v]) => {
               if (!v) return false;
@@ -421,16 +448,17 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
         threads,
         brute,
         screenshot,
-        dir_scan: engine === "nextassets" ? dirScan : undefined,
-        crawl: engine === "nextassets" ? crawl : undefined,
+        dir_scan: useNextAssets ? dirScan : undefined,
+        crawl: useNextAssets ? crawl : undefined,
         tags,
         timeout_sec: effectiveTimeout,
         slice: (sliceMode || nodeIds.length > 1) || undefined,
         node_id: (sliceMode || nodeIds.length > 1) ? null : (nodeIds[0] ?? null),
         node_ids: (sliceMode || nodeIds.length > 1) && nodeIds.length ? nodeIds : undefined,
-        engine,
+        engine: joinEngines(engines),
+        engines,
         project_id: fixedProjectId != null ? Number(fixedProjectId) : projectId,
-        fscan_opts: engine === "fscan" ? fscanOpts : undefined,
+        fscan_opts: useFscan ? fscanOpts : undefined,
       });
       message.success($t("扫描任务已下发"));
       emitTaskCreated();
@@ -449,8 +477,14 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
     <Modal
       title={$t("新建扫描")}
       open={open}
+      centered={false}
+      className="task-create-modal"
       width="min(920px, calc(100vw - 32px))"
-      styles={{ body: { maxHeight: "65vh", overflowY: "auto", overflowX: "hidden" } }}
+      style={{ top: 16 }}
+      styles={{
+        body: { paddingTop: 12, paddingBottom: 8, overflow: "hidden" },
+        footer: { marginTop: 0 },
+      }}
       onCancel={onClose}
       footer={
         <Space wrap>
@@ -474,14 +508,14 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
         </Space>
       }
     >
+      <div className="task-create-shell">
       <Steps
         current={step}
         size="small"
-        style={{ marginTop: 8, marginBottom: 24 }}
+        className="task-create-steps"
         items={[{ title: $t("目标") }, { title: $t("参数") }, { title: $t("确认") }]}
       />
-
-      {}
+      <div className="task-create-body">
       {step === 0 && (
         <>
           {templates.length > 0 && (
@@ -552,6 +586,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
               </Space>
             </div>
           )}
+          <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("扫描目标")}</Text>
           <TextArea
             rows={7}
             value={targetsText}
@@ -617,13 +652,43 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
         <>
           <div style={{ marginBottom: 16 }}>
             <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>{$t("扫描引擎")}</Text>
-            <Segmented
-              value={engine}
-              onChange={(v) => setEngine(v as "nextassets" | "fscan")}
-              options={[
-                { value: "nextassets", label: "NextAssets" },
-                { value: "fscan", label: "fscan" },
-              ]}
+            <Checkbox.Group
+              value={engines}
+              onChange={(vals) => setEngines(vals as ScanEngineId[])}
+              style={{ display: "flex", flexWrap: "wrap", gap: 16 }}
+            >
+              <Checkbox value={ENGINE_NEXTASSETS}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <ClusterOutlined style={{ fontSize: 14 }} />
+                  NextAssets
+                </span>
+              </Checkbox>
+              <Checkbox value={ENGINE_FSCAN}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <ThunderboltOutlined style={{ fontSize: 14 }} />
+                  fscan
+                </span>
+              </Checkbox>
+            </Checkbox.Group>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginTop: 12 }}
+              message={$t("引擎说明")}
+              description={
+                <div style={{ fontSize: 13, lineHeight: 1.7 }}>
+                  {useNextAssets && (
+                    <div>{$t("NextAssets 引擎负责端口、服务和 Web 探测、网站截图、GeoIP，以及敏感信息、API / JS 接口采集；可按需开启目录扫描和爬取。")}</div>
+                  )}
+                  {useFscan && (
+                    <div>{$t("fscan 引擎负责指纹识别，以及可选的弱口令检测和内置 POC 检测；命中结果写入漏洞库，不会填充资产中心的「敏感信息」和「API 接口」列。")}</div>
+                  )}
+                  {useNextAssets && useFscan && (
+                    <div>{$t("两个引擎在同一任务中对同一批目标依次执行，结果合并到同一批资产。")}</div>
+                  )}
+                  <div>{$t("独立的 NextAssets POC 扫描模块计划在后续版本提供；当前可在 fscan 引擎选项中开关其自带的 POC 检测。")}</div>
+                </div>
+              }
             />
           </div>
 
@@ -705,7 +770,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
             </Col>
           </Row>
 
-          {engine === "nextassets" && (
+          {useNextAssets && (
             <>
               <Divider plain>{$t("NextAssets 引擎")}</Divider>
               <Row gutter={[16, 12]}>
@@ -741,93 +806,86 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
             </>
           )}
 
-          {engine === "fscan" && (
+          {useFscan && (
             <>
               <Divider plain>{$t("fscan 引擎")}</Divider>
               {(() => {
-                const groups: Record<string, typeof fscanFields> = {};
+                const groups: Record<string, FscanField[]> = {};
                 for (const f of fscanFields) {
                   (groups[f.group || "other"] ||= []).push(f);
                 }
-                const order = Object.keys(groups);
+                const order = [
+                  ...FSCAN_GROUP_ORDER.filter((g) => groups[g]?.length),
+                  ...Object.keys(groups).filter((g) => !FSCAN_GROUP_ORDER.includes(g)),
+                ];
                 const setVal = (key: string, value: string) =>
                   setFscanValues((prev) => ({ ...prev, [key]: value }));
-                return order.map((group) => (
-                  <div key={group} style={{ marginBottom: 12 }}>
-                    <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
-                      {group}
-                    </Text>
-                    <Row gutter={[16, 12]}>
-                      {groups[group].map((f) => (
-                        <Col key={f.key} xs={24} sm={12} md={f.type === "switch" ? 8 : 8}>
-                          {f.type === "switch" ? (
-                            <Space>
-                              <Text>{f.label || f.key}</Text>
+                return order.map((group) => {
+                  const fields = groups[group] || [];
+                  const switches = fields.filter((f) => f.type === "switch");
+                  const inputs = fields.filter((f) => f.type !== "switch");
+                  return (
+                    <section key={group} className="fscan-section">
+                      <div className="fscan-section-title">{fscanGroupLabel(group)}</div>
+                      {switches.length > 0 && (
+                        <div className="fscan-switch-row">
+                          {switches.map((f) => (
+                            <label key={f.key} className="fscan-switch-item">
+                              <span>{fscanFieldLabel(f)}</span>
                               <Switch
-                                size="small"
                                 checked={fscanValues[f.key] === "true" || fscanValues[f.key] === ""}
                                 onChange={(v) => setVal(f.key, v ? "true" : "")}
                               />
-                            </Space>
-                          ) : f.type === "number" ? (
-                            <>
-                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
-                                {f.label || f.key}
-                              </Text>
-                              <InputNumber
-                                style={{ width: "100%" }}
-                                min={f.min}
-                                max={f.max}
-                                value={fscanValues[f.key] ? Number(fscanValues[f.key]) : undefined}
-                                onChange={(v) => setVal(f.key, v == null ? "" : String(v))}
-                                placeholder={f.placeholder}
-                              />
-                            </>
-                          ) : f.type === "select" ? (
-                            <>
-                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
-                                {f.label || f.key}
-                              </Text>
-                              <Select
-                                style={{ width: "100%" }}
-                                value={fscanValues[f.key] || f.default || undefined}
-                                onChange={(v) => setVal(f.key, v)}
-                                options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
-                                allowClear
-                                placeholder={f.placeholder}
-                              />
-                            </>
-                          ) : f.type === "multi" ? (
-                            <>
-                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
-                                {f.label || f.key}
-                              </Text>
-                              <Select
-                                mode="multiple"
-                                style={{ width: "100%" }}
-                                value={(fscanValues[f.key] || "").split(",").filter(Boolean)}
-                                onChange={(v) => setVal(f.key, v.join(","))}
-                                options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
-                                placeholder={f.placeholder}
-                              />
-                            </>
-                          ) : (
-                            <>
-                              <Text type="secondary" style={{ display: "block", marginBottom: 8 }}>
-                                {f.label || f.key}
-                              </Text>
-                              <Input
-                                value={fscanValues[f.key] || ""}
-                                onChange={(e) => setVal(f.key, e.target.value)}
-                                placeholder={f.placeholder}
-                              />
-                            </>
-                          )}
-                        </Col>
-                      ))}
-                    </Row>
-                  </div>
-                ));
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                      {inputs.length > 0 && (
+                        <Row gutter={[16, 12]}>
+                          {inputs.map((f) => (
+                            <Col key={f.key} xs={24} md={12}>
+                              <span className="fscan-field-label">{fscanFieldLabel(f)}</span>
+                              {f.type === "number" ? (
+                                <InputNumber
+                                  style={{ width: "100%" }}
+                                  min={f.min}
+                                  max={f.max}
+                                  value={fscanValues[f.key] ? Number(fscanValues[f.key]) : undefined}
+                                  onChange={(v) => setVal(f.key, v == null ? "" : String(v))}
+                                  placeholder={f.placeholder}
+                                />
+                              ) : f.type === "select" ? (
+                                <Select
+                                  style={{ width: "100%" }}
+                                  value={fscanValues[f.key] || f.default || undefined}
+                                  onChange={(v) => setVal(f.key, v)}
+                                  options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
+                                  allowClear
+                                  placeholder={f.placeholder}
+                                />
+                              ) : f.type === "multi" ? (
+                                <Select
+                                  mode="multiple"
+                                  style={{ width: "100%" }}
+                                  value={(fscanValues[f.key] || "").split(",").filter(Boolean)}
+                                  onChange={(v) => setVal(f.key, v.join(","))}
+                                  options={(f.options || []).map((o) => ({ value: o.value, label: o.label }))}
+                                  placeholder={f.placeholder}
+                                />
+                              ) : (
+                                <Input
+                                  value={fscanValues[f.key] || ""}
+                                  onChange={(e) => setVal(f.key, e.target.value)}
+                                  placeholder={f.placeholder}
+                                />
+                              )}
+                            </Col>
+                          ))}
+                        </Row>
+                      )}
+                    </section>
+                  );
+                });
               })()}
             </>
           )}
@@ -953,10 +1011,19 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
 
           <Divider />
           <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small" bordered={false}>
-            <Descriptions.Item label={$t("引擎")}>{engineTag(engine)}</Descriptions.Item>
+            <Descriptions.Item label={$t("引擎")}><EngineTags engine={joinEngines(engines)} engines={engines} /></Descriptions.Item>
             <Descriptions.Item label={$t("并发线程")}>{threads}</Descriptions.Item>
             <Descriptions.Item label={$t("超时")}>{effectiveTimeout} {$t("秒")}</Descriptions.Item>
-            {engine === "fscan" ? (
+            {useNextAssets && (
+              <Descriptions.Item label={$t("引擎选项")} span={{ xs: 1, sm: 2, md: 3 }}>
+                <Space wrap size={4}>
+                  <Tag color={screenshot ? "geekblue" : "default"}>{$t("网站截图")} {screenshot ? $t("开") : $t("关")}</Tag>
+                  <Tag color={dirScan ? "geekblue" : "default"}>{$t("目录探测")} {dirScan ? $t("开") : $t("关")}</Tag>
+                  <Tag color={crawl ? "geekblue" : "default"}>{$t("同源爬虫")} {crawl ? $t("开") : $t("关")}</Tag>
+                </Space>
+              </Descriptions.Item>
+            )}
+            {useFscan && (
               <Descriptions.Item label={$t("fscan 参数")} span={{ xs: 1, sm: 2, md: 3 }}>
                 <Space wrap size={4}>
                   {Object.entries(fscanValues)
@@ -966,14 +1033,6 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                         {k}{v === "true" ? "" : ` ${v}`}
                       </Tag>
                     ))}
-                </Space>
-              </Descriptions.Item>
-            ) : (
-              <Descriptions.Item label={$t("引擎选项")} span={{ xs: 1, sm: 2, md: 3 }}>
-                <Space wrap size={4}>
-                  <Tag color={screenshot ? "geekblue" : "default"}>{$t("网站截图")} {screenshot ? $t("开") : $t("关")}</Tag>
-                  <Tag color={dirScan ? "geekblue" : "default"}>{$t("目录探测")} {dirScan ? $t("开") : $t("关")}</Tag>
-                  <Tag color={crawl ? "geekblue" : "default"}>{$t("同源爬虫")} {crawl ? $t("开") : $t("关")}</Tag>
                 </Space>
               </Descriptions.Item>
             )}
@@ -1004,6 +1063,8 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
           </Descriptions>
         </>
       )}
+      </div>
+      </div>
     </Modal>
   );
 }

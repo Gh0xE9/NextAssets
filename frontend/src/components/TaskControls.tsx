@@ -1,9 +1,10 @@
 import { Button, Dropdown, Modal, Popconfirm, Space, Tooltip, message } from "antd";
 import type { MenuProps } from "antd";
-import { CaretRightOutlined, MoreOutlined, PauseOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
+import { CaretRightOutlined, DeleteOutlined, MoreOutlined, PauseOutlined, RedoOutlined, StopOutlined } from "@ant-design/icons";
 import { useState } from "react";
-import { cancelScanTask, pauseScanTask, resumeScanTask, retryScanTask, DistScanTask } from "../api/dist";
+import { cancelScanTask, deleteScanTask, pauseScanTask, resumeScanTask, retryScanTask, DistScanTask } from "../api/dist";
 import { reportError } from "../api/client";
+import { usePerm } from "../hooks/usePerm";
 
 import { $t } from "../i18n";
 
@@ -24,6 +25,27 @@ export const ACTIVE_TASK_STATUS = ["pending", "dispatched", "running", "interrup
 export const PAUSABLE = ["pending", "dispatched", "running", "interrupted", "retry_wait"];
 export const RESUMABLE = ["paused", "interrupted", "retry_wait"];
 export const CANCELLABLE = ["pending", "dispatched", "running", "paused", "interrupted", "retry_wait"];
+
+
+export function taskIsActive(status?: string) {
+  return CANCELLABLE.includes(status ?? "");
+}
+
+export function confirmDeleteTasks(opts: {
+  count: number;
+  hasActive?: boolean;
+  onOk: () => Promise<void> | void;
+}) {
+  const runningNote = opts.hasActive ? `${$t("任务仍在执行，将先取消再删除。")} ` : "";
+  Modal.confirm({
+    title: opts.count <= 1 ? $t("确认删除该任务？") : $t("确认删除选中的 {0} 个任务？", opts.count),
+    content: runningNote + $t("删除后任务记录和扫描日志将被清除，已发现的资产仍保留在资产中心。"),
+    okText: $t("删除"),
+    okButtonProps: { danger: true },
+    cancelText: $t("返回"),
+    onOk: opts.onOk,
+  });
+}
 
 export function TaskControlButtons({ task, onChanged, size = "small" }: { task: DistScanTask; onChanged?: () => void; size?: "small" | "middle" }) {
   const [busy, setBusy] = useState<string | null>(null);
@@ -81,6 +103,7 @@ export function TaskControlButtons({ task, onChanged, size = "small" }: { task: 
  */
 export function TaskRowActions({ task, onChanged, onDetail }: { task: DistScanTask; onChanged?: () => void; onDetail: () => void }) {
   const [busy, setBusy] = useState(false);
+  const perm = usePerm();
   const status = task.status ?? "";
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     try {
@@ -118,6 +141,25 @@ export function TaskRowActions({ task, onChanged, onDetail }: { task: DistScanTa
       <Button type="link" size="small" onClick={onDetail}>
         {$t("详情")}
       </Button>
+      {perm.canWrite && (
+        <Button
+          type="link"
+          size="small"
+          danger
+          icon={<DeleteOutlined />}
+          loading={busy}
+          onClick={(e) => {
+            e.stopPropagation();
+            confirmDeleteTasks({
+              count: 1,
+              hasActive: taskIsActive(status),
+              onOk: () => run(() => deleteScanTask(task.id), $t("任务已删除")),
+            });
+          }}
+        >
+          {$t("删除")}
+        </Button>
+      )}
       {items.length > 0 && (
         <Dropdown trigger={["click"]} menu={{ items, onClick: onMenu }}>
           <Button type="link" size="small" loading={busy} onClick={(e) => e.stopPropagation()}>

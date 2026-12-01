@@ -40,6 +40,7 @@ export interface ScanTemplate {
   builtin: boolean;
   owner_user_id?: number | null;
   engine: string;
+  engines?: string[];
   ports: string;
   threads: number;
   timeout_sec: number;
@@ -73,6 +74,7 @@ export interface ScanSchedule {
   project_id?: number | null;
   targets: string;
   engine?: string;
+  engines?: string[];
   params?: string;
   node_id?: number | null;
   slice?: boolean;

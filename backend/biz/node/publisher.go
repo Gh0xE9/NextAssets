@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/scanengine"
 	"github.com/Gh0xE9/NextAssets/backend/biz/targets"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
 	"github.com/nats-io/nats.go/jetstream"
@@ -31,6 +32,7 @@ type TaskRequest struct {
 	NodeIDs    []uint            `json:"node_ids"`
 	ProjectID  *uint             `json:"project_id"`
 	Engine     string            `json:"engine"`
+	Engines    []string          `json:"engines"`
 	FscanOpts  map[string]string `json:"fscan_opts"`
 }
 
@@ -48,6 +50,7 @@ type taskPayload struct {
 	Crawl      bool              `json:"crawl"`
 	TimeoutSec int               `json:"timeout_sec"`
 	Engine     string            `json:"engine,omitempty"`
+	Engines    []string          `json:"engines,omitempty"`
 	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
 	Attempt    int               `json:"attempt,omitempty"`
 	Skip       []string          `json:"skip,omitempty"`
@@ -95,8 +98,8 @@ func (p *Publisher) CreateTaskSliced(req *TaskRequest) ([]*ScanTask, error) {
 	if err := q.Find(&nodes).Error; err != nil || len(nodes) == 0 {
 		return nil, fmt.Errorf("no online node available")
 	}
-	if req.Engine == "" {
-		req.Engine = "nextassets"
+	if err := normalizeTaskEngines(req); err != nil {
+		return nil, err
 	}
 
 	shards, err := targets.Shard(req.Targets, len(nodes))
@@ -154,10 +157,10 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		}
 	}
 
-	engine := req.Engine
-	if engine == "" {
-		engine = "nextassets"
+	if err := normalizeTaskEngines(req); err != nil {
+		return nil, err
 	}
+	engine := req.Engine
 
 	params := TaskParams{
 		Ports:      req.Ports,
@@ -169,6 +172,7 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		Crawl:      req.Crawl,
 		TimeoutSec: req.TimeoutSec,
 		Engine:     engine,
+		Engines:    req.Engines,
 		FscanOpts:  req.FscanOpts,
 	}
 	paramsJSON, _ := json.Marshal(params)
@@ -223,6 +227,7 @@ func (p *Publisher) dispatchTask(task *ScanTask, req *TaskRequest, node *Scanner
 		Crawl:      req.Crawl,
 		TimeoutSec: req.TimeoutSec,
 		Engine:     req.Engine,
+		Engines:    req.Engines,
 		FscanOpts:  req.FscanOpts,
 		Attempt:    attempt,
 		Skip:       skip,
@@ -267,7 +272,7 @@ func (p *Publisher) DispatchQueuedPending() int {
 			Name: tasks[i].Name, Targets: tgts, Ports: params.Ports, Threads: params.Threads,
 			Brute: params.Brute, Tags: params.Tags, Screenshot: params.Screenshot,
 			DirScan: params.DirScan, Crawl: params.Crawl, TimeoutSec: params.TimeoutSec,
-			Engine: tasks[i].Engine, FscanOpts: params.FscanOpts, ProjectID: tasks[i].ProjectID,
+			Engine: tasks[i].Engine, Engines: params.Engines, FscanOpts: params.FscanOpts, ProjectID: tasks[i].ProjectID,
 		}
 		if err := p.dispatchTask(&tasks[i], req, node, 1, nil); err != nil {
 			continue
@@ -307,4 +312,17 @@ func computeAssetHash(a *model.Asset) string {
 	}
 	key := a.IP + "|" + a.Domain
 	return fmt.Sprintf("%x", md5.Sum([]byte(key)))
+}
+
+func normalizeTaskEngines(req *TaskRequest) error {
+	if req == nil {
+		return fmt.Errorf("invalid task request")
+	}
+	joined, list, err := scanengine.Normalize(req.Engine, req.Engines)
+	if err != nil {
+		return err
+	}
+	req.Engine = joined
+	req.Engines = list
+	return nil
 }

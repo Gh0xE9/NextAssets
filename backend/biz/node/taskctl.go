@@ -101,6 +101,7 @@ func (p *Publisher) ResumeTask(id uint, reason string) (*ScanTask, error) {
 		Crawl:      params.Crawl,
 		TimeoutSec: params.TimeoutSec,
 		Engine:     task.Engine,
+		Engines:    params.Engines,
 		FscanOpts:  params.FscanOpts,
 		Attempt:    attempt,
 		Skip:       skip,
@@ -326,4 +327,53 @@ func versionAtLeast(v, min string) bool {
 		}
 	}
 	return true
+}
+
+// deletableActiveStatus is the set of tasks that should be cancelled on the
+// scanner before their rows are removed.
+var deletableActiveStatus = []string{"pending", "dispatched", "running", "paused", "interrupted", "retry_wait"}
+
+// DeleteTask removes a scan task and its task-scoped records (logs and
+// asset/vuln link rows). Asset and vulnerability inventory is left in place.
+// If the task is still running or dispatched, a cancel is published first so
+// the scanner can stop; a missing NATS connection does not block the delete.
+func (p *Publisher) DeleteTask(id uint) error {
+	var task ScanTask
+	if err := p.db.First(&task, id).Error; err != nil {
+		return fmt.Errorf("Task not found")
+	}
+	if inList(task.Status, deletableActiveStatus) {
+		if nc := data.NATSConn(); nc != nil {
+			_ = nc.Publish(CancelSubject(task.NodeID, task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID)))
+		}
+	}
+	if err := deleteTaskRecords(p.db, task.ID); err != nil {
+		return err
+	}
+	if rc := data.RedisClient(); rc != nil {
+		_ = rc.Del(context.Background(), fmt.Sprintf("scanlog:%d", task.ID)).Err()
+	}
+	return nil
+}
+
+func deleteTaskRecords(db *gorm.DB, taskID uint) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("task_id = ?", taskID).Delete(&ScanTaskLog{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("task_id = ?", taskID).Delete(&AssetTask{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("task_id = ?", taskID).Delete(&VulnTask{}).Error; err != nil {
+			return err
+		}
+		res := tx.Delete(&ScanTask{}, taskID)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			return fmt.Errorf("Task not found")
+		}
+		return nil
+	})
 }

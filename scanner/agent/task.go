@@ -15,10 +15,8 @@ import (
 	"github.com/Gh0xE9/NextAssets/scanner/utils"
 )
 
-const engineNextAssets = "nextassets"
-
 func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
-	
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	if t.TimeoutSec > 0 {
@@ -39,12 +37,11 @@ func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
 		}()
 	}
 
-	
 	targets, err := expandTargets(t.Targets)
 	if err != nil {
 		return err
 	}
-	
+
 	if len(t.Skip) > 0 {
 		skip := make(map[string]bool, len(t.Skip))
 		for _, k := range t.Skip {
@@ -79,18 +76,58 @@ func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
 
 	tags := strings.Join(t.Tags, ",")
 
-	switch engine := t.Engine; {
-	case engine == "" || engine == engineNextAssets:
-		
-		if len(t.FscanOpts) > 0 {
-			return a.runFscanEngine(ctx, t, cancelCh, targets, total)
-		}
-		return a.runNextAssetsEngine(ctx, t, cancelCh, targets, total, tags)
-	case engine == "fscan":
-		return a.runFscanEngine(ctx, t, cancelCh, targets, total)
-	default:
-		return fmt.Errorf("unknown engine: %s", engine)
+	wantNA, wantFscan, err := selectEngines(t)
+	if err != nil {
+		return err
 	}
+
+	summaries := make([]string, 0, 2)
+	runBoth := wantNA && wantFscan
+	if runBoth {
+		a.publishEnvelope(t.TaskID, "log", map[string]any{
+			"message": "engines=nextassets,fscan: NextAssets runs first, then fscan; results merge onto the same assets",
+		})
+	}
+	if wantNA {
+		cfg := defaultEngineRunConfig()
+		if runBoth {
+			cfg = engineRunConfig{emitDone: false, emitCheckpoint: false, progressBase: 0, progressSpan: 50}
+		}
+		summary, err := a.runNextAssetsEngine(ctx, t, cancelCh, targets, total, tags, cfg)
+		if summary != "" {
+			summaries = append(summaries, summary)
+		}
+		if err != nil {
+			if isCancelled(cancelCh) || ctx.Err() != nil {
+				return err
+			}
+			a.publishEnvelope(t.TaskID, "log", map[string]any{
+				"message": fmt.Sprintf("nextassets engine finished with error: %v", err),
+			})
+			if !wantFscan {
+				return err
+			}
+		}
+	}
+	if wantFscan {
+		cfg := defaultEngineRunConfig()
+		if runBoth {
+			cfg = engineRunConfig{emitDone: false, emitCheckpoint: true, progressBase: 50, progressSpan: 50}
+		}
+		summary, err := a.runFscanEngine(ctx, t, cancelCh, targets, total, cfg)
+		if summary != "" {
+			summaries = append(summaries, summary)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if runBoth {
+		a.publishEnvelope(t.TaskID, "done", map[string]any{
+			"summary": fmt.Sprintf("engines=nextassets,fscan: %s", strings.Join(summaries, "; ")),
+		})
+	}
+	return nil
 }
 
 func (a *Agent) publishEnvelope(taskID int64, envType string, data any) {
@@ -106,19 +143,33 @@ func (a *Agent) publishEnvelope(taskID int64, envType string, data any) {
 }
 
 func (a *Agent) publishStatus(t *Task, done, total int) {
-	
+	a.publishProgress(t, done, total, defaultEngineRunConfig())
+}
+
+func (a *Agent) publishProgress(t *Task, done, total int, cfg engineRunConfig) {
 	done += t.skipped
 	total += t.skipped
-	pct := 0
+	span := cfg.progressSpan
+	if span <= 0 {
+		span = 100
+	}
+	base := cfg.progressBase
+	if base < 0 {
+		base = 0
+	}
+	pct := base
 	if total > 0 {
-		pct = done * 100 / total
-		if pct > 100 {
-			pct = 100
-		}
+		pct = base + done*span/total
+	}
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
 	}
 	a.publishEnvelope(t.TaskID, "status", map[string]any{
 		"state":    "running",
-		"status":   "running", 
+		"status":   "running",
 		"progress": pct,
 		"total":    total,
 	})
@@ -171,7 +222,7 @@ func expandTargets(targets []string) ([]struct {
 			}{ip: t})
 			continue
 		}
-		
+
 		if strings.Contains(t, "/") {
 			ips, err := utils.ExpandCIDR(t)
 			if err != nil {
@@ -185,7 +236,7 @@ func expandTargets(targets []string) ([]struct {
 			}
 			continue
 		}
-		
+
 		ips, err := net.LookupHost(t)
 		if err != nil || len(ips) == 0 {
 			log.Printf("[agent] cannot resolve domain %s: %v", t, err)
@@ -205,7 +256,7 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 	targets []struct {
 		ip     string
 		domain string
-	}, total int, tags string) error {
+	}, total int, tags string, cfg engineRunConfig) (string, error) {
 
 	portSpec := t.Ports
 	if portSpec == "" {
@@ -213,7 +264,7 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 	}
 	ports, err := scanner.ParsePorts(portSpec)
 	if err != nil {
-		return fmt.Errorf("invalid port parameter: %w", err)
+		return "", fmt.Errorf("invalid port parameter: %w", err)
 	}
 	threads := t.Threads
 	if threads <= 0 {
@@ -241,7 +292,7 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 	log.Printf("[agent] task %d using the nextassets engine, targets: %d", t.TaskID, total)
 	sink.Log(fmt.Sprintf("engine=nextassets, targets=%d, ports=%d, threads=%d, host_workers=%d, screenshot=%v, dir_scan=%v, crawl=%v",
 		total, len(ports), threads, hostWorkers, t.Screenshot, t.DirScan, t.Crawl))
-	a.publishStatus(t, 0, total)
+	a.publishProgress(t, 0, total, cfg)
 
 	var (
 		mu       sync.Mutex
@@ -278,14 +329,13 @@ func (a *Agent) runNextAssetsEngine(ctx context.Context, t *Task, cancelCh chan 
 				if err != nil && ctx.Err() == nil {
 					sink.Log(fmt.Sprintf("scan of %s failed: %v", tgt.ip, err))
 				}
-				if ctx.Err() == nil {
-					
+				if ctx.Err() == nil && cfg.emitCheckpoint {
 					sink.Checkpoint(targetKey(tgt.ip, tgt.domain))
 				}
 				if err == nil {
 					sink.Log(fmt.Sprintf("[%d/%d] %s done: %d open ports, %d assets, %d findings", n, total, tgt.ip, r.OpenPorts, r.Assets, r.Vulns))
 				}
-				a.publishStatus(t, n, total)
+				a.publishProgress(t, n, total, cfg)
 			}
 		}()
 	}
@@ -302,20 +352,21 @@ feed:
 
 	if err := ctx.Err(); err != nil {
 		if isCancelled(cancelCh) {
-			return fmt.Errorf("cancelled")
+			return "", fmt.Errorf("cancelled")
 		}
-		return fmt.Errorf("task timed out: %w", err)
+		return "", fmt.Errorf("task timed out: %w", err)
 	}
-	
+
 	sink.Close()
 	closed = true
+	summary := fmt.Sprintf("engine=nextassets: scanned %d targets, found %d assets, %d vulns, %d failed", total, sink.assetCount(), sink.vulnCount(), failures)
 	if failures == total {
-		return fmt.Errorf("all %d targets failed: %v", total, lastErr)
+		return summary, fmt.Errorf("all %d targets failed: %v", total, lastErr)
 	}
-	a.publishEnvelope(t.TaskID, "done", map[string]any{
-		"summary": fmt.Sprintf("engine=nextassets: scanned %d targets, found %d assets, %d vulns, %d failed", total, sink.assetCount(), sink.vulnCount(), failures),
-	})
-	return nil
+	if cfg.emitDone {
+		a.publishEnvelope(t.TaskID, "done", map[string]any{"summary": summary})
+	}
+	return summary, nil
 }
 
 func displayTarget(ip, domain string) string {

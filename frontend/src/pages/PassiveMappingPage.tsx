@@ -241,8 +241,7 @@ function PassiveMappingPage() {
         </Space>
       </div>
 
-      <div className="page-fill-scroll" style={{ display: "grid", gap: 12, paddingBottom: 16 }}>
-        <Card size="small" title={$t("从 FOFA / Hunter / Quake 拉取")}>
+      <Card size="small" className="page-static" title={$t("从 FOFA / Hunter / Quake 拉取")}>
           <Paragraph type="secondary" style={{ marginTop: 0 }}>
             {$t("先查询数量，再输入要拉取的条数。各平台语法不同，请分别填写。密钥在系统设置中配置。")}
           </Paragraph>
@@ -297,12 +296,13 @@ function PassiveMappingPage() {
               )}
             </div>
           )}
-        </Card>
+      </Card>
 
-        <Row gutter={[12, 12]}>
+        <Row gutter={[12, 12]} className="page-fill-split">
           <Col xs={24} lg={8}>
             <Card
               size="small"
+              className="page-fill-card"
               title={$t("拉取任务") + ` (${jobsTotal})`}
               loading={loadingJobs}
               styles={{ body: { padding: 0 } }}
@@ -312,7 +312,7 @@ function PassiveMappingPage() {
                 rowKey="id"
                 pagination={false}
                 dataSource={jobs}
-                scroll={{ y: 360 }}
+                scroll={{ x: "max-content" }}
                 onRow={(row) => ({
                   onClick: () => {
                     setActiveJobId(row.id);
@@ -370,6 +370,7 @@ function PassiveMappingPage() {
           <Col xs={24} lg={16}>
             <Card
               size="small"
+              className="page-fill-card"
               title={
                 activeJobId
                   ? `${$t("资产")} #${activeJobId} (${assetsTotal})`
@@ -419,7 +420,7 @@ function PassiveMappingPage() {
                     if (activeJobId) void loadAssets(activeJobId, page);
                   },
                 }}
-                scroll={{ x: 900, y: 420 }}
+                scroll={{ x: 900 }}
                 rowSelection={selection.rowSelection}
                 columns={[
                   { title: $t("平台"), dataIndex: "platform", width: 80 },
@@ -440,7 +441,6 @@ function PassiveMappingPage() {
             </Card>
           </Col>
         </Row>
-      </div>
 
       <TaskCreateModal
         open={scanOpen}

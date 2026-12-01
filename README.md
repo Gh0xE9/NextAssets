@@ -150,7 +150,7 @@ You can also sync AWS EC2 instances and Elastic IPs into the same project. The s
 
 ### Scanning Engines
 
-- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution) + an embedded fscan engine (POC scanning / brute forcing / fingerprinting / API route extraction / sensitive-info extraction & crawling), freely selectable per task. fscan flags are exposed as switches, selects and inputs in the task wizard — you do not need to assemble the command line by hand
+- **Dual-engine distributed scanning**: the in-house NextAssets mapping engine (port scanning / service identification / web probing / website screenshots / GeoIP-ASN attribution, plus sensitive-information and API / JS endpoint collection, with optional directory probing and same-origin crawling) and the embedded fscan engine (fingerprinting, plus optional weak-credential and bundled POC checks). A task can run one engine or both at once against the same targets; results merge onto the same assets. fscan hits go to the vulnerability store and do not fill the Sensitive information or API columns. fscan flags are exposed as switches, selects and inputs in the task wizard — you do not need to assemble the command line by hand. A dedicated NextAssets POC scanning module is planned for a later release; the Lite fscan engine already includes an on/off option for its bundled POC checks
 - **Target slicing**: mixed targets (URL, IP, domain, or CIDR) are normalized and split; large CIDRs (/24 IPv4, /120 IPv6) and multi-target lists are round-robin sliced across all online nodes — queued, resumed if a node drops, and picked up by autoscale replacement nodes
 - **Unlimited task duration**: tasks run with no time limit by default until completion or manual cancellation; live progress and per-event logs (open ports / services / weak credentials / POC hits) stream back in real time
 
@@ -359,7 +359,7 @@ docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' dem
 
    ![Targets](./docs/images/en/lite-deploy/16-task-targets.png)
 
-3. Step 2: engine and parameters — port preset, concurrency, timeout; the NextAssets engine can also take screenshots, run directory probing (small built-in wordlist, rate limited) and a same-origin crawler:
+3. Step 2: engines and parameters — you can select NextAssets, fscan, or both. Shared options include the port preset, concurrency and timeout. The NextAssets engine can also take screenshots, run directory probing (small built-in wordlist, rate limited) and a same-origin crawler; the wizard shows a short remark for what each engine fills:
 
    ![Parameters](./docs/images/en/lite-deploy/17-task-params.png)
 
@@ -451,7 +451,7 @@ Asset rows are a single compact line (about 40px). A gear button next to Refresh
 
 ### Batch operations
 
-Asset, task, project and node lists support checkboxes, Shift-click ranges and a selection bar (export, tags and batch delete; tasks also offer pause, resume, retry and cancel). Filters on Task Center (project, status, node) accept multiple values. On the new-task wizard, selecting no node assigns work automatically, one node pins the task, and two or more (or the shard toggle) split targets across those nodes. If a node still has unfinished work, a normal delete skips it; **Force-delete and requeue** removes the node after confirmation and requeues the unfinished work onto other online nodes.
+Asset, task, project and node lists support checkboxes, Shift-click ranges and a selection bar (export, tags and batch delete; tasks also offer pause, resume, retry and cancel, plus deleting dispatched tasks — a running task is cancelled first, and discovered assets stay in Asset Center). Long task names and target lists in Task Center are truncated, with the full text on hover. Filters on Task Center (project, status, node) accept multiple values. On the new-task wizard, selecting no node assigns work automatically, one node pins the task, and two or more (or the shard toggle) split targets across those nodes. If a node still has unfinished work, a normal delete skips it; **Force-delete and requeue** removes the node after confirmation and requeues the unfinished work onto other online nodes.
 
 ![Task multi-select](./docs/images/zh/ops/tasks-selected.png)
 
@@ -557,7 +557,7 @@ The system consists of two major parts: the **platform** (a single Go backend wi
 ![image-20250709001409876](./docs/image-20250709001409876.png)
 
 - Platform: web UI, asset management, syntax search, and system settings; all business configuration is stored in the database. Tasks are dispatched to scanner nodes and results collected via NATS (JetStream).
-- Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP) plus the embedded `fscan` SDK engine (weak passwords / POC / service identification).
+- Scanner: started in `nextassets_scanner agent` mode, connects to NATS to receive tasks, with a dual-engine design — the in-house `nextassets` engine (port scanning / HTTP probing / screenshots / GeoIP / sensitive information and API / JS endpoints) plus the embedded `fscan` SDK engine (fingerprints / optional weak-credential and bundled POC checks). Both can run in one task; results merge onto the same assets.
 - Node management: scanner nodes are managed centrally in the web UI, with one-click provisioning and destruction of elastic nodes on selected Tencent Cloud CVM accounts. AWS accounts can be saved for read-only EC2 / Elastic IP import; dispatching AWS scanner nodes is not documented as a finished walkthrough in this revision.
 - Task model: a project → task hierarchy, with assets automatically deduplicated across tasks while keeping their source-task tags.
 

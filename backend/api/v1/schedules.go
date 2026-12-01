@@ -9,8 +9,9 @@ import (
 
 	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
-	"github.com/Gh0xE9/NextAssets/backend/biz/schedule"
+	"github.com/Gh0xE9/NextAssets/backend/biz/scanengine"
 	"github.com/Gh0xE9/NextAssets/backend/biz/scantpl"
+	"github.com/Gh0xE9/NextAssets/backend/biz/schedule"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -71,6 +72,7 @@ type scheduleReq struct {
 	ProjectID   *uint           `json:"project_id"`
 	Targets     []string        `json:"targets"`
 	Engine      string          `json:"engine"`
+	Engines     []string        `json:"engines"`
 	Params      json.RawMessage `json:"params"`
 	NodeID      *uint           `json:"node_id"`
 	Slice       bool            `json:"slice"`
@@ -254,10 +256,18 @@ func (h *SchedulesHandler) build(c *gin.Context, req scheduleReq, cur *schedule.
 	}
 	tb, _ := json.Marshal(targets)
 	params := strings.TrimSpace(string(req.Params))
+	engine := strings.TrimSpace(req.Engine)
+	if engine != "" || len(req.Engines) > 0 {
+		var err error
+		engine, _, err = scanengine.Normalize(req.Engine, req.Engines)
+		if err != nil {
+			return nil, err
+		}
+	}
 	s := &schedule.Schedule{
 		Name: name, Enabled: req.Enabled, Kind: kind, IntervalMin: req.IntervalMin,
 		CronExpr: strings.TrimSpace(req.CronExpr), Timezone: tz, TemplateID: req.TemplateID,
-		ProjectID: req.ProjectID, Targets: string(tb), Engine: strings.TrimSpace(req.Engine),
+		ProjectID: req.ProjectID, Targets: string(tb), Engine: engine,
 		Params: params, NodeID: req.NodeID, Slice: req.Slice,
 	}
 	if err := s.RefreshNext(time.Now()); err != nil {
