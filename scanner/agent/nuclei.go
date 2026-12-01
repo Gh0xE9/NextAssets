@@ -125,7 +125,7 @@ func (a *Agent) runNucleiEngine(ctx context.Context, t *Task, cancelCh chan stru
 	})
 
 	args := []string{
-		"-silent", "-json", "-no-color", "-duc",
+		"-silent", "-j", "-jsonl", "-no-color", "-duc",
 		"-l", urlFile, "-t", tplDir,
 		"-timeout", "8", "-retries", "1",
 		"-rate-limit", "150", "-c", "25",
@@ -138,7 +138,8 @@ func (a *Agent) runNucleiEngine(ctx context.Context, t *Task, cancelCh chan stru
 	if err != nil {
 		return "", fmt.Errorf("failed to open the nuclei output pipe: %w", err)
 	}
-	cmd.Stderr = nil
+	var errBuf strings.Builder
+	cmd.Stderr = &errBuf
 	if err := cmd.Start(); err != nil {
 		return "", fmt.Errorf("failed to start nuclei: %w", err)
 	}
@@ -192,6 +193,11 @@ waitLoop:
 			return "", fmt.Errorf("cancelled")
 		}
 		return "", fmt.Errorf("task timed out: %w", err)
+	}
+	if errBuf.Len() > 0 {
+		a.publishEnvelope(t.TaskID, "log", map[string]any{
+			"message": fmt.Sprintf("nuclei stderr: %s", strings.TrimSpace(errBuf.String())),
+		})
 	}
 	summary := fmt.Sprintf("engine=nuclei: %d templates, %d web targets, %d findings", len(t.NucleiTemplates), len(urls), found.Load())
 	if cfg.emitDone {
