@@ -98,6 +98,8 @@ services:
       dockerfile: scanner/Dockerfile
       args:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-}
+        NUCLEI_VERSION: ${NUCLEI_VERSION:-v3.11.1}
     image: nextassets-scanner:latest
     restart: unless-stopped
     profiles: ["agent"]
