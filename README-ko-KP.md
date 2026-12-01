@@ -74,6 +74,24 @@ The task wizard gains a Nuclei engine checkbox and a subdomain brute-force switc
 ![Task wizard with Nuclei and subdomain options](./docs/images/capabilities/zh-task-wizard.png)
 
 
+
+모든 탐지 결과는 취약점 센터에 기록되어 자산과 자동으로 연동됩니다.
+
+![취약점 센터](./docs/images/capabilities/zh-vuln-center.png)
+
+타사 스캔 결과는 가져오기 대화상자를 통해 자산 센터에 입력됩니다.
+
+![스캔 결과 가져오기](./docs/images/capabilities/zh-import.png)
+
+ICP 등록과 지분 구조는 별도의 엔터프라이즈 인텔리전스 페이지에서 제공됩니다.
+
+![엔터프라이즈 인텔리전스](./docs/images/capabilities/zh-intel.png)
+
+작업 상세에서 실시간 스캔 로그를 한 줄씩 확인할 수 있습니다.
+
+![실시간 스캔 로그](./docs/images/capabilities/zh-task-logs.png)
+
+
 ## 기능
 
 ### 스캔 엔진
