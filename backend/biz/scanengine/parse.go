@@ -8,6 +8,7 @@ import (
 const (
 	NextAssets = "nextassets"
 	Fscan      = "fscan"
+	Nuclei     = "nuclei"
 )
 
 // Parse accepts the legacy `engine` string (a single name or a comma-separated
@@ -28,7 +29,7 @@ func Parse(engine string, engines []string) ([]string, error) {
 		if name == "" {
 			continue
 		}
-		if name != NextAssets && name != Fscan {
+		if name != NextAssets && name != Fscan && name != Nuclei {
 			return nil, fmt.Errorf("unknown scan engine: %s", item)
 		}
 		if seen[name] {

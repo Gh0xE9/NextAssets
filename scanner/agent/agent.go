@@ -44,6 +44,27 @@ type Task struct {
 	Engine     string         `json:"engine,omitempty"`
 	Engines    []string       `json:"engines,omitempty"`
 	FscanOpts  map[string]any `json:"fscan_opts,omitempty"`
+
+	SubdomainBrute   bool         `json:"subdomain_brute,omitempty"`
+	SubdomainMax     int          `json:"subdomain_max,omitempty"`
+	SubdomainThreads int          `json:"subdomain_threads,omitempty"`
+	SubdomainWords   []string     `json:"subdomain_words,omitempty"`
+	FPRules          []fpRuleWire `json:"fingerprint_rules,omitempty"`
+
+	NucleiTemplates []nucleiTpl `json:"nuclei_templates,omitempty"`
+}
+
+// fpRuleWire mirrors backend/biz/fingerprint.Wire.
+type fpRuleWire struct {
+	ID        uint   `json:"id"`
+	Name      string `json:"name"`
+	Category  string `json:"category,omitempty"`
+	Header    string `json:"header,omitempty"`
+	HeaderRe  string `json:"header_re,omitempty"`
+	BodyRe    string `json:"body_re,omitempty"`
+	TitleRe   string `json:"title_re,omitempty"`
+	IconHash  string `json:"icon_hash,omitempty"`
+	VersionRe string `json:"version_re,omitempty"`
 }
 
 type Envelope struct {

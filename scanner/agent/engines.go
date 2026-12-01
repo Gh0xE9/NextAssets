@@ -8,6 +8,7 @@ import (
 const (
 	engineNextAssets = "nextassets"
 	engineFscan      = "fscan"
+	engineNuclei     = "nuclei"
 )
 
 func parseTaskEngines(engine string, engines []string) ([]string, error) {
@@ -25,7 +26,7 @@ func parseTaskEngines(engine string, engines []string) ([]string, error) {
 		if name == "" {
 			continue
 		}
-		if name != engineNextAssets && name != engineFscan {
+		if name != engineNextAssets && name != engineFscan && name != engineNuclei {
 			return nil, fmt.Errorf("unknown engine: %s", item)
 		}
 		if seen[name] {
@@ -61,24 +62,25 @@ func hasEngine(engines []string, name string) bool {
 // engine=nextassets (or empty) but included fscan_opts still run fscan only.
 // Combined values such as "nextassets,fscan", or an explicit engines slice,
 // run every listed engine and never skip NextAssets just because fscan_opts is set.
-func selectEngines(t *Task) (wantNA, wantFscan bool, err error) {
+func selectEngines(t *Task) (wantNA, wantFscan, wantNuclei bool, err error) {
 	if t == nil {
-		return false, false, fmt.Errorf("unknown engine: <nil>")
+		return false, false, false, fmt.Errorf("unknown engine: <nil>")
 	}
 	list, err := parseTaskEngines(t.Engine, t.Engines)
 	if err != nil {
-		return false, false, err
+		return false, false, false, err
 	}
 	if len(list) == 0 {
 		list = []string{engineNextAssets}
 	}
 	wantNA = hasEngine(list, engineNextAssets)
 	wantFscan = hasEngine(list, engineFscan)
+	wantNuclei = hasEngine(list, engineNuclei)
 	legacySingle := len(t.Engines) == 0 && (t.Engine == "" || t.Engine == engineNextAssets)
-	if !wantFscan && len(t.FscanOpts) > 0 && legacySingle {
-		return false, true, nil
+	if !wantFscan && !wantNuclei && len(t.FscanOpts) > 0 && legacySingle {
+		return false, true, false, nil
 	}
-	return wantNA, wantFscan, nil
+	return wantNA, wantFscan, wantNuclei, nil
 }
 
 type engineRunConfig struct {

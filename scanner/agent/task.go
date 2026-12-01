@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -10,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/scanner/biz/model"
 	"github.com/Gh0xE9/NextAssets/scanner/biz/scanner"
 	"github.com/Gh0xE9/NextAssets/scanner/config"
 	"github.com/Gh0xE9/NextAssets/scanner/utils"
@@ -76,27 +79,90 @@ func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
 
 	tags := strings.Join(t.Tags, ",")
 
-	wantNA, wantFscan, err := selectEngines(t)
+	// Install the fingerprint rules carried by the task. A non-empty payload
+	// replaces the engine's built-in rule set for this task; otherwise the
+	// built-ins stay active.
+	if len(t.FPRules) > 0 {
+		rules := make([]scanner.FPRule, 0, len(t.FPRules))
+		for _, r := range t.FPRules {
+			rules = append(rules, scanner.FPRule{
+				ID: r.ID, Name: r.Name, Category: r.Category, Header: r.Header,
+				HeaderRe: r.HeaderRe, BodyRe: r.BodyRe, TitleRe: r.TitleRe,
+				IconHash: r.IconHash, VersionRe: r.VersionRe,
+			})
+		}
+		scanner.SetFingerprintRules(rules, true)
+		a.publishEnvelope(t.TaskID, "log", map[string]any{
+			"message": fmt.Sprintf("fingerprint rules: %d loaded from the platform library (replacing the built-in set)", len(rules)),
+		})
+	} else if scanner.CustomRuleCount() > 0 {
+		scanner.SetFingerprintRules(nil, false)
+	}
+
+	wantNA, wantFscan, wantNuclei, err := selectEngines(t)
 	if err != nil {
 		return err
 	}
 
-	summaries := make([]string, 0, 2)
-	runBoth := wantNA && wantFscan
-	if runBoth {
-		a.publishEnvelope(t.TaskID, "log", map[string]any{
-			"message": "engines=nextassets,fscan: NextAssets runs first, then fscan; results merge onto the same assets",
-		})
+	stages := 0
+	if t.SubdomainBrute {
+		stages++
 	}
 	if wantNA {
-		cfg := defaultEngineRunConfig()
-		if runBoth {
-			cfg = engineRunConfig{emitDone: false, emitCheckpoint: false, progressBase: 0, progressSpan: 50}
+		stages++
+	}
+	if wantFscan {
+		stages++
+	}
+	if wantNuclei {
+		stages++
+	}
+	if stages == 0 {
+		return fmt.Errorf("no engine selected")
+	}
+	multi := stages > 1
+	if multi {
+		a.publishEnvelope(t.TaskID, "log", map[string]any{
+			"message": fmt.Sprintf("plan: %d stage(s)%s; results merge onto the same assets",
+				stages, map[bool]string{true: " starting with subdomain brute force", false: ""}[t.SubdomainBrute]),
+		})
+	}
+	span := 100 / stages
+
+	summaries := make([]string, 0, stages)
+	stageBase := 0
+
+	if t.SubdomainBrute {
+		cfg := engineRunConfig{emitDone: false, emitCheckpoint: false, progressBase: stageBase, progressSpan: span}
+		extra, found, err := a.runSubdomainStage(ctx, t, targets, cfg)
+		stageBase += span
+		if err != nil {
+			if isCancelled(cancelCh) || ctx.Err() != nil {
+				return err
+			}
+			a.publishEnvelope(t.TaskID, "log", map[string]any{
+				"message": fmt.Sprintf("subdomain brute force stopped with an error: %v", err),
+			})
+		}
+		if found > 0 {
+			targets = append(targets, extra...)
+			total = len(targets)
+			a.publishEnvelope(t.TaskID, "log", map[string]any{
+				"message": fmt.Sprintf("subdomain brute force found %d hosts; they join the scan targets", found),
+			})
+		}
+	}
+
+	if wantNA {
+		cfg := engineRunConfig{emitDone: !multi, emitCheckpoint: true, progressBase: stageBase, progressSpan: span}
+		if !multi {
+			cfg = defaultEngineRunConfig()
 		}
 		summary, err := a.runNextAssetsEngine(ctx, t, cancelCh, targets, total, tags, cfg)
 		if summary != "" {
 			summaries = append(summaries, summary)
 		}
+		stageBase += span
 		if err != nil {
 			if isCancelled(cancelCh) || ctx.Err() != nil {
 				return err
@@ -104,30 +170,134 @@ func (a *Agent) executeTask(t *Task, cancelCh chan struct{}) error {
 			a.publishEnvelope(t.TaskID, "log", map[string]any{
 				"message": fmt.Sprintf("nextassets engine finished with error: %v", err),
 			})
-			if !wantFscan {
+			if !wantFscan && !wantNuclei {
 				return err
 			}
 		}
 	}
 	if wantFscan {
-		cfg := defaultEngineRunConfig()
-		if runBoth {
-			cfg = engineRunConfig{emitDone: false, emitCheckpoint: true, progressBase: 50, progressSpan: 50}
+		cfg := engineRunConfig{emitDone: !multi, emitCheckpoint: true, progressBase: stageBase, progressSpan: span}
+		if !multi {
+			cfg = defaultEngineRunConfig()
 		}
 		summary, err := a.runFscanEngine(ctx, t, cancelCh, targets, total, cfg)
 		if summary != "" {
 			summaries = append(summaries, summary)
 		}
+		stageBase += span
 		if err != nil {
+			if isCancelled(cancelCh) || ctx.Err() != nil {
+				return err
+			}
+			a.publishEnvelope(t.TaskID, "log", map[string]any{
+				"message": fmt.Sprintf("fscan engine finished with error: %v", err),
+			})
+			if !wantNuclei {
+				return err
+			}
+		}
+	}
+	if wantNuclei {
+		cfg := engineRunConfig{emitDone: !multi, emitCheckpoint: true, progressBase: stageBase, progressSpan: span}
+		summary, err := a.runNucleiEngine(ctx, t, cancelCh, targets, total, cfg)
+		if summary != "" {
+			summaries = append(summaries, summary)
+		}
+		stageBase += span
+		if err != nil {
+			if isCancelled(cancelCh) || ctx.Err() != nil {
+				return err
+			}
 			return err
 		}
 	}
-	if runBoth {
+	if multi {
 		a.publishEnvelope(t.TaskID, "done", map[string]any{
-			"summary": fmt.Sprintf("engines=nextassets,fscan: %s", strings.Join(summaries, "; ")),
+			"summary": strings.Join(summaries, "; "),
 		})
 	}
 	return nil
+}
+
+// runSubdomainStage brute-forces subdomains for every domain target and emits
+// one asset per resolved host. Returns the new targets the engines should scan.
+func (a *Agent) runSubdomainStage(ctx context.Context, t *Task,
+	targets []struct {
+		ip     string
+		domain string
+	}, cfg engineRunConfig) ([]struct {
+	ip     string
+	domain string
+}, int, error) {
+
+	var domains []string
+	seen := map[string]bool{}
+	for _, tg := range targets {
+		if tg.domain != "" && !seen[tg.domain] {
+			seen[tg.domain] = true
+			domains = append(domains, tg.domain)
+		}
+	}
+	if len(domains) == 0 {
+		a.publishEnvelope(t.TaskID, "log", map[string]any{
+			"message": "subdomain brute force skipped: no domain targets in this task",
+		})
+		a.publishProgress(t, 1, 1, cfg)
+		return nil, 0, nil
+	}
+	threads := t.SubdomainThreads
+	if threads <= 0 {
+		threads = 100
+	}
+	tags := strings.Join(t.Tags, ",")
+	extra := make([]struct {
+		ip     string
+		domain string
+	}, 0, 64)
+	found := 0
+	for idx, d := range domains {
+		if ctx.Err() != nil {
+			break
+		}
+		a.publishEnvelope(t.TaskID, "log", map[string]any{
+			"message": fmt.Sprintf("[subdomain] brute forcing %s (threads=%d, max=%d)", d, threads, t.SubdomainMax),
+		})
+		res, err := scanner.EnumerateSubdomains(ctx, d, t.SubdomainWords, threads, t.SubdomainMax, func(sr scanner.SubdomainResult) {
+			a.publishEnvelope(t.TaskID, "log", map[string]any{
+				"message": fmt.Sprintf("[subdomain] %s -> %s", sr.Subdomain, sr.IP),
+			})
+			hash := fmt.Sprintf("%x", md5.Sum([]byte(sr.IP+"|"+sr.Subdomain)))
+			ctxJSON, _ := json.Marshal(map[string]any{
+				"engine": "nextassets",
+				"kind":   "subdomain",
+				"parent": d,
+				"ip":     sr.IP,
+			})
+			asset := model.Asset{
+				Domain:  sr.Subdomain,
+				IP:      sr.IP,
+				Tags:    tags,
+				Hash:    hash,
+				Context: string(ctxJSON),
+				Status:  1,
+			}
+			a.publishEnvelope(t.TaskID, "asset", asset)
+		})
+		if err != nil && ctx.Err() == nil {
+			a.publishEnvelope(t.TaskID, "log", map[string]any{
+				"message": fmt.Sprintf("[subdomain] %s enumeration stopped: %v", d, err),
+			})
+		}
+		found += len(res)
+		for _, sr := range res {
+			extra = append(extra, struct {
+				ip     string
+				domain string
+			}{ip: sr.IP, domain: sr.Subdomain})
+		}
+		a.publishProgress(t, idx+1, len(domains), cfg)
+	}
+	return extra, found, nil
 }
 
 func (a *Agent) publishEnvelope(taskID int64, envType string, data any) {

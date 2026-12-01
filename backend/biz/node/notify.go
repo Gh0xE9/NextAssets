@@ -26,8 +26,8 @@ type NotifyResult struct {
 
 type NotifyMessage struct {
 	Title    string
-	Markdown string 
-	Text     string 
+	Markdown string
+	Text     string
 	Payload  map[string]any
 }
 
@@ -136,7 +136,7 @@ func postJSON(u string, body any, headers map[string]string) ([]byte, error) {
 func sanitizeURLErr(err error, u string) string {
 	s := err.Error()
 	if pu, e := url.Parse(u); e == nil {
-		
+
 		s = strings.ReplaceAll(s, u, pu.Scheme+"://"+pu.Host+"/***")
 		if pu.RawQuery != "" {
 			s = strings.ReplaceAll(s, "?"+pu.RawQuery, "")

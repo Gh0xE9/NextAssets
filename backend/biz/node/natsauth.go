@@ -22,7 +22,7 @@ import (
 
 const (
 	natsNodeUserPrefix = "node-"
-	natsUserJWTTTL     = 15 * time.Minute 
+	natsUserJWTTTL     = 15 * time.Minute
 )
 
 func NATSAccount() string {

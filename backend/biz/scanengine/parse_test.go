@@ -33,8 +33,11 @@ func TestParseSingleAndCombined(t *testing.T) {
 }
 
 func TestParseUnknown(t *testing.T) {
-	if _, err := Parse("nuclei", nil); err == nil {
+	if _, err := Parse("zap", nil); err == nil {
 		t.Fatal("expected error for unknown engine")
+	}
+	if got, err := Parse("nuclei", nil); err != nil || got[0] != Nuclei {
+		t.Fatalf("nuclei must parse: %v %v", got, err)
 	}
 }
 

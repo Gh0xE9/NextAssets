@@ -165,6 +165,8 @@ func isAdminWritePath(path, method string) bool {
 		"/api/v1/cloud",
 		"/api/v1/autoscale",
 		"/api/v1/nodes",
+		"/api/v1/fingerprints",
+		"/api/v1/nuclei",
 		"/api/v1/notify/test",
 		"/api/v1/ai/test",
 		"/api/v1/ai/agent/test",

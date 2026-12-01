@@ -76,7 +76,7 @@ func TestNotifyErrorsAndURL(t *testing.T) {
 	if ValidateWebhookURL("https://oapi.dingtalk.com/robot/send?access_token=x") != nil {
 		t.Fatal("should accept dingtalk url")
 	}
-	
+
 	u := "https://open.feishu.cn/open-apis/bot/v2/hook/secret-token-123?x=key-456"
 	s := sanitizeURLErr(errors.New(`Post "`+u+`": dial tcp: refused`), u)
 	if strings.Contains(s, "secret-token-123") || strings.Contains(s, "key-456") {

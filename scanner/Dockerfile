@@ -15,10 +15,21 @@ RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/nextassets_scanner
 
 FROM debian:bookworm-slim
 ARG DEBIAN_MIRROR=
+ARG NUCLEI_VERSION=v3.11.1
+ARG NUCLEI_DOWNLOAD=https://github.com/projectdiscovery/nuclei/releases/download
 RUN if [ -n "$DEBIAN_MIRROR" ]; then sed -i "s|deb.debian.org|$DEBIAN_MIRROR|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true; fi
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      chromium ca-certificates tzdata curl libpcap0.8 \
+      chromium ca-certificates tzdata curl libpcap0.8 unzip \
     && rm -rf /var/lib/apt/lists/*
+
+# Nuclei powers the optional nuclei scan engine (user-maintained templates).
+# The image still builds when the download fails; the engine reports the
+# missing binary at run time and the other engines keep working.
+RUN mkdir -p /tmp/nuclei \
+ && curl -fsSL "$NUCLEI_DOWNLOAD/${NUCLEI_VERSION}/nuclei_${NUCLEI_VERSION#v}_linux_amd64.zip" -o /tmp/nuclei/nuclei.zip \
+ && unzip -o /tmp/nuclei/nuclei.zip nuclei -d /usr/local/bin \
+ && chmod +x /usr/local/bin/nuclei \
+ || echo "warning: nuclei download failed; the nuclei engine will be unavailable in this image"
 
 ENV CHROME_PATH=/usr/bin/chromium
 WORKDIR /app

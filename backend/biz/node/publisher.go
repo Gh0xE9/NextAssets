@@ -8,7 +8,9 @@ import (
 	"log"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/fingerprint"
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/nuclei"
 	"github.com/Gh0xE9/NextAssets/backend/biz/scanengine"
 	"github.com/Gh0xE9/NextAssets/backend/biz/targets"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
@@ -35,6 +37,13 @@ type TaskRequest struct {
 	Engine     string            `json:"engine"`
 	Engines    []string          `json:"engines"`
 	FscanOpts  map[string]string `json:"fscan_opts"`
+
+	SubdomainBrute   bool               `json:"subdomain_brute,omitempty"`
+	SubdomainMax     int                `json:"subdomain_max,omitempty"`
+	SubdomainThreads int                `json:"subdomain_threads,omitempty"`
+	SubdomainWords   []string           `json:"subdomain_words,omitempty"`
+	FingerprintRules []fingerprint.Wire `json:"fingerprint_rules,omitempty"`
+	NucleiTemplates  []nuclei.Wire      `json:"nuclei_templates,omitempty"`
 }
 
 type taskPayload struct {
@@ -56,6 +65,13 @@ type taskPayload struct {
 	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
 	Attempt    int               `json:"attempt,omitempty"`
 	Skip       []string          `json:"skip,omitempty"`
+
+	SubdomainBrute   bool               `json:"subdomain_brute,omitempty"`
+	SubdomainMax     int                `json:"subdomain_max,omitempty"`
+	SubdomainThreads int                `json:"subdomain_threads,omitempty"`
+	SubdomainWords   []string           `json:"subdomain_words,omitempty"`
+	FingerprintRules []fingerprint.Wire `json:"fingerprint_rules,omitempty"`
+	NucleiTemplates  []nuclei.Wire      `json:"nuclei_templates,omitempty"`
 }
 
 type Publisher struct {
@@ -179,6 +195,22 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		Engine:     engine,
 		Engines:    req.Engines,
 		FscanOpts:  req.FscanOpts,
+
+		SubdomainBrute:   req.SubdomainBrute,
+		SubdomainMax:     req.SubdomainMax,
+		SubdomainThreads: req.SubdomainThreads,
+		SubdomainWords:   req.SubdomainWords,
+	}
+	params.FingerprintRules = fingerprint.WireRules(p.db)
+	if scanengine.Has(req.Engines, scanengine.Nuclei) {
+		tpls, warns, err := nuclei.Bundle(p.db)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load Nuclei templates: %v", err)
+		}
+		params.NucleiTemplates = tpls
+		for _, w := range warns {
+			taskLog(p.db, 0, w)
+		}
 	}
 	paramsJSON, _ := json.Marshal(params)
 	targetsJSON, _ := json.Marshal(req.Targets)
@@ -237,6 +269,13 @@ func (p *Publisher) dispatchTask(task *ScanTask, req *TaskRequest, node *Scanner
 		FscanOpts:  req.FscanOpts,
 		Attempt:    attempt,
 		Skip:       skip,
+
+		SubdomainBrute:   req.SubdomainBrute,
+		SubdomainMax:     req.SubdomainMax,
+		SubdomainThreads: req.SubdomainThreads,
+		SubdomainWords:   req.SubdomainWords,
+		FingerprintRules: req.FingerprintRules,
+		NucleiTemplates:  req.NucleiTemplates,
 	}
 	if payload.Engine == "" {
 		payload.Engine = task.Engine
@@ -279,6 +318,9 @@ func (p *Publisher) DispatchQueuedPending() int {
 			Brute: params.Brute, POC: params.POC, Tags: params.Tags, Screenshot: params.Screenshot,
 			DirScan: params.DirScan, Crawl: params.Crawl, TimeoutSec: params.TimeoutSec,
 			Engine: tasks[i].Engine, Engines: params.Engines, FscanOpts: params.FscanOpts, ProjectID: tasks[i].ProjectID,
+			SubdomainBrute: params.SubdomainBrute, SubdomainMax: params.SubdomainMax,
+			SubdomainThreads: params.SubdomainThreads, SubdomainWords: params.SubdomainWords,
+			FingerprintRules: params.FingerprintRules, NucleiTemplates: params.NucleiTemplates,
 		}
 		if err := p.dispatchTask(&tasks[i], req, node, 1, nil); err != nil {
 			continue

@@ -420,6 +420,41 @@ func (p *Platform) ToolsFor(u *auth.User) []ToolEntry {
 		Name: "list_fscan_opts", Description: "List fscan option field definitions used when creating a task with the fscan engine.",
 		Annotations: roAnn("List fscan options"),
 	}, p.getPath("/api/v1/fscan/opts", nil))
+
+	// Fingerprint library and Nuclei template library (admin manages writes).
+	add(true, false, false, &mcpsdk.Tool{
+		Name: "list_fingerprints", Description: "List user-maintained fingerprint rules. Pass enabled=true/false to filter, or q / category.",
+		Annotations: roAnn("List fingerprint rules"),
+	}, p.getPath("/api/v1/fingerprints", []string{"q", "category", "enabled"}))
+	add(false, true, true, &mcpsdk.Tool{
+		Name: "create_fingerprint", Description: "Create a fingerprint rule. Provide name and at least one pattern: header+header_re, body_re, title_re or icon_hash; version_re extracts a version. Administrator only.",
+		Annotations: wrAnn("Create fingerprint rule", false),
+	}, p.postPath("/api/v1/fingerprints"))
+	add(false, true, true, &mcpsdk.Tool{
+		Name: "import_fingerprints", Description: "Import fingerprint rules from a YAML list or JSON array pasted in text. Administrator only.",
+		Annotations: wrAnn("Import fingerprint rules", false),
+	}, p.postPath("/api/v1/fingerprints/import"))
+	add(false, true, true, &mcpsdk.Tool{
+		Name: "test_fingerprints", Description: "Run the enabled fingerprint rules against a pasted response (headers map, body, title, icon_hash) and return the matches.",
+		Annotations: roAnn("Test fingerprint rules"),
+	}, p.postPath("/api/v1/fingerprints/test"))
+	add(true, false, false, &mcpsdk.Tool{
+		Name: "list_nuclei_templates", Description: "List Nuclei templates. Pass enabled=true/false, severity, or q.",
+		Annotations: roAnn("List Nuclei templates"),
+	}, p.getPath("/api/v1/nuclei/templates", []string{"q", "severity", "enabled"}))
+	add(false, true, true, &mcpsdk.Tool{
+		Name: "import_nuclei_templates", Description: "Import Nuclei YAML templates from text; multiple documents separated by --- are imported in one call. Administrator only.",
+		Annotations: wrAnn("Import Nuclei templates", false),
+	}, p.postPath("/api/v1/nuclei/templates/import"))
+	add(true, false, false, &mcpsdk.Tool{
+		Name: "get_nuclei_status", Description: "Get Nuclei template totals and how many are enabled.",
+		Annotations: roAnn("Get Nuclei status"),
+	}, p.getPath("/api/v1/nuclei/status", nil))
+	add(false, false, true, &mcpsdk.Tool{
+		Name: "import_scan_results", Description: "Import third-party scan results (plain lines, fscan output, Nuclei JSONL or nmap XML) into the asset center. Pass text and optionally format, project_id, scan=true to dispatch a follow-up scan.",
+		Annotations: wrAnn("Import scan results", false),
+	}, p.postPath("/api/v1/assets/import"))
+
 	add(true, false, false, &mcpsdk.Tool{
 		Name: "get_dashboard", Description: "Get a dashboard view. view is one of: overview (default), trends, geographic, security, realtime.",
 		Annotations: roAnn("Get dashboard"),

@@ -60,6 +60,8 @@ import type { AssetResultTotals } from "../api/types";
 import { $t, $td, lang } from "../i18n";
 import { formatDateTime } from "../utils/format";
 import EllipsisText from "../components/EllipsisText";
+import ImportResultsModal from "../components/ImportResultsModal";
+import { ImportOutlined } from "@ant-design/icons";
 const { Text, Title } = Typography;
 
 interface V1Asset {
@@ -256,6 +258,7 @@ function AssetListPage() {
 
   const projectsQuery = useProjectsQuery();
 
+  const [importOpen, setImportOpen] = useState(false);
   const [searchInput, setSearchInput] = useState(urlQuery);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -822,10 +825,13 @@ function AssetListPage() {
             onChange={(e) => setSearchInput(e.target.value)}
             onSearch={handleSearch}
           />
+          {perm.canWrite && <Button icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>{$t("导入结果")}</Button>}
           {perm.canWrite && <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>{$t("新增资产")}</Button>}
           <ViewModeSegmented value={viewMode} onChange={setViewMode} />
         </Space>
       </div>
+
+      <ImportResultsModal open={importOpen} onClose={() => setImportOpen(false)} />
 
       {}
       <StatChips items={statItems} loading={projectsQuery.isLoading} />

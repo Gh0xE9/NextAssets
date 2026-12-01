@@ -329,7 +329,7 @@ func probeWeb(ctx context.Context, client *http.Client, scheme, host string, por
 	w.DirListing = strings.Contains(w.Title, "Index of /") || strings.Contains(w.Title, "Directory listing for")
 	w.ESOpen = resp.StatusCode == 200 && strings.Contains(text, `"cluster_name"`) && strings.Contains(text, `"tagline"`)
 
-	w.Components, w.Fingers = fingerprint(resp.Header, text, w.Title)
+	w.Components, w.Fingers = fingerprint(resp.Header, text, w.Title, w.FaviconMD5)
 	pageBase := w.FinalURL
 	if pageBase == "" {
 		pageBase = w.URL
@@ -349,38 +349,51 @@ func probeWeb(ctx context.Context, client *http.Client, scheme, host string, por
 	return w
 }
 
-func fingerprint(h http.Header, body, title string) ([]component, []string) {
+func fingerprint(h http.Header, body, title, icon string) ([]component, []string) {
 	var comps []component
 	seen := map[string]bool{}
-	for _, r := range fpRules {
-		hit := false
-		src := ""
-		if r.header != "" {
-			if v := h.Get(r.header); v != "" && r.hre.MatchString(v) {
-				hit, src = true, v
+	add := func(c component) {
+		if c.Name == "" || seen[c.Name] {
+			return
+		}
+		seen[c.Name] = true
+		comps = append(comps, c)
+	}
+	if !FingerprintReplacing() {
+		for _, r := range fpRules {
+			hit := false
+			src := ""
+			if r.header != "" {
+				if v := h.Get(r.header); v != "" && r.hre.MatchString(v) {
+					hit, src = true, v
+				}
 			}
-		}
-		if !hit && r.body != nil && r.body.MatchString(body) {
-			hit, src = true, body
-		}
-		if !hit && r.title != nil && r.title.MatchString(title) {
-			hit, src = true, title
-		}
-		if !hit || seen[r.name] {
-			continue
-		}
-		seen[r.name] = true
-		ver := ""
-		if r.verRe != nil {
-			if m := r.verRe.FindStringSubmatch(src); len(m) > 1 {
-				ver = m[1]
+			if !hit && r.body != nil && r.body.MatchString(body) {
+				hit, src = true, body
 			}
-		} else if r.header == "Server" {
-			if m := verRe.FindStringSubmatch(src); len(m) > 1 && strings.Contains(src, "/") {
-				ver = m[1]
+			if !hit && r.title != nil && r.title.MatchString(title) {
+				hit, src = true, title
 			}
+			if !hit {
+				continue
+			}
+			ver := ""
+			if r.verRe != nil {
+				if m := r.verRe.FindStringSubmatch(src); len(m) > 1 {
+					ver = m[1]
+				}
+			} else if r.header == "Server" {
+				if m := verRe.FindStringSubmatch(src); len(m) > 1 && strings.Contains(src, "/") {
+					ver = m[1]
+				}
+			}
+			add(component{Name: r.name, Version: ver})
 		}
-		comps = append(comps, component{Name: r.name, Version: ver})
+	}
+	for _, c := range customFingerprints() {
+		if hit, ok := c.match(h, body, title, icon); ok {
+			add(hit)
+		}
 	}
 	names := make([]string, 0, len(comps))
 	for _, c := range comps {
@@ -391,6 +404,15 @@ func fingerprint(h http.Header, body, title string) ([]component, []string) {
 		}
 	}
 	return comps, names
+}
+
+// customFingerprints snapshots the installed custom rules.
+func customFingerprints() []*compiledFP {
+	fpMu.RLock()
+	defer fpMu.RUnlock()
+	out := make([]*compiledFP, len(customFP))
+	copy(out, customFP)
+	return out
 }
 
 func extractURLs(re *regexp.Regexp, body, base string, limit int) []string {

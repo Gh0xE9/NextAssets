@@ -95,7 +95,7 @@ func recordIngestChanges(db *gorm.DB, taskID uint, existing *model.Asset, asset 
 	if pid == nil || !projectHasBaseline(db, *pid, taskID) {
 		return
 	}
-	
+
 	var seen int64
 	db.Model(&AssetTask{}).Where("asset_id = ? AND project_id = ? AND task_id <> ?", asset.ID, *pid, taskID).Count(&seen)
 	if seen == 0 {
@@ -186,7 +186,7 @@ func detectOffline(db *gorm.DB, taskID uint) int {
 	_ = json.Unmarshal([]byte(t.Params), &params)
 	ports := ParsePortSpec(params.Ports)
 	if len(ports) == 0 {
-		return 0 
+		return 0
 	}
 	var targets []string
 	_ = json.Unmarshal([]byte(t.Targets), &targets)

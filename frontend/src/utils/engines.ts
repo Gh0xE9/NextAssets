@@ -1,9 +1,10 @@
 export const ENGINE_NEXTASSETS = "nextassets";
 export const ENGINE_FSCAN = "fscan";
+export const ENGINE_NUCLEI = "nuclei";
 
-export type ScanEngineId = typeof ENGINE_NEXTASSETS | typeof ENGINE_FSCAN;
+export type ScanEngineId = typeof ENGINE_NEXTASSETS | typeof ENGINE_FSCAN | typeof ENGINE_NUCLEI;
 
-const KNOWN: ScanEngineId[] = [ENGINE_NEXTASSETS, ENGINE_FSCAN];
+const KNOWN: ScanEngineId[] = [ENGINE_NEXTASSETS, ENGINE_FSCAN, ENGINE_NUCLEI];
 
 export function parseEngines(engine?: string | null, engines?: string[] | null): ScanEngineId[] {
   const raw = engines && engines.length > 0

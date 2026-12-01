@@ -22,7 +22,7 @@ import {
   Typography,
   message,
 } from "antd";
-import { ClusterOutlined, PlusOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { ClusterOutlined, PlusOutlined, FileProtectOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import type { AxiosError } from "axios";
 import { parseTargets, summarizeTargets, validTargetValues } from "../utils/parseTargets";
 import { listFscanOpts, listPassiveJobs, resolvePassiveTargets, type FscanField, type PassiveJob } from "../api/passive";
@@ -42,11 +42,13 @@ import { EngineTags } from "./EngineTags";
 import {
   ENGINE_FSCAN,
   ENGINE_NEXTASSETS,
+  ENGINE_NUCLEI,
   hasEngine,
   joinEngines,
   normalizeEngines,
   type ScanEngineId,
 } from "../utils/engines";
+import { getNucleiStatus } from "../api/rules";
 const { TextArea } = Input;
 const { Text, Paragraph } = Typography;
 
@@ -148,6 +150,9 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
   const [engines, setEngines] = useState<ScanEngineId[]>([ENGINE_NEXTASSETS]);
   const useNextAssets = hasEngine(engines, ENGINE_NEXTASSETS);
   const useFscan = hasEngine(engines, ENGINE_FSCAN);
+  const useNuclei = hasEngine(engines, ENGINE_NUCLEI);
+  const [subdomainBrute, setSubdomainBrute] = useState(false);
+  const [nucleiEnabled, setNucleiEnabled] = useState<number | null>(null);
   const [portMode, setPortMode] = useState<string>($t("常用Web 80,443,8080,8443"));
   const [customPorts, setCustomPorts] = useState<string[]>([]);
   const [portInput, setPortInput] = useState("");
@@ -163,6 +168,18 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
   const [crawl, setCrawl] = useState(false);
   
   const [fscanMode, setFscanMode] = useState("all");
+  useEffect(() => {
+    if (!useNuclei) return;
+    let alive = true;
+    getNucleiStatus()
+      .then((res) => {
+        if (alive) setNucleiEnabled(res.data.enabled);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [useNuclei]);
   const [fscanNobr, setFscanNobr] = useState(false);
   const [fscanNopoc, setFscanNopoc] = useState(false);
   const [fscanNp, setFscanNp] = useState(false);
@@ -455,6 +472,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
         screenshot,
         dir_scan: useNextAssets ? dirScan : undefined,
         crawl: useNextAssets ? crawl : undefined,
+        subdomain_brute: useNextAssets && subdomainBrute ? true : undefined,
         tags,
         timeout_sec: effectiveTimeout,
         slice: (sliceMode || nodeIds.length > 1) || undefined,
@@ -674,6 +692,12 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                   fscan
                 </span>
               </Checkbox>
+              <Checkbox value={ENGINE_NUCLEI}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <FileProtectOutlined style={{ fontSize: 14 }} />
+                  Nuclei
+                </span>
+              </Checkbox>
             </Checkbox.Group>
             <Alert
               type="info"
@@ -692,6 +716,9 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                     <div>{$t("两个引擎在同一任务中对同一批目标依次执行，结果合并到同一批资产。")}</div>
                   )}
                   <div>{$t("POC 扫描是一等产品选项：开启后走 fscan 自带的检查集，命中写入漏洞中心。Lite 不含单独维护的 NextAssets POC 包，也不会在界面展示利用载荷。")}</div>
+                  {useNuclei && (
+                    <div>{$t("Nuclei 引擎对目标的 Web 服务执行「检测规则 → Nuclei 模板」中启用的模板，命中写入漏洞中心；节点镜像需包含 nuclei 二进制。")}{nucleiEnabled != null ? $t("当前已启用 {0} 个模板。", nucleiEnabled) : ""}</div>
+                  )}
                 </div>
               }
             />
@@ -800,6 +827,12 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                   <Space>
                     <Text>{$t("同源爬虫")}</Text>
                     <Switch checked={crawl} onChange={setCrawl} checkedChildren={$t("开")} unCheckedChildren={$t("关")} />
+                  </Space>
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <Space>
+                    <Text>{$t("子域名爆破")}</Text>
+                    <Switch checked={subdomainBrute} onChange={setSubdomainBrute} checkedChildren={$t("开")} unCheckedChildren={$t("关")} />
                   </Space>
                 </Col>
                 <Col span={24}>

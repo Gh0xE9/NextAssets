@@ -18,9 +18,11 @@ import (
 	"github.com/Gh0xE9/NextAssets/backend/biz/autoscale"
 	"github.com/Gh0xE9/NextAssets/backend/biz/cloudaccount"
 	"github.com/Gh0xE9/NextAssets/backend/biz/envgen"
+	"github.com/Gh0xE9/NextAssets/backend/biz/fingerprint"
 	"github.com/Gh0xE9/NextAssets/backend/biz/intel"
 	"github.com/Gh0xE9/NextAssets/backend/biz/mcptoken"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
+	"github.com/Gh0xE9/NextAssets/backend/biz/nuclei"
 	"github.com/Gh0xE9/NextAssets/backend/biz/passive"
 	"github.com/Gh0xE9/NextAssets/backend/biz/scantpl"
 	"github.com/Gh0xE9/NextAssets/backend/biz/schedule"
@@ -137,6 +139,12 @@ func main() {
 	if err := intel.Ensure(db); err != nil {
 		panic("Enterprise intel table initialization failed: " + err.Error())
 	}
+	if err := fingerprint.Ensure(db); err != nil {
+		panic("Fingerprint rule table initialization failed: " + err.Error())
+	}
+	if err := nuclei.Ensure(db); err != nil {
+		panic("Nuclei template table initialization failed: " + err.Error())
+	}
 
 	data.InitNATS()
 
@@ -221,6 +229,9 @@ func main() {
 	passiveGroup := api.Group("/passive")
 	v1.NewPassiveHandler(db, publisher).RegisterRoutes(passiveGroup)
 	v1.NewIntelHandler(db).RegisterRoutes(api.Group("/intel"))
+	v1.NewFingerprintHandler(db).RegisterRoutes(assetGroup)
+	v1.NewNucleiHandler(db).RegisterRoutes(api)
+	v1.NewImportHandler(db, publisher).RegisterRoutes(assetGroup)
 	v1.RegisterFscanOpts(api)
 	autoscaleHandler.Start()
 

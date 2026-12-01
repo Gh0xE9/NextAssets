@@ -179,6 +179,10 @@ export interface CreateScanTaskParams {
   engine?: string;
   engines?: string[];
   fscan_opts?: Record<string, string>;
+  subdomain_brute?: boolean;
+  subdomain_max?: number;
+  subdomain_threads?: number;
+  subdomain_words?: string[];
 }
 
 export interface CloudHostRule {

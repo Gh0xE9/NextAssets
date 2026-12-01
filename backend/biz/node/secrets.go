@@ -13,9 +13,9 @@ import (
 )
 
 var SecretKeys = map[string]bool{
-	"cloud.secret_id":  true,
-	"cloud.secret_key": true,
-	"ai.api_key":       true,
+	"cloud.secret_id":   true,
+	"cloud.secret_key":  true,
+	"ai.api_key":        true,
 	"scanner.image_url": true,
 
 	"aws.access_key_id":        true,

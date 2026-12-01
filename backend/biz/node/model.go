@@ -3,6 +3,8 @@ package node
 import (
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/fingerprint"
+	"github.com/Gh0xE9/NextAssets/backend/biz/nuclei"
 	"gorm.io/gorm"
 )
 
@@ -104,4 +106,16 @@ type TaskParams struct {
 	Engine     string            `json:"engine,omitempty"`
 	Engines    []string          `json:"engines,omitempty"`
 	FscanOpts  map[string]string `json:"fscan_opts,omitempty"`
+
+	// Subdomain brute force runs before the engines and feeds the found hosts
+	// into the same task.
+	SubdomainBrute   bool     `json:"subdomain_brute,omitempty"`
+	SubdomainMax     int      `json:"subdomain_max,omitempty"`
+	SubdomainThreads int      `json:"subdomain_threads,omitempty"`
+	SubdomainWords   []string `json:"subdomain_words,omitempty"`
+
+	// Fingerprint rules and Nuclei templates are resolved from the platform
+	// libraries at creation time and carried to the node in the payload.
+	FingerprintRules []fingerprint.Wire `json:"fingerprint_rules,omitempty"`
+	NucleiTemplates  []nuclei.Wire      `json:"nuclei_templates,omitempty"`
 }

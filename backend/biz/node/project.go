@@ -6,7 +6,7 @@ type Project struct {
 	ID          uint   `json:"id" gorm:"primaryKey;autoIncrement;column:id"`
 	Name        string `json:"name" gorm:"size:100;not null;uniqueIndex;column:name"`
 	Description string `json:"description" gorm:"type:text;column:description"`
-	
+
 	MonitorEnabled     bool       `json:"monitor_enabled" gorm:"default:false;column:monitor_enabled"`
 	MonitorIntervalMin int        `json:"monitor_interval_min" gorm:"default:1440;column:monitor_interval_min"`
 	MonitorTargets     string     `json:"monitor_targets" gorm:"type:text;column:monitor_targets;comment:JSON 数组"`

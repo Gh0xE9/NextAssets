@@ -35,6 +35,7 @@ import {
   KeyOutlined,
   RobotOutlined,
   ApartmentOutlined,
+  FileProtectOutlined,
 } from "@ant-design/icons";
 import { $t } from "./i18n";
 import "./styles.css";
@@ -57,6 +58,7 @@ const MonitoringPage = lazy(() => import("./pages/MonitoringPage"));
 const VulnCenterPage = lazy(() => import("./pages/VulnCenterPage"));
 const AssistantPage = lazy(() => import("./pages/AssistantPage"));
 const IntelPage = lazy(() => import("./pages/IntelPage"));
+const RulesPage = lazy(() => import("./pages/RulesPage"));
 
 function App() {
   const screens = Grid.useBreakpoint();
@@ -92,6 +94,8 @@ function App() {
       ? "/vulns"
       : location.pathname.startsWith("/intel")
       ? "/intel"
+      : location.pathname.startsWith("/rules")
+      ? "/rules"
       : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
       ? "/scan-tasks"
       : location.pathname.startsWith("/passive")
@@ -112,6 +116,7 @@ function App() {
       { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: $t("任务中心") },
       { key: "/vulns", icon: <BugOutlined />, text: $t("漏洞中心") },
       { key: "/schedules", icon: <ClockCircleOutlined />, text: $t("扫描策略") },
+      { key: "/rules", icon: <FileProtectOutlined />, text: $t("检测规则") },
       { key: "/passive", icon: <CloudDownloadOutlined />, text: $t("被动测绘") },
       { key: "/nodes", icon: <DeploymentUnitOutlined />, text: $t("分布式节点") },
       { key: "/projects", icon: <ProjectOutlined />, text: $t("项目管理") },
@@ -194,6 +199,7 @@ function App() {
       "/monitoring": $t("暴露监测"),
       "/schedules": $t("扫描策略"),
       "/intel": $t("企业情报"),
+      "/rules": $t("检测规则"),
     };
     const base = titles[selectedKey] ?? "NextAssets";
     document.title = selectedKey === "/" ? "NextAssets" : `${base} — NextAssets`;
@@ -296,6 +302,7 @@ function App() {
                 <Route path="/scan-tasks" element={<ScanTaskPage />} />
                 <Route path="/passive" element={<PassiveMappingPage />} />
                 <Route path="/intel" element={<IntelPage />} />
+                <Route path="/rules" element={<RulesPage />} />
                 <Route path="/settings" element={<PlatformSettingsPage />} />
                 <Route path="/assistant" element={<AssistantPage />} />
                 <Route path="/about" element={<AboutPage />} />
