@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
+	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -171,6 +173,14 @@ func (h *ResultHandler) taskAssets(c *gin.Context) {
 	if !ok {
 		return
 	}
+	var task node.ScanTask
+	if err := h.db.First(&task, taskID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	if !taskVisible(c, &task) {
+		return
+	}
 	var assets []model.Asset
 	if err := h.db.Table("assets").Distinct().
 		Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
@@ -188,6 +198,14 @@ func (h *ResultHandler) taskVulns(c *gin.Context) {
 	if !ok {
 		return
 	}
+	var task node.ScanTask
+	if err := h.db.First(&task, taskID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+		return
+	}
+	if !taskVisible(c, &task) {
+		return
+	}
 	var vulns []model.Vuln
 	if err := h.db.Table("vuln").Distinct().
 		Joins("JOIN vuln_tasks ON vuln_tasks.vuln_id = vuln.id").
@@ -202,6 +220,10 @@ func (h *ResultHandler) taskVulns(c *gin.Context) {
 func (h *ResultHandler) projectAssets(c *gin.Context) {
 	projectID, ok := idParam(c)
 	if !ok {
+		return
+	}
+	if !auth.CanAccessProject(c, uint(projectID)) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
 		return
 	}
 	var assets []model.Asset
@@ -221,6 +243,10 @@ func (h *ResultHandler) projectVulns(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if !auth.CanAccessProject(c, uint(projectID)) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
+		return
+	}
 	var vulns []model.Vuln
 	if err := h.db.Table("vuln").Distinct().
 		Joins("JOIN vuln_tasks ON vuln_tasks.vuln_id = vuln.id").
@@ -235,6 +261,10 @@ func (h *ResultHandler) projectVulns(c *gin.Context) {
 func (h *ResultHandler) projectStats(c *gin.Context) {
 	projectID, ok := idParam(c)
 	if !ok {
+		return
+	}
+	if !auth.CanAccessProject(c, uint(projectID)) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
 		return
 	}
 	var total, running, completed, failed int64

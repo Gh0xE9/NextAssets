@@ -56,7 +56,7 @@ var (
 	reIPv4Port   = regexp.MustCompile(`\b((?:\d{1,3}\.){3}\d{1,3}):(\d{1,5})\b`)
 	reIPv4       = regexp.MustCompile(`\b((?:\d{1,3}\.){3}\d{1,3})\b`)
 	reURL        = regexp.MustCompile(`(?i)\bhttps?://[^\s,;"'<>)]+`)
-	reDomainPort = regexp.MustCompile(`\b((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}):(\d{1,5})\b`)
+	reDomainPort = regexp.MustCompile(`(?i)\b((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}):(\d{1,5})\b`)
 	reDomain     = regexp.MustCompile(`(?i)\b((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})\b`)
 )
 

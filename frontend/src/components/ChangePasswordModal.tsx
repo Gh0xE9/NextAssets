@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Form, Input, Modal, message } from "antd";
 import { changePassword } from "../auth/session";
 
-import { $t } from "../i18n";
+import { $t, $td } from "../i18n";
 interface Props {
   open: boolean;
   forced?: boolean;
@@ -15,8 +15,20 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open) {
+      setError(null);
+      form.resetFields();
+    }
+  }, [open, form]);
+
   const submit = async () => {
-    const v = await form.validateFields();
+    let v: { old_password: string; new_password: string };
+    try {
+      v = await form.validateFields();
+    } catch {
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -26,7 +38,7 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
       onChanged();
     } catch (err) {
       const e = err as { response?: { data?: { error?: string } } };
-      setError(e.response?.data?.error ?? $t("修改失败"));
+      setError($td(e.response?.data?.error) || $t("修改失败"));
     } finally {
       setSaving(false);
     }
@@ -34,15 +46,16 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
 
   return (
     <Modal
-      title={$t("修改管理员密码")}
+      title={$t("修改密码")}
       open={open}
       onOk={submit}
       okText={$t("保存")}
       confirmLoading={saving}
       onCancel={forced ? undefined : onClose}
       closable={!forced}
+      keyboard={!forced}
       maskClosable={false}
-      cancelButtonProps={forced ? { style: { display: "none" } } : undefined}
+      footer={forced ? (_, { OkBtn }) => <OkBtn /> : undefined}
       destroyOnHidden
     >
       {forced && (
@@ -50,10 +63,10 @@ export default function ChangePasswordModal({ open, forced, onClose, onChanged }
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message={$t("当前使用的是系统生成的初始密码,请先设置新密码再继续使用。")}
+          title={$t("当前使用的是系统生成的初始密码,请先设置新密码再继续使用。")}
         />
       )}
-      {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} message={error} />}
+      {error && <Alert type="error" showIcon style={{ marginBottom: 16 }} title={error} />}
       <Form form={form} layout="vertical" requiredMark={false}>
         <Form.Item name="old_password" label={$t("当前密码")} rules={[{ required: true, message: $t("请输入当前密码") }]}>
           <Input.Password autoComplete="current-password" />

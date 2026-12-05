@@ -68,15 +68,15 @@ func (h *VulnHandler) scopedQuery(c *gin.Context) *gorm.DB {
 		if len(ids) == 0 {
 			return q.Where("1 = 0")
 		}
-		q = q.Where("vt.project_id IN ?", ids)
+		q = q.Where("EXISTS (SELECT 1 FROM vuln_tasks vx WHERE vx.vuln_id = vuln.id AND vx.project_id IN ?)", ids)
 	}
 	return q
 }
 
 func (h *VulnHandler) applyFilters(c *gin.Context, q *gorm.DB) *gorm.DB {
 	if s := strings.TrimSpace(c.Query("q")); s != "" {
-		like := "%" + s + "%"
-		q = q.Where("vuln.name LIKE ? OR vuln.description LIKE ? OR assets.ip LIKE ? OR assets.domain LIKE ?", like, like, like, like)
+		like := "%" + strings.ToLower(s) + "%"
+		q = q.Where("LOWER(vuln.name) LIKE ? OR LOWER(vuln.description) LIKE ? OR LOWER(assets.ip) LIKE ? OR LOWER(assets.domain) LIKE ?", like, like, like, like)
 	}
 	if s := strings.TrimSpace(c.Query("risk")); s != "" {
 		q = q.Where("vuln.risk = ?", s)
@@ -88,7 +88,7 @@ func (h *VulnHandler) applyFilters(c *gin.Context, q *gorm.DB) *gorm.DB {
 	}
 	if s := strings.TrimSpace(c.Query("project_id")); s != "" {
 		if n, err := strconv.ParseUint(s, 10, 64); err == nil && n > 0 {
-			q = q.Where("vt.project_id = ?", n)
+			q = q.Where("EXISTS (SELECT 1 FROM vuln_tasks vx WHERE vx.vuln_id = vuln.id AND vx.project_id = ?)", n)
 		}
 	}
 	if s := strings.TrimSpace(c.Query("task_id")); s != "" {
@@ -102,8 +102,8 @@ func (h *VulnHandler) applyFilters(c *gin.Context, q *gorm.DB) *gorm.DB {
 		}
 	}
 	if s := strings.TrimSpace(c.Query("service")); s != "" {
-		like := "%" + s + "%"
-		q = q.Where("vuln.name LIKE ? OR vuln.description LIKE ? OR assets.context LIKE ?", like, like, like)
+		like := "%" + strings.ToLower(s) + "%"
+		q = q.Where("LOWER(vuln.name) LIKE ? OR LOWER(vuln.description) LIKE ? OR LOWER(assets.context) LIKE ?", like, like, like)
 	}
 	if s := strings.TrimSpace(c.Query("from")); s != "" {
 		if t, err := time.Parse(time.RFC3339, s); err == nil {

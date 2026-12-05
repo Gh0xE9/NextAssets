@@ -1,4 +1,4 @@
-import { api } from "./client";
+import { api, triggerUnauthorized } from "./client";
 import { lang } from "../i18n";
 
 export type SecretField = {
@@ -109,6 +109,9 @@ export async function streamAgent(
     signal,
   });
   if (!resp.ok || !resp.body) {
+    if (resp.status === 401) {
+      triggerUnauthorized();
+    }
     let msg = `HTTP ${resp.status}`;
     try {
       const j = await resp.json();
@@ -121,21 +124,45 @@ export async function streamAgent(
   const reader = resp.body.getReader();
   const decoder = new TextDecoder("utf-8");
   let buf = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const parts = buf.split("\n\n");
-    buf = parts.pop() || "";
-    for (const part of parts) {
-      for (const line of part.split("\n")) {
-        if (!line.startsWith("data:")) continue;
-        try {
-          onEvent(JSON.parse(line.slice(5).trim()) as AgentEvent);
-        } catch {
-          /* ignore malformed */
-        }
+  const emitBlock = (part: string) => {
+    for (const line of part.split(/\r?\n/)) {
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (!payload) continue;
+      try {
+        onEvent(JSON.parse(payload) as AgentEvent);
+      } catch {
+        /* ignore malformed */
       }
+    }
+  };
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const parts = buf.split(/\r?\n\r?\n/);
+      buf = parts.pop() || "";
+      for (const part of parts) {
+        emitBlock(part);
+      }
+    }
+    buf += decoder.decode();
+    if (buf.trim()) {
+      for (const part of buf.split(/\r?\n\r?\n/)) {
+        emitBlock(part);
+      }
+    }
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      /* already closed */
+    }
+    try {
+      reader.releaseLock();
+    } catch {
+      /* already released */
     }
   }
 }

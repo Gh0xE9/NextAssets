@@ -202,15 +202,14 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 		SubdomainWords:   req.SubdomainWords,
 	}
 	params.FingerprintRules = fingerprint.WireRules(p.db)
+	var nucleiWarns []string
 	if scanengine.Has(req.Engines, scanengine.Nuclei) {
 		tpls, warns, err := nuclei.Bundle(p.db)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load Nuclei templates: %v", err)
 		}
 		params.NucleiTemplates = tpls
-		for _, w := range warns {
-			taskLog(p.db, 0, w)
-		}
+		nucleiWarns = warns
 	}
 	// dispatchTask builds the wire payload from req, so the resolved rules and
 	// templates must land back on the request, not only in the stored params.
@@ -232,6 +231,9 @@ func (p *Publisher) CreateTask(req *TaskRequest) (*ScanTask, error) {
 	}
 	if err := p.db.Create(task).Error; err != nil {
 		return nil, fmt.Errorf("failed to create task: %v", err)
+	}
+	for _, w := range nucleiWarns {
+		taskLog(p.db, task.ID, w)
 	}
 
 	if node == nil {
@@ -344,12 +346,14 @@ func (p *Publisher) CancelTask(id uint) (*ScanTask, error) {
 		return &task, fmt.Errorf("task is already in final state %s", task.Status)
 	}
 
-	nc := data.NATSConn()
-	if nc == nil {
-		return nil, fmt.Errorf("NATS is not connected")
-	}
-	if err := nc.Publish(CancelSubject(task.NodeID, task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
-		return nil, fmt.Errorf("failed to publish cancel message: %v", err)
+	if task.NodeID != nil {
+		if nc := data.NATSConn(); nc != nil {
+			if err := nc.Publish(CancelSubject(task.NodeID, task.ID), []byte(fmt.Sprintf(`{"task_id":%d}`, task.ID))); err != nil {
+				return nil, fmt.Errorf("failed to publish cancel message: %v", err)
+			}
+		} else if task.Status == "running" || task.Status == "dispatched" {
+			return nil, fmt.Errorf("NATS is not connected")
+		}
 	}
 	if err := p.db.Model(&task).Updates(map[string]interface{}{"status": "cancelled"}).Error; err != nil {
 		return nil, err

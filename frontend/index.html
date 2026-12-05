@@ -1,39 +1,14 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="/img/favicon.ico">
+    <link rel="icon" href="/img/favicon.ico" />
     <title>NextAssets</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0f172a" />
   </head>
   <body>
     <div id="root"></div>
-    <script>
-      window.__na_errors = [];
-      (function () {
-        function log(msg) { window.__na_errors.push(String(msg).slice(0, 300)); }
-        window.addEventListener('error', function (e) { log('ERR: ' + (e.message || e) + ' @ ' + String(e.filename || '').split('/').pop() + ':' + e.lineno); });
-        window.addEventListener('unhandledrejection', function (e) { log('REJ: ' + String((e.reason && e.reason.stack) || e.reason)); });
-        var oe = console.error;
-        console.error = function () {
-          var args = Array.prototype.slice.call(arguments).map(function (a) { return typeof a === 'string' ? a : (a && a.stack) ? a.stack : String(a); });
-          log('console.error: ' + args.join(' '));
-          oe.apply(console, arguments);
-        };
-        var m = location.search.match(/[?&]blockapi=([^&]+)/);
-        if (m) {
-          var kw = decodeURIComponent(m[1]);
-          var of = window.fetch;
-          window.fetch = function (input, init) {
-            var url = typeof input === 'string' ? input : (input && input.url) || '';
-            if (url.indexOf('/api/') > -1 && url.indexOf(kw) > -1) {
-              return Promise.resolve(new Response('{"error":"blocked"}', { status: 404, headers: { 'Content-Type': 'application/json' } }));
-            }
-            return of.apply(this, arguments);
-          };
-        }
-      })();
-    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

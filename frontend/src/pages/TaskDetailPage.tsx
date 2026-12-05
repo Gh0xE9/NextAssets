@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
+  Alert,
   Button,
   Card,
   Descriptions,
@@ -11,11 +12,14 @@ import {
   Space,
   Spin,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
 } from "antd";
-import { CopyOutlined, DeleteOutlined, ReloadOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CopyOutlined, DeleteOutlined, ReloadOutlined, ThunderboltOutlined } from "@ant-design/icons";
+import PageHeader from "../components/PageHeader";
+import { reportError } from "../api/client";
 import SelectionBar from "../components/SelectionBar";
 import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
 import StatChips from "../components/StatChips";
@@ -168,47 +172,46 @@ function TaskDetailPage() {
     [taskId],
   );
 
-  const loadAssets = useCallback(async () => {
+  const loadAssets = useCallback(async (silent = false) => {
     if (taskId == null) return;
-    setAssetsLoading(true);
+    if (!silent) setAssetsLoading(true);
     try {
       const list = await taskAssets(taskId);
       setAssets(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error($t("加载任务资产失败"), err);
+      if (!silent) console.error($t("加载任务资产失败"), err);
     } finally {
-      setAssetsLoading(false);
+      if (!silent) setAssetsLoading(false);
     }
   }, [taskId]);
 
-  const loadVulns = useCallback(async () => {
+  const loadVulns = useCallback(async (silent = false) => {
     if (taskId == null) return;
-    setVulnsLoading(true);
+    if (!silent) setVulnsLoading(true);
     try {
       const list = await taskVulns(taskId);
       setVulns(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error($t("加载任务漏洞失败"), err);
+      if (!silent) console.error($t("加载任务漏洞失败"), err);
     } finally {
-      setVulnsLoading(false);
+      if (!silent) setVulnsLoading(false);
     }
   }, [taskId]);
 
   useEffect(() => {
-    refresh();
-    loadAssets();
-    loadVulns();
+    void refresh();
+    void loadAssets();
+    void loadVulns();
   }, [refresh, loadAssets, loadVulns]);
 
-  
   const status = task?.status ?? "";
   const isRunning = ACTIVE_TASK_STATUS.includes(status);
   useEffect(() => {
     if (!isRunning) return;
     const timer = setInterval(() => {
-      refresh(true);
-      loadAssets();
-      loadVulns();
+      void refresh(true);
+      void loadAssets(true);
+      void loadVulns(true);
     }, 5000);
     return () => clearInterval(timer);
   }, [isRunning, refresh, loadAssets, loadVulns]);
@@ -356,42 +359,51 @@ function TaskDetailPage() {
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar">
-        <Space align="center" size={8} wrap>
-          <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate(-1)}>{$t("返回")}</Button>
-          <Text type="secondary">/</Text>
-          <ThunderboltOutlined style={{ fontSize: 20, color: "#64748b" }} />
-          <span style={{ fontSize: 20, fontWeight: 600 }}>
-            {task?.name || $t("任务 #{0}", taskId)}
-          </span>
-          {statusTag(status)}
-          {isRunning && <Tag color="processing">{$t("每 5 秒自动刷新")}</Tag>}
-        </Space>
-        <Space wrap>
-          {task && <TaskControlButtons task={task} size="middle" onChanged={() => refresh()} />}
-          {task && <ReportExportButton scope="task" id={task.id} />}
-          {task && perm.canWrite && (
-            <Button
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() =>
-                confirmDeleteTasks({
-                  count: 1,
-                  hasActive: taskIsActive(task.status),
-                  onOk: async () => {
-                    await deleteScanTask(task.id);
-                    message.success($t("任务已删除"));
-                    navigate("/scan-tasks");
-                  },
-                })
-              }
-            >
-              {$t("删除")}
+      <PageHeader
+        icon={<ThunderboltOutlined />}
+        title={task?.name || $t("任务 #{0}", taskId)}
+        badge={
+          <Space size={6}>
+            {statusTag(status)}
+            {isRunning && <Tag color="processing">{$t("每 5 秒自动刷新")}</Tag>}
+          </Space>
+        }
+        extra={
+          <Space wrap>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/scan-tasks")}>
+              {$t("返回")}
             </Button>
-          )}
-          <Button icon={<ReloadOutlined />} onClick={() => refresh()} loading={loading}>{$t("刷新")}</Button>
-        </Space>
-      </div>
+            {task && <TaskControlButtons task={task} size="middle" onChanged={() => void refresh()} />}
+            {task && <ReportExportButton scope="task" id={task.id} />}
+            {task && perm.canWrite && (
+              <Button
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() =>
+                  confirmDeleteTasks({
+                    count: 1,
+                    hasActive: taskIsActive(task.status),
+                    onOk: async () => {
+                      try {
+                        await deleteScanTask(task.id);
+                        message.success($t("任务已删除"));
+                        navigate("/scan-tasks");
+                      } catch (err) {
+                        reportError(err, $t("删除失败"));
+                      }
+                    },
+                  })
+                }
+              >
+                {$t("删除")}
+              </Button>
+            )}
+            <Button icon={<ReloadOutlined />} onClick={() => { void refresh(); void loadAssets(); void loadVulns(); }} loading={loading}>
+              {$t("刷新")}
+            </Button>
+          </Space>
+        }
+      />
 
       <Spin spinning={loading} className="page-fill-spin">
         {}
@@ -455,9 +467,6 @@ function TaskDetailPage() {
                 {status === "retry_wait" && task?.next_retry_at && (
                   <Descriptions.Item label={$t("下次重试")}>{fmtTime(task.next_retry_at)}</Descriptions.Item>
                 )}
-                {(status === "interrupted" || status === "retry_wait" || status === "failed") && task?.error && (
-                  <Descriptions.Item label={$t("原因")} span={{ xs: 1, sm: 2, md: 3 }}><Text type="danger">{$td(task.error)}</Text></Descriptions.Item>
-                )}
                 <Descriptions.Item label={$t("目标")} span={{ xs: 1, sm: 2, md: 3 }}>
                   {(() => {
                     const t: unknown = task?.targets;
@@ -490,9 +499,7 @@ function TaskDetailPage() {
             </div>
           </div>
           {task?.error && (
-            <div style={{ marginTop: 12 }}>
-              <Text type="danger" strong>{$t("错误信息：")}{$td(task.error)}</Text>
-            </div>
+            <Alert type="error" showIcon style={{ marginTop: 12 }} title={$td(task.error)} />
           )}
           {summaryEntries.length > 0 && (
             <div style={{ marginTop: 12 }}>
@@ -519,120 +526,159 @@ function TaskDetailPage() {
         />
 
         <Card variant="outlined" className="page-fill-card">
-          <div className="toolbar-row" style={{ marginBottom: 12 }}>
-          <Space wrap>
-            {[
-              { key: "assets", label: $t("资产（{0}）", assets.length) },
-              { key: "vulns", label: $t("漏洞（{0}）", vulns.length) },
-              { key: "logs", label: $t("日志（{0}）", logs.length) },
-            ].map((item) => (
-              <Button
-                key={item.key}
-                type={tab === item.key ? "primary" : "text"}
-                size="small"
-                onClick={() => setTab(item.key)}
-              >
-                {item.label}
-              </Button>
-            ))}
-          </Space>
-          {tab === "assets" && (
-            <ColumnPickerButton
-              columns={TASK_ASSET_PICKABLE}
-              visible={assetPicker.visible}
-              onChange={assetPicker.setVisible}
-              onReset={assetPicker.reset}
-            />
-          )}
-          </div>
-
-          {tab === "assets" && (
-            <>
-            <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
-              <Button size="small" icon={<CopyOutlined />} onClick={() => {
-                const ips = Array.from(new Set(selectedAssetRows.map((a) => a.ip).filter((v): v is string => !!v)));
-                if (!ips.length) { message.warning($t("暂无可复制的 IP")); return; }
-                navigator.clipboard.writeText(ips.join("\n")).then(() => message.success($t("已复制 {0} 个 IP", ips.length)));
-              }}>{$t("复制 IP")}</Button>
-              <Button size="small" onClick={() => downloadCSV("assets.csv", ["ID", "IP", $t("域名"), $t("国家")], selectedAssetRows.map((a) => [a.id, a.ip, a.domain, a.country]))}>{$t("导出选中")}</Button>
-              <Button size="small" danger icon={<DeleteOutlined />} disabled={!selectedAssetIds.length} onClick={() => {
-                Modal.confirm({
-                  title: $t("确认删除选中的 {0} 个资产?", selectedAssetIds.length),
-                  content: $t("此操作不可恢复"),
-                  okText: $t("删除"), okType: "danger", cancelText: $t("取消"),
-                  onOk: async () => {
-                    const { data } = await batchAssets({ action: "delete", ids: selectedAssetIds });
-                    message.success($t("已删除 {0} 个资产", data.ok ?? selectedAssetIds.length));
-                    assetSel.clear();
-                    // reload by bumping via existing loaders
-                    void loadAssets();
-                  },
-                });
-              }}>{$t("删除")}</Button>
-            </SelectionBar>
-            <Table
-              rowSelection={assetSel.rowSelection}
-              dataSource={assets}
-              columns={pickColumns(assetColumns, TASK_ASSET_PICKABLE, assetPicker.visible)}
-              className="compact-table"
-              rowKey={assetRowKey}
-              loading={assetsLoading}
-              pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
-              locale={{ emptyText: EMPTY }}
-              scroll={{ x: "max-content" }}
-              onRow={(r) => ({
-                onClick: () => {
-                  if (r.id != null) navigate(`/assets/${r.id}`);
-                },
-                style: r.id != null ? { cursor: "pointer" } : undefined,
-              })}
-            />
-            </>
-          )}
-          {tab === "vulns" && (
-            <Table
-              dataSource={vulns}
-              columns={vulnColumns}
-              rowKey={(r, i) => String(r.id ?? i)}
-              loading={vulnsLoading}
-              pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条漏洞", total) }}
-              locale={{ emptyText: EMPTY }}
-              scroll={{ x: "max-content" }}
-            />
-          )}
-          {tab === "logs" && (
-            <div
-              ref={logBoxRef}
-              className="task-log-box"
-              style={{
-                fontFamily: "monospace",
-                fontSize: 12,
-                background: "rgba(0,0,0,0.02)",
-                borderRadius: 8,
-                padding: "8px 12px",
-                wordBreak: "break-word",
-              }}
-            >
-              {logs.length === 0 ? (
-                <Text type="secondary">{$t("暂无日志")}</Text>
-              ) : (
-                logs.map((log, i) => (
+          <Tabs
+            activeKey={tab}
+            onChange={setTab}
+            tabBarExtraContent={
+              tab === "assets" ? (
+                <ColumnPickerButton
+                  columns={TASK_ASSET_PICKABLE}
+                  visible={assetPicker.visible}
+                  onChange={assetPicker.setVisible}
+                  onReset={assetPicker.reset}
+                />
+              ) : undefined
+            }
+            items={[
+              {
+                key: "assets",
+                label: $t("资产（{0}）", assets.length),
+                children: (
+                  <>
+                    <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
+                      <Button
+                        size="small"
+                        icon={<CopyOutlined />}
+                        onClick={() => {
+                          const ips = Array.from(new Set(selectedAssetRows.map((a) => a.ip).filter((v): v is string => !!v)));
+                          if (!ips.length) {
+                            message.warning($t("暂无可复制的 IP"));
+                            return;
+                          }
+                          navigator.clipboard.writeText(ips.join("\n")).then(() => message.success($t("已复制 {0} 个 IP", ips.length)));
+                        }}
+                      >
+                        {$t("复制 IP")}
+                      </Button>
+                      <Button
+                        size="small"
+                        onClick={() =>
+                          downloadCSV(
+                            "assets.csv",
+                            ["ID", "IP", $t("域名"), $t("国家")],
+                            selectedAssetRows.map((a) => [a.id, a.ip, a.domain, a.country])
+                          )
+                        }
+                      >
+                        {$t("导出选中")}
+                      </Button>
+                      {perm.canWrite && (
+                        <Button
+                          size="small"
+                          danger
+                          icon={<DeleteOutlined />}
+                          disabled={!selectedAssetIds.length}
+                          onClick={() => {
+                            Modal.confirm({
+                              title: $t("确认删除选中的 {0} 个资产?", selectedAssetIds.length),
+                              content: $t("此操作不可恢复"),
+                              okText: $t("删除"),
+                              okType: "danger",
+                              cancelText: $t("取消"),
+                              onOk: async () => {
+                                try {
+                                  const { data } = await batchAssets({ action: "delete", ids: selectedAssetIds });
+                                  message.success($t("已删除 {0} 个资产", data.ok ?? selectedAssetIds.length));
+                                  assetSel.clear();
+                                  void loadAssets();
+                                } catch (err) {
+                                  reportError(err, $t("删除失败"));
+                                }
+                              },
+                            });
+                          }}
+                        >
+                          {$t("删除")}
+                        </Button>
+                      )}
+                    </SelectionBar>
+                    <Table
+                      rowSelection={assetSel.rowSelection}
+                      dataSource={assets}
+                      columns={pickColumns(assetColumns, TASK_ASSET_PICKABLE, assetPicker.visible)}
+                      className="compact-table"
+                      rowKey={assetRowKey}
+                      loading={assetsLoading}
+                      pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
+                      locale={{ emptyText: EMPTY }}
+                      scroll={{ x: "max-content" }}
+                      onRow={(r) => ({
+                        onClick: () => {
+                          if (r.id != null) navigate(`/assets/${r.id}`);
+                        },
+                        style: r.id != null ? { cursor: "pointer" } : undefined,
+                      })}
+                    />
+                  </>
+                ),
+              },
+              {
+                key: "vulns",
+                label: $t("漏洞（{0}）", vulns.length),
+                children: (
+                  <Table
+                    dataSource={vulns}
+                    columns={vulnColumns}
+                    rowKey={(r, i) => String(r.id ?? i)}
+                    loading={vulnsLoading}
+                    pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条漏洞", total) }}
+                    locale={{ emptyText: EMPTY }}
+                    scroll={{ x: "max-content" }}
+                  />
+                ),
+              },
+              {
+                key: "logs",
+                label: $t("日志（{0}）", logs.length),
+                children: (
                   <div
-                    key={i}
-                    style={{ padding: "2px 0", borderBottom: "1px dashed rgba(128,128,128,0.2)" }}
+                    ref={logBoxRef}
+                    className="task-log-box"
+                    style={{
+                      fontFamily: "var(--na-font-mono)",
+                      fontSize: 12,
+                      background: "var(--na-bg-subtle)",
+                      border: "1px solid var(--na-border)",
+                      borderRadius: 8,
+                      padding: "10px 14px",
+                      wordBreak: "break-word",
+                      maxHeight: 480,
+                      overflowY: "auto",
+                    }}
                   >
-                    {log.time && (
-                      <Text type="secondary" style={{ marginRight: 8 }}>
-                        [{formatDateTime(log.time)}]
-                      </Text>
+                    {logs.length === 0 ? (
+                      <Text type="secondary">{$t("暂无日志")}</Text>
+                    ) : (
+                      logs.map((log, i) => (
+                        <div
+                          key={i}
+                          style={{ padding: "3px 0", borderBottom: "1px dashed var(--na-border)" }}
+                        >
+                          {log.time && (
+                            <Text type="secondary" style={{ marginRight: 8 }}>
+                              [{formatDateTime(log.time)}]
+                            </Text>
+                          )}
+                          {log.level && <Tag style={{ marginRight: 4 }}>{log.level}</Tag>}
+                          <span>{$td(log.message ?? "")}</span>
+                        </div>
+                      ))
                     )}
-                    {log.level && <Tag style={{ marginRight: 4 }}>{log.level}</Tag>}
-                    <span>{$td(log.message ?? "")}</span>
                   </div>
-                ))
-              )}
-            </div>
-          )}
+                ),
+              },
+            ]}
+          />
         </Card>
       </Spin>
     </div>

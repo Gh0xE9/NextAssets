@@ -118,7 +118,7 @@ func createCustomIndexes(db *gorm.DB) error {
 		log.Printf("error checking the ip_int column: %v", err)
 	} else if columnExists == 0 {
 		
-		alterSQL := "ALTER TABLE assets ADD COLUMN ip_int BIGINT GENERATED ALWAYS AS ((ip::inet - '0.0.0.0'::inet)) STORED"
+		alterSQL := "ALTER TABLE assets ADD COLUMN ip_int BIGINT GENERATED ALWAYS AS (CASE WHEN ip ~ '^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$' THEN (ip::inet - '0.0.0.0'::inet) ELSE NULL END) STORED"
 		if err := db.Exec(alterSQL).Error; err != nil {
 			log.Printf("failed to create the ip_int generated column: %v", err)
 		} else {

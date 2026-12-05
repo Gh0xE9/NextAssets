@@ -1,10 +1,19 @@
 import { useState } from "react";
-import { Alert, Button, Form, Input, Typography } from "antd";
-import { LockOutlined, UserOutlined } from "@ant-design/icons";
+import { Alert, Button, Form, Input, Space, Tooltip, Typography } from "antd";
+import {
+  ClusterOutlined,
+  LockOutlined,
+  MoonOutlined,
+  RadarChartOutlined,
+  SafetyCertificateOutlined,
+  SunOutlined,
+  UserOutlined,
+} from "@ant-design/icons";
 import { login } from "../auth/session";
-
+import { useThemeMode } from "../theme/ThemeProvider";
 import { $t, $td } from "../i18n";
 import LangSwitch from "../components/LangSwitch";
+
 const { Title, Text } = Typography;
 
 interface Props {
@@ -12,14 +21,27 @@ interface Props {
 }
 
 const FEATURES = [
-  { title: $t("分布式扫描"), desc: $t("多节点并行执行,任务按节点下发与切片") },
-  { title: $t("资产测绘"), desc: $t("端口、服务、Web 指纹、证书与地理信息统一入库") },
-  { title: $t("项目与任务"), desc: $t("按项目组织任务,结果自动去重并保留来源") },
+  {
+    icon: <ClusterOutlined />,
+    title: $t("分布式扫描"),
+    desc: $t("多节点并行执行,任务按节点下发与切片"),
+  },
+  {
+    icon: <RadarChartOutlined />,
+    title: $t("资产测绘"),
+    desc: $t("端口、服务、Web 指纹、证书与地理信息统一入库"),
+  },
+  {
+    icon: <SafetyCertificateOutlined />,
+    title: $t("项目与任务"),
+    desc: $t("按项目组织任务,结果自动去重并保留来源"),
+  },
 ];
 
 export default function LoginPage({ onSuccess }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { isDark, toggleTheme } = useThemeMode();
 
   const handleFinish = async (values: { username: string; password: string }) => {
     setSubmitting(true);
@@ -37,7 +59,21 @@ export default function LoginPage({ onSuccess }: Props) {
 
   return (
     <div className="login-page">
-      <div className="login-lang"><LangSwitch /></div>
+      <div className="login-lang">
+        <Space size={6}>
+          <Tooltip title={isDark ? $t("切换到浅色模式") : $t("切换到深色模式")}>
+            <Button
+              type="text"
+              size="small"
+              icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+              onClick={toggleTheme}
+              aria-label="toggle-theme"
+            />
+          </Tooltip>
+          <LangSwitch />
+        </Space>
+      </div>
+
       <div className="login-brand">
         <div className="login-brand-inner">
           <img src="/img/logo.png" alt="NextAssets" className="login-logo" />
@@ -48,13 +84,16 @@ export default function LoginPage({ onSuccess }: Props) {
           <div className="login-features">
             {FEATURES.map((f) => (
               <div key={f.title} className="login-feature">
-                <div className="login-feature-title">{f.title}</div>
+                <div className="login-feature-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ color: "#60a5fa", fontSize: 15 }}>{f.icon}</span>
+                  <span>{f.title}</span>
+                </div>
                 <div className="login-feature-desc">{f.desc}</div>
               </div>
             ))}
           </div>
         </div>
-        <div className="login-brand-foot">Gh0xE9 Security Team</div>
+        <div className="login-brand-foot">NextAssets · Gh0xE9 Security Team</div>
       </div>
 
       <div className="login-panel">
@@ -62,16 +101,16 @@ export default function LoginPage({ onSuccess }: Props) {
           <Title level={3} style={{ marginBottom: 4 }}>
             {$t("登录")}
           </Title>
-          <Text type="secondary">{$t("使用管理员账号登录平台")}</Text>
-          {error && <Alert type="error" showIcon message={error} style={{ marginTop: 20 }} />}
-          <Form layout="vertical" onFinish={handleFinish} style={{ marginTop: 24 }} requiredMark={false}>
+          <Text type="secondary">{$t("输入账号密码访问资产测绘控制台")}</Text>
+          {error && <Alert type="error" showIcon title={error} style={{ marginTop: 20 }} />}
+          <Form layout="vertical" onFinish={handleFinish} style={{ marginTop: 24 }} requiredMark={false} size="large">
             <Form.Item name="username" label={$t("用户名")} rules={[{ required: true, message: $t("请输入用户名") }]}>
               <Input prefix={<UserOutlined />} autoComplete="username" autoFocus placeholder="admin" />
             </Form.Item>
             <Form.Item name="password" label={$t("密码")} rules={[{ required: true, message: $t("请输入密码") }]}>
               <Input.Password prefix={<LockOutlined />} autoComplete="current-password" placeholder={$t("请输入密码")} />
             </Form.Item>
-            <Button type="primary" htmlType="submit" block loading={submitting}>
+            <Button type="primary" htmlType="submit" block loading={submitting} style={{ marginTop: 6 }}>
               {$t("登录")}
             </Button>
           </Form>

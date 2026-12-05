@@ -37,8 +37,9 @@ import {
   AuditOutlined,
   ApartmentOutlined,
 } from "@ant-design/icons";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import AIAuditPanel from "../components/agent/AIAuditPanel";
+import PageHeader from "../components/PageHeader";
 import { api, reportError } from "../api";
 import { testIntelProvider, type IntelProvider } from "../api/intel";
 import { listProjectsV1, type CloudAccount, type DistProject } from "../api/dist";
@@ -227,11 +228,13 @@ function toApiValue(def: FieldDef | undefined, v: unknown): string | undefined {
 
 function PlatformSettingsPage() {
   const [form] = Form.useForm();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [settings, setSettings] = useState<SettingsMap>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "scan");
+  const activeTab = searchParams.get("tab") || "scan";
+  const setActiveTab = (tab: string) => setSearchParams({ tab }, { replace: true });
   const [pwOpen, setPwOpen] = useState(false);
   const { session } = useAuth();
   const perm = usePerm();
@@ -365,6 +368,20 @@ function PlatformSettingsPage() {
     [settings, hiddenSettingKeys]
   );
 
+  const clearSecret = async (key: string) => {
+    try {
+      setSaving(true);
+      const res = await api.put<SettingsMap>("/api/v1/settings", { settings: {}, clear: [key] });
+      setSettings(res.data);
+      form.setFieldValue(key, "");
+      message.success($t("已清除"));
+    } catch (err) {
+      reportError(err, $t("保存失败"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async (clear: string[] = []) => {
     let values: Record<string, unknown>;
     try {
@@ -378,7 +395,7 @@ function PlatformSettingsPage() {
       const def = FIELD_DEFS.find((f) => f.key === k);
       const out = toApiValue(def, v);
       if (out === undefined) return;
-      if (def?.type === "secret" && out === "") return; 
+      if (def?.type === "secret" && out === "") return;
       payload[k] = out;
     });
     try {
@@ -412,27 +429,34 @@ function PlatformSettingsPage() {
           valuePropName={def.type === "switch" ? "checked" : "value"}
         >
           {def.type === "secret" ? (
-            <Input.Password
-              placeholder={isSet ? $t("已设置,留空保持不变") : def.placeholder}
-              autoComplete="new-password"
-              addonAfter={
-                isSet ? (
-                  <Popconfirm title={$t("确定清除 {0}?", def.label)} onConfirm={() => void save([def.key])}>
-                    <a>{$t("清除")}</a>
-                  </Popconfirm>
-                ) : undefined
-              }
-            />
+            isSet && perm.canManageSettings ? (
+              <Space.Compact style={{ width: "100%" }}>
+                <Input.Password
+                  disabled={!perm.canManageSettings}
+                  placeholder={$t("已设置,留空保持不变")}
+                  autoComplete="new-password"
+                />
+                <Popconfirm title={$t("确定清除 {0}?", def.label)} onConfirm={() => void clearSecret(def.key)}>
+                  <Button danger>{$t("清除")}</Button>
+                </Popconfirm>
+              </Space.Compact>
+            ) : (
+              <Input.Password
+                disabled={!perm.canManageSettings}
+                placeholder={isSet ? $t("已设置,留空保持不变") : def.placeholder}
+                autoComplete="new-password"
+              />
+            )
           ) : def.type === "number" ? (
-            <InputNumber min={def.min} max={def.max} style={{ width: "100%" }} placeholder={def.placeholder} />
+            <InputNumber disabled={!perm.canManageSettings} min={def.min} max={def.max} style={{ width: "100%" }} placeholder={def.placeholder} />
           ) : def.type === "select" ? (
-            <Select options={def.options} />
+            <Select disabled={!perm.canManageSettings} options={def.options} />
           ) : def.type === "multi" ? (
-            <Select mode="multiple" options={def.options} placeholder={$t("选择需要推送的事件")} />
+            <Select disabled={!perm.canManageSettings} mode="multiple" options={def.options} placeholder={$t("选择需要推送的事件")} />
           ) : def.type === "switch" ? (
-            <Switch checkedChildren={$t("开")} unCheckedChildren={$t("关")} />
+            <Switch disabled={!perm.canManageSettings} checkedChildren={$t("开")} unCheckedChildren={$t("关")} />
           ) : (
-            <Input placeholder={def.placeholder} allowClear />
+            <Input disabled={!perm.canManageSettings} placeholder={def.placeholder} allowClear />
           )}
         </Form.Item>
       </Col>
@@ -461,7 +485,7 @@ function PlatformSettingsPage() {
             </Title>
           )}
           <Row gutter={[24, 4]}>{FIELD_DEFS.filter((f) => f.group === group).map(renderField)}</Row>
-          {group === "notify" && (
+          {group === "notify" && perm.canManageSettings && (
             <div className="settings-actions">
               {[
                 { ch: "dingtalk", label: $t("钉钉"), key: "notify.dingtalk_webhook" },
@@ -478,8 +502,8 @@ function PlatformSettingsPage() {
               </Text>
             </div>
           )}
-          {group === "aws" && (
-            <Space direction="vertical" size={12} style={{ width: "100%" }}>
+          {group === "aws" && perm.canManageSettings && (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
               <div className="settings-actions">
                 <Select
                   style={{ width: 220 }}
@@ -510,9 +534,9 @@ function PlatformSettingsPage() {
                 <Alert
                   type={awsResult.regions.some((r) => r.error) ? "warning" : "success"}
                   showIcon
-                  message={$t("同步完成:发现 {0} 个,新增 {1} 个,更新 {2} 个", awsResult.found, awsResult.created, awsResult.updated)}
+                  title={$t("同步完成:发现 {0} 个,新增 {1} 个,更新 {2} 个", awsResult.found, awsResult.created, awsResult.updated)}
                   description={
-                    <Space direction="vertical" size={2}>
+                    <Space orientation="vertical" size={2}>
                       {awsResult.regions.map((r) => (
                         <Text key={r.region} type={r.error ? "danger" : undefined}>
                           {r.region}: {r.error ? $td(r.error) : $t("实例 {0} 个,弹性 IP {1} 个", r.instances, r.eips)}
@@ -524,7 +548,7 @@ function PlatformSettingsPage() {
               )}
             </Space>
           )}
-          {group === "intel" && (
+          {group === "intel" && perm.canManageSettings && (
             <div className="settings-actions">
               <Button
                 disabled={!settings["intel.qcc_key"] || !settings["intel.qcc_secret_key"]}
@@ -548,7 +572,7 @@ function PlatformSettingsPage() {
               </Text>
             </div>
           )}
-          {group === "ai" && (
+          {group === "ai" && perm.canManageSettings && (
             <div className="settings-actions">
               <Button onClick={() => void testAI()} loading={testingAI}>
                 {$t("测试连接")}
@@ -633,20 +657,24 @@ function PlatformSettingsPage() {
           },
         ]
       : []),
-    {
-      key: "users",
-      label: (
-        <Space>
-          <TeamOutlined />
-          <span>{$t("用户与权限")}</span>
-        </Space>
-      ),
-      children: (
-        <div className="settings-pane">
-          <UsersPanel />
-        </div>
-      ),
-    },
+    ...(perm.canManageUsers
+      ? [
+          {
+            key: "users",
+            label: (
+              <Space>
+                <TeamOutlined />
+                <span>{$t("用户与权限")}</span>
+              </Space>
+            ),
+            children: (
+              <div className="settings-pane">
+                <UsersPanel />
+              </div>
+            ),
+          },
+        ]
+      : []),
     ...(unknownKeys.length
       ? [
           {
@@ -659,12 +687,12 @@ function PlatformSettingsPage() {
             ),
             children: (
               <div className="settings-pane">
-                <Alert type="info" showIcon style={{ marginBottom: 16 }} message={$t("以下配置项由后端定义,前端暂未提供专门表单,值原样提交。")} />
+                <Alert type="info" showIcon style={{ marginBottom: 16 }} title={$t("以下配置项由后端定义,前端暂未提供专门表单,值原样提交。")} />
                 <Row gutter={[24, 4]}>
                   {unknownKeys.map((key) => (
                     <Col key={key} xs={24} md={12} xl={8}>
                       <Form.Item name={key} label={key}>
-                        <Input placeholder={$t("配置值")} allowClear />
+                        <Input disabled={!perm.canManageSettings} placeholder={$t("配置值")} allowClear />
                       </Form.Item>
                     </Col>
                   ))}
@@ -680,13 +708,9 @@ function PlatformSettingsPage() {
 
   return (
     <div className="page-stack">
-      <Card
-        title={
-          <Space>
-            <SettingOutlined />
-            <span>{$t("系统设置")}</span>
-          </Space>
-        }
+      <PageHeader
+        icon={<SettingOutlined />}
+        title={$t("系统设置")}
         extra={
           <Space wrap>
             <Button icon={<ReloadOutlined />} onClick={() => void loadSettings()} loading={loading}>
@@ -699,12 +723,13 @@ function PlatformSettingsPage() {
             )}
           </Space>
         }
-      >
+      />
+      <Card>
         {loadError ? (
           <Alert
             type="error"
             showIcon
-            message={loadError}
+            title={loadError}
             action={<Button size="small" onClick={() => void loadSettings()}>{$t("重试")}</Button>}
           />
         ) : loading && Object.keys(settings).length === 0 ? (

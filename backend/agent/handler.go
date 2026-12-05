@@ -33,6 +33,12 @@ func NewHandler(db *gorm.DB, p *naMCP.Platform, validate func(string) error) *Ha
 		Registry: p.ToolsFor,
 		Provider: h.provider,
 		MaxSteps: 12,
+		MaxStepsFunc: func() int {
+			if n, err := strconv.Atoi(node.GetSetting(db, "ai.max_steps")); err == nil && n >= 1 && n <= 30 {
+				return n
+			}
+			return 12
+		},
 	}
 	return h
 }
@@ -71,9 +77,6 @@ func (h *Handler) provider() (Provider, error) {
 		if err := h.Validate(cfg.BaseURL); err != nil {
 			return nil, err
 		}
-	}
-	if n, err := strconv.Atoi(node.GetSetting(h.DB, "ai.max_steps")); err == nil && n >= 1 && n <= 30 {
-		h.Runner.MaxSteps = n
 	}
 	return NewProvider(cfg)
 }

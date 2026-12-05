@@ -256,13 +256,13 @@ func (p *Platform) ToolsFor(u *auth.User) []ToolEntry {
 
 	// Changes, monitor, notify, watch, overview
 	add(true, false, false, &mcpsdk.Tool{
-		Name: "list_changes", Description: "List asset change events. Optional project_id and other query filters supported by the API.",
+		Name: "list_changes", Description: "List asset change events. Optional project_id, asset_id, task_id, type, page, page_size.",
 		Annotations: roAnn("List asset changes"),
-	}, p.getPath("/api/v1/changes", []string{"project_id", "limit", "offset", "type"}))
+	}, p.getPath("/api/v1/changes", []string{"project_id", "asset_id", "task_id", "type", "page", "page_size"}))
 	add(true, false, false, &mcpsdk.Tool{
-		Name: "compare_diffs", Description: "Compare asset snapshots or change diffs. Pass the same query parameters the console uses (for example left, right, project_id).",
+		Name: "compare_diffs", Description: "Compare two scans by task ID. Requires from_task and to_task.",
 		Annotations: roAnn("Compare asset diffs"),
-	}, p.getPath("/api/v1/diffs", []string{"left", "right", "project_id", "task_a", "task_b"}))
+	}, p.getPath("/api/v1/diffs", []string{"from_task", "to_task"}))
 	add(true, false, false, &mcpsdk.Tool{
 		Name: "suggest_diffs", Description: "Suggest snapshot or task pairs that can be compared.",
 		Annotations: roAnn("Suggest diffs"),
@@ -288,9 +288,9 @@ func (p *Platform) ToolsFor(u *auth.User) []ToolEntry {
 		Annotations: roAnn("Get watch config"),
 	}, p.getPath("/api/v1/watch", nil))
 	add(true, false, false, &mcpsdk.Tool{
-		Name: "list_watch_findings", Description: "List exposure-monitoring findings (certificate expiry and watched ports).",
+		Name: "list_watch_findings", Description: "List exposure-monitoring findings (certificate expiry and watched ports). Optional kind (cert|port) and open (true|false).",
 		Annotations: roAnn("List watch findings"),
-	}, p.getPath("/api/v1/watch/findings", []string{"limit", "offset"}))
+	}, p.getPath("/api/v1/watch/findings", []string{"kind", "open"}))
 	add(false, false, true, &mcpsdk.Tool{
 		Name: "run_watch", Description: "Run exposure monitoring now.",
 		Annotations: wrAnn("Run watch", false),
@@ -302,11 +302,11 @@ func (p *Platform) ToolsFor(u *auth.User) []ToolEntry {
 
 	// Passive mapping
 	add(true, false, false, &mcpsdk.Tool{
-		Name: "passive_count", Description: "Request the match count for a FOFA, Hunter, or Quake query. Requires vendor and query. Does not return vendor API keys.",
+		Name: "passive_count", Description: "Request match counts for FOFA, Hunter, or Quake queries. Pass platforms: [{platform: 'fofa'|'hunter'|'quake', query: '...'}]. Does not return vendor API keys.",
 		Annotations: roAnn("Passive mapping count"),
 	}, p.postPath("/api/v1/passive/count"))
 	add(false, false, true, &mcpsdk.Tool{
-		Name: "passive_pull", Description: "Pull a limited number of passive-mapping results into local storage. Requires vendor, query, and size.",
+		Name: "passive_pull", Description: "Pull a limited number of passive-mapping results into local storage. Pass platforms: [{platform, query}], size, and optional project_id.",
 		Annotations: wrAnn("Passive mapping pull", false),
 	}, p.postPath("/api/v1/passive/pull"))
 	add(true, false, false, &mcpsdk.Tool{

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Card,
@@ -27,8 +27,11 @@ import {
   ClusterOutlined,
   SearchOutlined,
   RobotOutlined,
+  BugOutlined,
+  AppstoreOutlined,
+  FileProtectOutlined,
 } from "@ant-design/icons";
-import { Bar, Line, Pie } from "@ant-design/charts";
+import ReactECharts from "echarts-for-react";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
 import utc from "dayjs/plugin/utc";
@@ -40,7 +43,8 @@ import {
   useDashboardOverviewQuery,
 } from "../hooks/useAppQueries";
 import { listScanTasks, type DistScanTask } from "../api/dist";
-import { api } from "../api";
+import { agentApi } from "../api/agent";
+import { useThemeMode } from "../theme/ThemeProvider";
 import { $t } from "../i18n";
 import { formatDateTime } from "../utils/format";
 import { clipLabel } from "../utils/clipLabel";
@@ -50,14 +54,18 @@ dayjs.extend(timezone);
 
 const { Text } = Typography;
 
-const CHART_COLOR = "#1d4ed8";
-const CHART_MUTED = ["#1d4ed8", "#64748b", "#94a3b8", "#cbd5e1"];
-
-function preferReducedMotion() {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-const CHART_ANIMATION = preferReducedMotion() ? false : undefined;
+const LiveClock = memo(function LiveClock() {
+  const [clock, setClock] = useState(() => formatDateTime(new Date()));
+  useEffect(() => {
+    const t = setInterval(() => setClock(formatDateTime(new Date())), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className="home-toolbar-clock">
+      {$t("本地时间")} {clock}
+    </span>
+  );
+});
 
 function isActiveTask(status?: string) {
   return status === "running" || status === "dispatched" || status === "pausing";
@@ -69,6 +77,8 @@ function isQueuedTask(status?: string) {
 function HomePage() {
   const screens = Grid.useBreakpoint();
   const navigate = useNavigate();
+  const { isDark } = useThemeMode();
+
   const {
     data: overview,
     isLoading: overviewLoading,
@@ -91,8 +101,7 @@ function HomePage() {
   });
   const { data: aiStatus } = useQuery({
     queryKey: ["ai-status-home"],
-    queryFn: async () =>
-      (await api.get<{ enabled: boolean; configured: boolean }>("/api/ai/status", { headers: { "X-Silent": "1" } })).data,
+    queryFn: async () => (await agentApi.status()).data,
     staleTime: 30_000,
     retry: false,
   });
@@ -100,11 +109,9 @@ function HomePage() {
   const aiReady = !!(aiStatus?.enabled && aiStatus?.configured);
   const [copilotOpen, setCopilotOpen] = useState(false);
   useEffect(() => {
-    if (aiReady) setCopilotOpen(true);
-    else setCopilotOpen(false);
+    setCopilotOpen(aiReady);
   }, [aiReady]);
 
-  const [localClock, setLocalClock] = useState(() => formatDateTime(new Date()));
   const [assetSearchQuery, setAssetSearchQuery] = useState("");
 
   const assetSearchOptions = useMemo(
@@ -128,14 +135,9 @@ function HomePage() {
     navigate(`/assets?q=${encodeURIComponent(query)}`);
   };
 
-  useEffect(() => {
-    const t = setInterval(() => setLocalClock(formatDateTime(new Date())), 1000);
-    return () => clearInterval(t);
-  }, []);
-
   const isAgentOnline = (agent: { status?: string }) => agent.status === "online";
   const liveNodes = useMemo(
-    () => distNodes.filter((a: any) => a.status !== "terminated" && !a.archived_at),
+    () => (Array.isArray(distNodes) ? distNodes : []).filter((a: any) => a.status !== "terminated" && !a.archived_at),
     [distNodes]
   );
   const onlineAgentCount = useMemo(() => liveNodes.filter((a: any) => isAgentOnline(a)).length, [liveNodes]);
@@ -159,15 +161,30 @@ function HomePage() {
     return parts.length > 0 ? parts.join(" ") : asset.unique_key;
   };
 
+  const chartPalette = useMemo(
+    () => ({
+      text: isDark ? "#cbd5e1" : "#475569",
+      muted: isDark ? "#64748b" : "#94a3b8",
+      grid: isDark ? "rgba(148,163,184,0.12)" : "rgba(15,23,42,0.06)",
+      tooltipBg: isDark ? "#1e293b" : "#ffffff",
+      tooltipBorder: isDark ? "#334155" : "#e2e8f0",
+      tooltipText: isDark ? "#f1f5f9" : "#0f172a",
+      primary: isDark ? "#3b82f6" : "#2563eb",
+      primaryEnd: isDark ? "#60a5fa" : "#3b82f6",
+      accent: isDark ? "#10b981" : "#059669",
+    }),
+    [isDark]
+  );
+
   const projectChartData = useMemo(() => {
     if (!overview?.project_stats?.length) return [];
     return [...overview.project_stats]
       .sort((a, b) => b.asset_count - a.asset_count)
       .slice(0, 6)
       .map((p) => ({
-        name: clipLabel(p.project_name || $t("项目{0}", p.project_id), 16),
+        name: clipLabel(p.project_name || $t("项目{0}", p.project_id), 14),
         fullName: p.project_name || $t("项目 {0}", p.project_id),
-        [$t("资产")]: p.asset_count,
+        value: p.asset_count,
       }));
   }, [overview]);
 
@@ -176,54 +193,9 @@ function HomePage() {
     return overview.top_tasks.slice(0, 6).map((t) => ({
       name: `#${t.task_id} ${clipLabel(t.task_name || "", 12)}`,
       fullName: t.task_name || $t("任务{0}", t.task_id),
-      [$t("资产")]: t.asset_count,
+      value: t.asset_count,
     }));
   }, [overview]);
-
-  const barAxis = {
-    x: { title: false, labelAutoHide: false, labelAutoEllipsis: true, size: 148, labelFontSize: 11 },
-    y: { title: false, labelFontSize: 11, grid: true },
-  };
-
-  const projectBarConfig = useMemo(
-    () => ({
-      data: projectChartData,
-      xField: "name",
-      yField: $t("资产"),
-      color: CHART_COLOR,
-      autoFit: true,
-      animation: CHART_ANIMATION,
-      appendPadding: [8, 20, 8, 8],
-      axis: barAxis,
-      tooltip: {
-        formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [
-          `${d.fullName ?? d.name}`,
-          $t("资产: {0}", d[$t("资产")]),
-        ],
-      },
-    }),
-    [projectChartData]
-  );
-
-  const taskBarConfig = useMemo(
-    () => ({
-      data: taskChartData,
-      xField: "name",
-      yField: $t("资产"),
-      color: CHART_COLOR,
-      autoFit: true,
-      animation: CHART_ANIMATION,
-      appendPadding: [8, 20, 8, 8],
-      axis: barAxis,
-      tooltip: {
-        formatter: (d: Record<string, unknown> & { name: string; fullName?: string }) => [
-          `${d.fullName ?? d.name}`,
-          $t("资产: {0}", d[$t("资产")]),
-        ],
-      },
-    }),
-    [taskChartData]
-  );
 
   const dailyNewTrend = useMemo(() => {
     if (overview?.daily_new?.length) {
@@ -235,48 +207,154 @@ function HomePage() {
     }));
   }, [overview?.daily_new]);
 
-  const dailyTrendConfig = useMemo(
-    () => ({
-      data: dailyNewTrend,
-      xField: "date",
-      yField: "value",
-      smooth: true,
-      color: CHART_COLOR,
-      animation: CHART_ANIMATION,
-      point: { size: 3, shape: "circle" },
-      axis: {
-        x: { title: false, labelFontSize: 11 },
-        y: { title: false, labelFontSize: 11, grid: true },
+  const makeBarOption = (items: { name: string; fullName: string; value: number }[], colorStart: string, colorEnd: string) => ({
+    backgroundColor: "transparent",
+    grid: { top: 10, right: 20, bottom: 20, left: 10, containLabel: true },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      backgroundColor: chartPalette.tooltipBg,
+      borderColor: chartPalette.tooltipBorder,
+      textStyle: { color: chartPalette.tooltipText, fontSize: 12 },
+      formatter: (params: Array<{ dataIndex: number; value: number }>) => {
+        const p = params[0];
+        if (!p) return "";
+        const item = items[p.dataIndex];
+        return `<b>${item?.fullName ?? ""}</b><br/>${$t("资产")}: <b>${p.value}</b>`;
       },
-      tooltip: {
-        formatter: (d: { date: string; value: number }) => [`${d.date}`, $t("新增: {0}", d.value)],
+    },
+    xAxis: {
+      type: "value",
+      splitLine: { lineStyle: { color: chartPalette.grid } },
+      axisLabel: { color: chartPalette.muted, fontSize: 11 },
+    },
+    yAxis: {
+      type: "category",
+      inverse: true,
+      data: items.map((i) => i.name),
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: chartPalette.text, fontSize: 11 },
+    },
+    series: [
+      {
+        type: "bar",
+        barMaxWidth: 16,
+        data: items.map((i) => i.value),
+        itemStyle: {
+          borderRadius: [0, 6, 6, 0],
+          color: {
+            type: "linear",
+            x: 0,
+            y: 0,
+            x2: 1,
+            y2: 0,
+            colorStops: [
+              { offset: 0, color: colorStart },
+              { offset: 1, color: colorEnd },
+            ],
+          },
+        },
       },
-    }),
-    [dailyNewTrend]
-  );
-
-  const weekMixData = useMemo(
-    () => [
-      { type: $t("近7天新增"), value: overview?.last7_added ?? 0 },
-      { type: $t("近7天变更"), value: overview?.week_updated ?? 0 },
     ],
-    [overview]
+  });
+
+  const projectBarOption = useMemo(
+    () => makeBarOption(projectChartData, chartPalette.primary, chartPalette.primaryEnd),
+    [projectChartData, chartPalette]
   );
 
-  const weekMixConfig = useMemo(
-    () => ({
-      data: weekMixData,
-      angleField: "value",
-      colorField: "type",
-      color: CHART_MUTED,
-      animation: CHART_ANIMATION,
-      label: { text: "value", style: { fontWeight: "bold", fontSize: 11 } },
-      legend: { color: { position: "bottom", rowPadding: 4 } },
+  const taskBarOption = useMemo(
+    () => makeBarOption(taskChartData, "#0ea5e9", "#38bdf8"),
+    [taskChartData, chartPalette]
+  );
+
+  const weekMixOption = useMemo(() => {
+    const added = overview?.last7_added ?? 0;
+    const updated = overview?.week_updated ?? 0;
+    return {
+      backgroundColor: "transparent",
       tooltip: {
-        formatter: (d: { type: string; value: number }) => [d.type, `${d.value}`],
+        trigger: "item",
+        backgroundColor: chartPalette.tooltipBg,
+        borderColor: chartPalette.tooltipBorder,
+        textStyle: { color: chartPalette.tooltipText, fontSize: 12 },
       },
+      legend: {
+        bottom: 0,
+        icon: "circle",
+        itemWidth: 8,
+        itemHeight: 8,
+        textStyle: { color: chartPalette.text, fontSize: 12 },
+      },
+      series: [
+        {
+          type: "pie",
+          radius: ["54%", "76%"],
+          center: ["50%", "44%"],
+          avoidLabelOverlap: true,
+          itemStyle: { borderRadius: 6, borderColor: isDark ? "#111827" : "#ffffff", borderWidth: 2 },
+          label: { show: false },
+          emphasis: { label: { show: true, fontSize: 13, fontWeight: 600, color: chartPalette.text } },
+          data: [
+            { name: $t("近7天新增"), value: added, itemStyle: { color: chartPalette.primary } },
+            { name: $t("近7天变更"), value: updated, itemStyle: { color: "#8b5cf6" } },
+          ],
+        },
+      ],
+    };
+  }, [overview, chartPalette, isDark]);
+
+  const dailyTrendOption = useMemo(
+    () => ({
+      backgroundColor: "transparent",
+      grid: { top: 14, right: 16, bottom: 24, left: 10, containLabel: true },
+      tooltip: {
+        trigger: "axis",
+        backgroundColor: chartPalette.tooltipBg,
+        borderColor: chartPalette.tooltipBorder,
+        textStyle: { color: chartPalette.tooltipText, fontSize: 12 },
+      },
+      xAxis: {
+        type: "category",
+        boundaryGap: false,
+        data: dailyNewTrend.map((d) => d.date),
+        axisLine: { lineStyle: { color: chartPalette.grid } },
+        axisLabel: { color: chartPalette.muted, fontSize: 11 },
+      },
+      yAxis: {
+        type: "value",
+        minInterval: 1,
+        splitLine: { lineStyle: { color: chartPalette.grid } },
+        axisLabel: { color: chartPalette.muted, fontSize: 11 },
+      },
+      series: [
+        {
+          name: $t("新增"),
+          type: "line",
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 6,
+          data: dailyNewTrend.map((d) => d.value),
+          lineStyle: { width: 2.5, color: chartPalette.primary },
+          itemStyle: { color: chartPalette.primary },
+          areaStyle: {
+            color: {
+              type: "linear",
+              x: 0,
+              y: 0,
+              x2: 0,
+              y2: 1,
+              colorStops: [
+                { offset: 0, color: isDark ? "rgba(59,130,246,0.32)" : "rgba(37,99,235,0.22)" },
+                { offset: 1, color: "rgba(37,99,235,0.01)" },
+              ],
+            },
+          },
+        },
+      ],
     }),
-    [weekMixData]
+    [dailyNewTrend, chartPalette, isDark]
   );
 
   const workTips = useMemo(() => {
@@ -294,32 +372,36 @@ function HomePage() {
   }, [onlineAgentCount, overview, queuedTaskCount]);
 
   const kpiItems = [
-    { key: "projects", label: $t("项目"), value: overview?.total_projects ?? 0 },
-    { key: "tasks", label: $t("任务"), value: overview?.total_tasks ?? 0 },
-    { key: "assets", label: $t("资产"), value: overview?.total_assets ?? 0 },
+    { key: "projects", label: $t("项目"), value: overview?.total_projects ?? 0, to: "/projects", icon: <ProjectOutlined /> },
+    { key: "tasks", label: $t("任务"), value: overview?.total_tasks ?? 0, to: "/scan-tasks", icon: <DashboardOutlined /> },
+    { key: "assets", label: $t("资产"), value: overview?.total_assets ?? 0, to: "/assets", icon: <DatabaseOutlined /> },
     {
       key: "nodes",
       label: $t("在线节点"),
       value: onlineAgentCount,
+      to: "/nodes",
+      icon: <ClusterOutlined />,
       tone: onlineAgentCount > 0 ? "ok" : "alert",
     },
-    { key: "finger", label: $t("指纹"), value: overview?.total_fingerprints ?? 0 },
+    { key: "finger", label: $t("指纹"), value: overview?.total_fingerprints ?? 0, to: "/rules", icon: <FileProtectOutlined /> },
     {
       key: "vulns",
       label: $t("风险"),
       value: overview?.total_vulns ?? 0,
+      to: "/vulns",
+      icon: <BugOutlined />,
       tone: (overview?.total_vulns ?? 0) > 0 ? "alert" : undefined,
     },
   ] as const;
 
   const taskStatusTag = (task: DistScanTask) => {
     const s = task.status || "";
-    if (isActiveTask(s)) return <Tag>{$t("运行中")}</Tag>;
-    if (isQueuedTask(s)) return <Tag>{$t("排队中")}</Tag>;
-    if (s === "completed") return <Tag>{$t("已完成")}</Tag>;
+    if (isActiveTask(s)) return <Tag color="processing">{$t("运行中")}</Tag>;
+    if (isQueuedTask(s)) return <Tag color="blue">{$t("排队中")}</Tag>;
+    if (s === "completed") return <Tag color="success">{$t("已完成")}</Tag>;
     if (s === "failed") return <Tag color="error">{$t("失败")}</Tag>;
     if (s === "cancelled" || s === "canceled") return <Tag>{$t("已取消")}</Tag>;
-    if (s === "paused" || s === "pausing") return <Tag>{$t("已暂停")}</Tag>;
+    if (s === "paused" || s === "pausing") return <Tag color="warning">{$t("已暂停")}</Tag>;
     return <Tag>{s || "-"}</Tag>;
   };
 
@@ -338,10 +420,11 @@ function HomePage() {
         <Card size="small" className="home-hero-card">
           <div className="home-toolbar">
             <div className="home-toolbar-title">
+              <div className="na-page-header-icon" style={{ width: 32, height: 32, fontSize: 16 }}>
+                <AppstoreOutlined />
+              </div>
               <strong>{$t("态势总览")}</strong>
-              <span className="home-toolbar-clock">
-                {$t("本地时间")} {localClock}
-              </span>
+              <LiveClock />
             </div>
             <Space size={8} wrap>
               <Link to="/projects">
@@ -365,7 +448,7 @@ function HomePage() {
                 </Button>
               </Link>
               {!aiReady ? (
-                <Link to="/settings">
+                <Link to="/settings?tab=ai">
                   <Button size="small" icon={<RobotOutlined />}>
                     {$t("启用 AI 助手")}
                   </Button>
@@ -391,7 +474,7 @@ function HomePage() {
               type="error"
               showIcon
               style={{ marginTop: 12 }}
-              message={$t("无法加载首页数据")}
+              title={$t("无法加载首页数据")}
               action={
                 <Button size="small" onClick={() => void refetchOverview()}>
                   {$t("重试")}
@@ -406,10 +489,10 @@ function HomePage() {
               showIcon
               className="home-ai-hint"
               style={{ marginTop: 12 }}
-              message={$t("AI 助手未启用")}
+              title={$t("AI 助手未启用")}
               description={
                 <span>
-                  {$t("在")} <Link to="/settings">{$t("系统设置 · AI 助手")}</Link>{" "}
+                  {$t("在")} <Link to="/settings?tab=ai">{$t("系统设置 · AI 助手")}</Link>{" "}
                   {$t("中填写接口地址、API Key 和模型并开启后即可对话。")}
                 </span>
               }
@@ -417,10 +500,13 @@ function HomePage() {
           ) : null}
 
           <Spin spinning={overviewLoading || agentsLoading}>
-            <div className="home-kpi-grid" style={{ marginTop: 12 }}>
+            <div className="home-kpi-grid" style={{ marginTop: 14 }}>
               {kpiItems.map((item) => (
-                <div className="home-kpi" key={item.key}>
-                  <div className="home-kpi-label">{item.label}</div>
+                <Link to={item.to} className="home-kpi" key={item.key}>
+                  <div className="home-kpi-label" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <span>{item.label}</span>
+                    <span style={{ opacity: 0.55, fontSize: 13 }}>{item.icon}</span>
+                  </div>
                   <div
                     className={`home-kpi-value${
                       "tone" in item && item.tone === "alert" ? " is-alert" : "tone" in item && item.tone === "ok" ? " is-ok" : ""
@@ -428,7 +514,7 @@ function HomePage() {
                   >
                     {item.value}
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
 
@@ -462,7 +548,7 @@ function HomePage() {
             {workTips.length ? (
               <div className="home-tips">
                 {workTips.map((tip, idx) => (
-                  <Alert key={`tip_${idx}`} type={tip.type} showIcon message={tip.text} />
+                  <Alert key={`tip_${idx}`} type={tip.type} showIcon title={tip.text} />
                 ))}
               </div>
             ) : null}
@@ -497,16 +583,16 @@ function HomePage() {
           </div>
         </Card>
 
-        <Row gutter={[12, 12]}>
+        <Row gutter={[14, 14]}>
           <Col xs={24} lg={12} xl={8} style={{ minWidth: 0 }}>
             <Card size="small" title={$t("项目资产分布")} className="home-panel">
               {projectChartData.length === 0 ? (
                 <div className="home-chart-empty">
-                  <Empty description={$t("暂无项目数据")} />
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无项目数据")} />
                 </div>
               ) : (
                 <div className="home-chart">
-                  <Bar {...projectBarConfig} />
+                  <ReactECharts option={projectBarOption} notMerge style={{ height: "100%", width: "100%" }} />
                 </div>
               )}
             </Card>
@@ -515,11 +601,11 @@ function HomePage() {
             <Card size="small" title={$t("任务资产Top")} className="home-panel">
               {taskChartData.length === 0 ? (
                 <div className="home-chart-empty">
-                  <Empty description={$t("暂无任务数据")} />
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无任务数据")} />
                 </div>
               ) : (
                 <div className="home-chart">
-                  <Bar {...taskBarConfig} />
+                  <ReactECharts option={taskBarOption} notMerge style={{ height: "100%", width: "100%" }} />
                 </div>
               )}
             </Card>
@@ -527,14 +613,14 @@ function HomePage() {
           <Col xs={24} lg={12} xl={8} style={{ minWidth: 0 }}>
             <Card size="small" title={$t("近7天新增/变更占比")} className="home-panel">
               <div className="home-chart">
-                <Pie {...weekMixConfig} />
+                <ReactECharts option={weekMixOption} notMerge style={{ height: "100%", width: "100%" }} />
               </div>
             </Card>
           </Col>
           <Col xs={24} lg={12} xl={14} style={{ minWidth: 0 }}>
             <Card size="small" title={$t("每日新增趋势")} className="home-panel">
               <div className="home-chart">
-                <Line {...dailyTrendConfig} />
+                <ReactECharts option={dailyTrendOption} notMerge style={{ height: "100%", width: "100%" }} />
               </div>
             </Card>
           </Col>
@@ -558,15 +644,12 @@ function HomePage() {
                   dataSource={overview?.today_new_assets?.slice(0, 8) ?? []}
                   renderItem={(item) => (
                     <List.Item>
-                      <Link
-                        to={`/assets/${item.id}`}
-                        className="home-live-link"
-                      >
+                      <Link to={`/assets/${item.id}`} className="home-live-link">
                         <LinkOutlined className="home-live-icon" />
                         <Text ellipsis={{ tooltip: formatAssetDisplay(item) }} className="home-live-text">
                           {formatAssetDisplay(item)}
                         </Text>
-                        <Tag className="home-live-tag">{$t("新增")}</Tag>
+                        <Tag color="blue" className="home-live-tag">{$t("新增")}</Tag>
                       </Link>
                     </List.Item>
                   )}
@@ -577,7 +660,7 @@ function HomePage() {
           </Col>
         </Row>
 
-        <Row gutter={[12, 12]}>
+        <Row gutter={[14, 14]}>
           <Col xs={24} lg={8} style={{ minWidth: 0 }}>
             <Card size="small" title={$t("资产概览")} className="home-panel">
               <Spin spinning={overviewLoading}>
@@ -675,7 +758,9 @@ function HomePage() {
                               </span>
                             </div>
                           </div>
-                          <Tag className="home-live-tag">{online ? $t("在线") : $t("离线")}</Tag>
+                          <Tag color={online ? "success" : "default"} className="home-live-tag">
+                            {online ? $t("在线") : $t("离线")}
+                          </Tag>
                         </div>
                       );
                     })}

@@ -103,7 +103,7 @@ func (r *AssetRepo) ListByStatus(status int8, offset, limit int) ([]model.Asset,
 	if err := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{})).Where("status = ?", status).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	if err := r.db.WithContext(ctx).Where("status = ?", status).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
+	if err := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{})).Where("status = ?", status).Order("id DESC").Offset(offset).Limit(limit).Find(&assets).Error; err != nil {
 		return nil, 0, err
 	}
 	return assets, total, nil
@@ -111,13 +111,13 @@ func (r *AssetRepo) ListByStatus(status int8, offset, limit int) ([]model.Asset,
 
 func (r *AssetRepo) GetIPsByDomain(domain string) ([]string, error) {
 	var ips []string
-	err := r.db.Model(&model.Asset{}).Where("domain = ? AND ip != ''", domain).Distinct().Pluck("ip", &ips).Error
+	err := r.applyAssetScope(r.db.Model(&model.Asset{})).Where("domain = ? AND ip != ''", domain).Distinct().Pluck("ip", &ips).Error
 	return ips, err
 }
 
 func (r *AssetRepo) CountIPsByDomain(domain string) (int64, error) {
 	var count int64
-	err := r.db.Model(&model.Asset{}).Where("domain = ? AND ip != ''", domain).Distinct("ip").Count(&count).Error
+	err := r.applyAssetScope(r.db.Model(&model.Asset{})).Where("domain = ? AND ip != ''", domain).Distinct("ip").Count(&count).Error
 	return count, err
 }
 
@@ -126,11 +126,11 @@ func (r *AssetRepo) ListDomainsPaged(offset, limit int) ([]string, int64, error)
 	defer cancel()
 	var domains []string
 	var total int64
-	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("domain != ''").Distinct().Count(&total).Error; err != nil {
+	if err := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{})).Where("domain != ''").Distinct("domain").Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 
-	if err := r.db.WithContext(ctx).Model(&model.Asset{}).Where("domain != ''").Distinct().Order("domain").Offset(offset).Limit(limit).Pluck("domain", &domains).Error; err != nil {
+	if err := r.applyAssetScope(r.db.WithContext(ctx).Model(&model.Asset{})).Where("domain != ''").Distinct().Order("domain").Offset(offset).Limit(limit).Pluck("domain", &domains).Error; err != nil {
 		return nil, 0, err
 	}
 	return domains, total, nil
@@ -138,7 +138,7 @@ func (r *AssetRepo) ListDomainsPaged(offset, limit int) ([]string, int64, error)
 
 func (r *AssetRepo) GetDomainsByIP(ip string) ([]string, error) {
 	var domains []string
-	err := r.db.Model(&model.Asset{}).Where("ip = ? AND domain != ''", ip).Distinct().Pluck("domain", &domains).Error
+	err := r.applyAssetScope(r.db.Model(&model.Asset{})).Where("ip = ? AND domain != ''", ip).Distinct().Pluck("domain", &domains).Error
 	return domains, err
 }
 
@@ -456,33 +456,65 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 		var sql string
 		var args []interface{}
 
+		const safeCtx = "(CASE WHEN context IS JSON OBJECT THEN context::jsonb ELSE '{}'::jsonb END)"
+		buildStandard := func(colExpr string) (string, []interface{}, error) {
+			if op == "IN" || op == "NOT IN" {
+				var vals []string
+				switch v := e.Value.(type) {
+				case []string:
+					vals = v
+				case string:
+					vals = []string{v}
+				default:
+					vals = []string{fmt.Sprintf("%v", e.Value)}
+				}
+				if len(vals) == 0 {
+					if op == "IN" {
+						return "1 = 0", nil, nil
+					}
+					return "1 = 1", nil, nil
+				}
+				ph := strings.Repeat("?,", len(vals))
+				ph = ph[:len(ph)-1]
+				a := make([]interface{}, 0, len(vals))
+				for _, v := range vals {
+					a = append(a, strings.Trim(v, "\""))
+				}
+				return fmt.Sprintf("%s %s (%s)", colExpr, op, ph), a, nil
+			}
+			val := strings.Trim(fmt.Sprintf("%v", e.Value), "\"")
+			if op == "~" {
+				if !strings.HasPrefix(val, "%") {
+					val = "%" + val
+				}
+				if !strings.HasSuffix(val, "%") {
+					val = val + "%"
+				}
+				return fmt.Sprintf("LOWER(CAST(%s AS TEXT)) LIKE LOWER(?)", colExpr), []interface{}{val}, nil
+			}
+			sqlOp, ok := allowedCompareOps[op]
+			if !ok {
+				return "", nil, fmt.Errorf("unsupported operator: %s", op)
+			}
+			return fmt.Sprintf("%s %s ?", colExpr, sqlOp), []interface{}{val}, nil
+		}
+
 		switch field {
 		case "ip":
-			if op == "IN" || op == "NOT IN" {
-				vals := e.Value.([]string)
-				placeholders := strings.Repeat("?,", len(vals))
-				placeholders = placeholders[:len(placeholders)-1]
-				sql = fmt.Sprintf("ip %s (%s)", op, placeholders)
-				for _, v := range vals {
-					args = append(args, v)
-				}
-			} else if (op == "=" || op == "==") && strings.Contains(fmt.Sprintf("%v", e.Value), "/") {
-
-				cidrStr := fmt.Sprintf("%v", e.Value)
-				cidrStr = strings.Trim(cidrStr, "\"")
+			if (op == "=" || op == "==") && strings.Contains(fmt.Sprintf("%v", e.Value), "/") {
+				cidrStr := strings.Trim(fmt.Sprintf("%v", e.Value), "\"")
 				start, end := parseCIDR(cidrStr)
 				if start == "" || end == "" {
 					return "", []interface{}{}, fmt.Errorf("invalid CIDR: %v", e.Value)
 				}
-
 				sql = "ip_int BETWEEN (?::inet - '0.0.0.0'::inet) AND (?::inet - '0.0.0.0'::inet)"
 				args = append(args, start, end)
 			} else {
-
-				ipVal := fmt.Sprintf("%v", e.Value)
-				ipVal = strings.Trim(ipVal, "\"")
-				sql = fmt.Sprintf("ip %s ?", op)
-				args = append(args, ipVal)
+				var err error
+				sql, args, err = buildStandard("ip")
+				if err != nil {
+					return "", nil, err
+				}
 			}
 		case "ip.port":
 			var vals []string
@@ -500,214 +532,43 @@ func BuildSQLFromExpr(expr biz.Expr) (string, []interface{}, error) {
 			sql, portArgs = portMatchSQL(vals, op == "!=" || op == "<>" || op == "NOT IN")
 			args = append(args, portArgs...)
 		case "web.title":
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				sql = "context::jsonb->>'title' LIKE ?"
-				args = append(args, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("context::jsonb->>'title' %s ?", op)
-				args = append(args, val)
+			var err error
+			sql, args, err = buildStandard(safeCtx + "->>'title'")
+			if err != nil {
+				return "", nil, err
 			}
 		case "web.similar_icon":
-			val := fmt.Sprintf("%v", e.Value)
-
-			val = strings.Trim(val, "\"")
-			sql = fmt.Sprintf("context::jsonb->>'similar_icon' %s ?", op)
-			args = append(args, val)
-		case "domain":
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				sql = "domain LIKE ?"
-				args = append(args, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("domain %s ?", op)
-				args = append(args, val)
+			var err error
+			sql, args, err = buildStandard(safeCtx + "->>'similar_icon'")
+			if err != nil {
+				return "", nil, err
 			}
-		case "hash":
-			val := fmt.Sprintf("%v", e.Value)
-
-			val = strings.Trim(val, "\"")
-			sql = fmt.Sprintf("hash %s ?", op)
-			args = append(args, val)
+		case "domain", "hash", "country", "province", "country_code", "status", "create_time", "update_time":
+			var err error
+			sql, args, err = buildStandard(field)
+			if err != nil {
+				return "", nil, err
+			}
 		case "protocol":
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				sql = "context::jsonb->>'protocol' LIKE ?"
-				args = append(args, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("context::jsonb->>'protocol' %s ?", op)
-				args = append(args, val)
+			var err error
+			sql, args, err = buildStandard(safeCtx + "->>'protocol'")
+			if err != nil {
+				return "", nil, err
 			}
 		case "component":
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				sql = "context::jsonb->>'component' LIKE ?"
-				args = append(args, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("context::jsonb->>'component' %s ?", op)
-				args = append(args, val)
+			var err error
+			sql, args, err = buildStandard(safeCtx + "->>'component'")
+			if err != nil {
+				return "", nil, err
 			}
-		case "country":
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				sql = "country LIKE ?"
-				args = append(args, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("country %s ?", op)
-				args = append(args, val)
-			}
-		case "province":
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				sql = "province LIKE ?"
-				args = append(args, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("province %s ?", op)
-				args = append(args, val)
-			}
-		case "country_code":
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				sql = "country_code LIKE ?"
-				args = append(args, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				sql = fmt.Sprintf("country_code %s ?", op)
-				args = append(args, val)
-			}
-		case "status":
-			val := fmt.Sprintf("%v", e.Value)
-
-			val = strings.Trim(val, "\"")
-			sql = fmt.Sprintf("status %s ?", op)
-			args = append(args, val)
-		case "create_time":
-			val := fmt.Sprintf("%v", e.Value)
-
-			val = strings.Trim(val, "\"")
-			sql = fmt.Sprintf("create_time %s ?", op)
-			args = append(args, val)
-		case "update_time":
-			val := fmt.Sprintf("%v", e.Value)
-
-			val = strings.Trim(val, "\"")
-			sql = fmt.Sprintf("update_time %s ?", op)
-			args = append(args, val)
 		default:
-
-			if op == "~" {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-
-				if !strings.HasPrefix(val, "%") {
-					val = "%" + val
-				}
-				if !strings.HasSuffix(val, "%") {
-					val = val + "%"
-				}
-				if !contextFieldRe.MatchString(field) {
-					return "", nil, fmt.Errorf("unsupported query field: %s", field)
-				}
-
-				sql = "context::jsonb->>? LIKE ?"
-				args = append(args, field, val)
-			} else {
-				val := fmt.Sprintf("%v", e.Value)
-
-				val = strings.Trim(val, "\"")
-				if !contextFieldRe.MatchString(field) {
-					return "", nil, fmt.Errorf("unsupported query field: %s", field)
-				}
-				sqlOp, ok := allowedCompareOps[op]
-				if !ok {
-					return "", nil, fmt.Errorf("unsupported operator: %s", op)
-				}
-				sql = "context::jsonb->>? " + sqlOp + " ?"
-				args = append(args, field, val)
+			if !contextFieldRe.MatchString(field) {
+				return "", nil, fmt.Errorf("unsupported query field: %s", field)
+			}
+			var err error
+			sql, args, err = buildStandard(fmt.Sprintf("%s->>'%s'", safeCtx, field))
+			if err != nil {
+				return "", nil, err
 			}
 		}
 		return sql, args, nil

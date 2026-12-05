@@ -14,8 +14,8 @@ import { ImportOutlined } from "@ant-design/icons";
 import { reportError } from "../api/client";
 import { importScanResults } from "../api/rules";
 import { listProjectsV1, type DistProject } from "../api/dist";
-import { ENGINE_FSCAN, ENGINE_NEXTASSETS, joinEngines } from "../utils/engines";
-import { $t } from "../i18n";
+import { ENGINE_FSCAN, ENGINE_NEXTASSETS } from "../utils/engines";
+import { $t, $td } from "../i18n";
 
 const { Text, Paragraph } = Typography;
 
@@ -32,10 +32,12 @@ const FORMAT_OPTIONS = [
 export default function ImportResultsModal({
   open,
   onClose,
+  onImported,
   fixedProjectId,
 }: {
   open: boolean;
   onClose: () => void;
+  onImported?: () => void;
   fixedProjectId?: number | string | null;
 }) {
   const [form] = Form.useForm();
@@ -77,6 +79,7 @@ export default function ImportResultsModal({
         engines,
       });
       setResult(res.data);
+      onImported?.();
       message.success($t("导入完成：新增 {0} 条资产", res.data.created));
     } catch (e) {
       if (e && typeof e === "object" && "errorFields" in (e as object)) return;
@@ -84,7 +87,16 @@ export default function ImportResultsModal({
     } finally {
       setSubmitting(false);
     }
-  }, [form, fixedProjectId]);
+  }, [form, fixedProjectId, onImported]);
+
+  const handleOk = () => {
+    if (result) {
+      setResult(null);
+      form.resetFields();
+      return;
+    }
+    void submit();
+  };
 
   return (
     <Modal
@@ -96,18 +108,18 @@ export default function ImportResultsModal({
       }
       open={open}
       onCancel={onClose}
-      onOk={() => void submit()}
+      onOk={handleOk}
       okText={result ? $t("继续导入") : $t("导入")}
       confirmLoading={submitting}
       width={720}
-      destroyOnClose
+      destroyOnHidden
     >
       {result ? (
-        <Space direction="vertical" size={8} style={{ width: "100%" }}>
+        <Space orientation="vertical" size={8} style={{ width: "100%" }}>
           <Alert
             type="success"
             showIcon
-            message={$t("已入库 {0} 条资产（重复跳过 {1} 条，识别格式 {2}）", result.created, result.duplicate, result.format)}
+            title={$t("已入库 {0} 条资产（重复跳过 {1} 条，识别格式 {2}）", result.created, result.duplicate, result.format)}
             description={
               <Text style={{ fontSize: 12 }}>
                 {$t("归档任务 ID {0}，可在任务中心查看这些资产的来源。", result.task_id)}
@@ -115,7 +127,7 @@ export default function ImportResultsModal({
               </Text>
             }
           />
-          {result.scan_error && <Alert type="warning" showIcon message={$t("复扫下发失败：{0}", result.scan_error)} />}
+          {result.scan_error && <Alert type="warning" showIcon title={$t("复扫下发失败：{0}", $td(result.scan_error))} />}
           <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 12 }}>
             {$t("再次点击「继续导入」可以导入下一批结果。")}
           </Paragraph>

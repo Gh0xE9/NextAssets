@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -24,9 +25,10 @@ import {
   FileProtectOutlined,
   ImportOutlined,
   PlusOutlined,
-  ReloadOutlined,
+  SearchOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
+import PageHeader from "../components/PageHeader";
 import { reportError } from "../api/client";
 import {
   createFingerprint,
@@ -70,8 +72,6 @@ function severityLabel(s?: string) {
   return map[s] ?? s;
 }
 
-// ------------------------------------------------------ fingerprint tab ----
-
 function ruleMatchSummary(r: FingerprintRule): string {
   const parts: string[] = [];
   if (r.header) parts.push(`${r.header} ~ ${r.header_re}`);
@@ -89,6 +89,7 @@ function FingerprintTab() {
   const [appliedQ, setAppliedQ] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<FingerprintRule | null>(null);
+  const [saving, setSaving] = useState(false);
   const [form] = Form.useForm();
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
@@ -116,21 +117,34 @@ function FingerprintTab() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!editOpen) return;
+    if (editing) {
+      form.setFieldsValue(editing);
+    } else {
+      form.resetFields();
+    }
+  }, [editOpen, editing, form]);
+
   const openCreate = () => {
     setEditing(null);
-    form.resetFields();
     setEditOpen(true);
   };
 
   const openEdit = (r: FingerprintRule) => {
     setEditing(r);
-    form.setFieldsValue(r);
     setEditOpen(true);
   };
 
   const submitEdit = async () => {
+    let values: Record<string, any>;
     try {
-      const values = await form.validateFields();
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
+    setSaving(true);
+    try {
       const body = {
         name: values.name,
         category: values.category || "",
@@ -151,8 +165,9 @@ function FingerprintTab() {
       setEditOpen(false);
       void load();
     } catch (e) {
-      if (e && typeof e === "object" && "errorFields" in (e as object)) return;
       reportError(e, $t("保存失败"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -289,13 +304,15 @@ function FingerprintTab() {
           <Input
             allowClear
             style={{ width: 260 }}
-            prefix={<ReloadOutlined style={{ color: "#94a3b8" }} />}
+            prefix={<SearchOutlined style={{ color: "var(--na-text-3)" }} />}
             placeholder={$t("搜索名称 / 分类 / 备注")}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onPressEnter={() => {
-              setAppliedQ(q.trim());
+            onChange={(e) => {
+              const v = e.target.value;
+              setQ(v);
+              if (!v.trim() && appliedQ) setAppliedQ("");
             }}
+            onPressEnter={() => setAppliedQ(q.trim())}
           />
           {perm.canWrite && (
             <>
@@ -328,11 +345,13 @@ function FingerprintTab() {
 
       <Drawer
         title={editing ? $t("编辑规则: {0}", editing.name) : $t("新建指纹规则")}
-        width={560}
+        size="default"
+        styles={{ wrapper: { width: 560 } }}
         open={editOpen}
         onClose={() => setEditOpen(false)}
+        destroyOnHidden
         extra={
-          <Button type="primary" onClick={() => void submitEdit()}>
+          <Button type="primary" loading={saving} onClick={() => void submitEdit()}>
             {$t("保存")}
           </Button>
         }
@@ -379,6 +398,7 @@ function FingerprintTab() {
         onOk={() => void doImport()}
         okText={$t("导入")}
         confirmLoading={importing}
+        destroyOnHidden
         width={680}
       >
         <Paragraph type="secondary" style={{ fontSize: 13 }}>
@@ -400,6 +420,7 @@ function FingerprintTab() {
         onOk={() => void doTest()}
         okText={$t("运行")}
         confirmLoading={testing}
+        destroyOnHidden
         width={680}
       >
         <Paragraph type="secondary" style={{ fontSize: 13 }}>
@@ -431,14 +452,14 @@ function FingerprintTab() {
             style={{ marginTop: 12 }}
             type={testHits.length ? "success" : "info"}
             showIcon
-            message={
+            title={
               testHits.length
                 ? $t("命中 {0} 条规则", testHits.length)
                 : $t("没有规则命中这段响应")
             }
             description={
               testHits.length ? (
-                <Space direction="vertical" size={2}>
+                <Space orientation="vertical" size={2}>
                   {testHits.map((h) => (
                     <Text key={h.id} code style={{ fontSize: 12 }}>
                       {h.name}
@@ -456,8 +477,6 @@ function FingerprintTab() {
   );
 }
 
-// ---------------------------------------------------------- nuclei tab ----
-
 function NucleiTab() {
   const perm = usePerm();
   const [rows, setRows] = useState<NucleiTemplate[]>([]);
@@ -465,6 +484,7 @@ function NucleiTab() {
   const [status, setStatus] = useState<{ total: number; enabled: number } | null>(null);
   const [loading, setLoading] = useState(false);
   const [q, setQ] = useState("");
+  const [appliedQ, setAppliedQ] = useState("");
   const [severity, setSeverity] = useState<string | undefined>();
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
@@ -474,7 +494,7 @@ function NucleiTab() {
     setLoading(true);
     try {
       const [tpl, st] = await Promise.all([
-        listNucleiTemplates({ q: q || undefined, severity: severity || undefined }),
+        listNucleiTemplates({ q: appliedQ || undefined, severity: severity || undefined }),
         getNucleiStatus(),
       ]);
       setRows(tpl.data.items || []);
@@ -485,7 +505,7 @@ function NucleiTab() {
     } finally {
       setLoading(false);
     }
-  }, [q, severity]);
+  }, [appliedQ, severity]);
 
   useEffect(() => {
     void load();
@@ -576,10 +596,15 @@ function NucleiTab() {
           <Input
             allowClear
             style={{ width: 260 }}
+            prefix={<SearchOutlined style={{ color: "var(--na-text-3)" }} />}
             placeholder={$t("搜索 ID / 名称 / Tags")}
             value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onPressEnter={() => void load()}
+            onChange={(e) => {
+              const v = e.target.value;
+              setQ(v);
+              if (!v.trim() && appliedQ) setAppliedQ("");
+            }}
+            onPressEnter={() => setAppliedQ(q.trim())}
           />
           <Select
             allowClear
@@ -622,6 +647,7 @@ function NucleiTab() {
         onOk={() => void doImport()}
         okText={$t("导入")}
         confirmLoading={importing}
+        destroyOnHidden
         width={760}
       >
         <Paragraph type="secondary" style={{ fontSize: 13 }}>
@@ -639,23 +665,20 @@ function NucleiTab() {
   );
 }
 
-// ---------------------------------------------------------------- page ----
-
 export default function RulesPage() {
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "fingerprint");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") === "nuclei" ? "nuclei" : "fingerprint";
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar">
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <FileProtectOutlined style={{ fontSize: 20, color: "#64748b" }} />
-          <span style={{ fontSize: 20, fontWeight: 600 }}>{$t("检测规则")}</span>
-          <Text type="secondary">{$t("自定义指纹库与 Nuclei 模板库；启用内容随任务下发到扫描节点。")}</Text>
-        </div>
-      </div>
+      <PageHeader
+        icon={<FileProtectOutlined />}
+        title={$t("检测规则")}
+        subtitle={$t("自定义指纹库与 Nuclei 模板库；启用内容随任务下发到扫描节点。")}
+      />
       <Tabs
         activeKey={tab}
-        onChange={setTab}
+        onChange={(k) => setSearchParams({ tab: k }, { replace: true })}
         items={[
           {
             key: "fingerprint",

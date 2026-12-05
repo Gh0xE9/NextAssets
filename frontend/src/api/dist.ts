@@ -511,7 +511,10 @@ export function isUnknownCountry(country?: string | null, countryCode?: string |
 export function countryLabel(country?: string | null, countryCode?: string | null): string {
   if (isIntranetCountry(country, countryCode)) return $t("内网");
   if (isUnknownCountry(country, countryCode)) return $t("未知");
-  return country as string;
+  const c = (country ?? "").trim();
+  if (c) return c;
+  const code = (countryCode ?? "").trim().toUpperCase();
+  return code || $t("未知");
 }
 
 export function assetFirstSeen(a: DistAsset): string | null {

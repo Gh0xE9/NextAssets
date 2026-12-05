@@ -19,7 +19,6 @@ import {
   message,
   Table,
   Select,
-  Progress,
   Button,
   Popconfirm,
   Tooltip,
@@ -41,11 +40,17 @@ import {
   DeleteOutlined,
 } from "@ant-design/icons";
 import { APIEndpoint, AssetSnapshot, ChangeLog, CORSResult, DirectoryScan, Fingerprint, JSEndpoint, JSIntelSummary, JSSourceMap, SensitiveInfo, SnapshotData, SpiderResult } from "../api/types";
-
+import { usePerm } from "../hooks/usePerm";
 import { $t, $td } from "../i18n";
 import { formatDateTime } from "../utils/format";
 import EllipsisText from "../components/EllipsisText";
-const { Title, Text, Paragraph } = Typography;
+const { Text, Paragraph } = Typography;
+
+function safeHttpUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+}
 
 type AssetDetailResponse = {
   asset: Asset;
@@ -55,14 +60,17 @@ type AssetDetailResponse = {
   sensitive_info_count?: number;
 };
 
+const SCAN_TABS = ["api", "sensitive", "vulns", "js", "directory", "spider", "cors", "sourcemap", "fingerprint", "changes"];
+
 function AssetDetailPage() {
+  const perm = usePerm();
   const params = useParams();
   const id = Number(params.id);
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const SCAN_TABS = ["api", "sensitive", "vulns", "js", "directory", "spider", "cors", "sourcemap", "fingerprint", "changes"];
+  const [searchParams, setSearchParams] = useSearchParams();
   const urlTab = searchParams.get("tab") || "";
-  const [scanTab, setScanTab] = useState<string>(SCAN_TABS.includes(urlTab) ? urlTab : "api");
+  const scanTab = SCAN_TABS.includes(urlTab) ? urlTab : "api";
+  const setScanTab = (next: string) => setSearchParams({ tab: next }, { replace: true });
 
   const [asset, setAsset] = useState<Asset | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
@@ -101,7 +109,6 @@ function AssetDetailPage() {
   const [apiStatusFilter, setApiStatusFilter] = useState<string[]>([]);
   const [apiKeyword, setApiKeyword] = useState<string>("");
   const [directoryScanFilter, setDirectoryScanFilter] = useState<string[]>([]);
-  const [sensitiveInfoProgress, setSensitiveInfoProgress] = useState<any>(null);
   const [leftCollapsed, setLeftCollapsed] = useState(false);
   const [leftPanelWidth, setLeftPanelWidth] = useState(320);
   const [isDraggingLeftPanel, setIsDraggingLeftPanel] = useState(false);
@@ -109,11 +116,16 @@ function AssetDetailPage() {
   const snapshot: SnapshotData | null = snapshots.length > 0 ? snapshots[0].data : null;
 
   async function load() {
+    if (!Number.isFinite(id) || id <= 0) {
+      setAsset(null);
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       const [assetRes, changesRes, apiEndpointsRes, jsEndpointsRes, jsIntelRes, sensitiveInfosRes, directoryScansRes, fingerprintsRes, spiderResultsRes, corsRes, jsSourceMapsRes] = await Promise.all([
         api.get<AssetDetailResponse>(`/api/assets/${id}`),
-        api.get<ChangeLog[]>(`/api/assets/${id}/changes`),
+        api.get<ChangeLog[]>(`/api/assets/${id}/changes`).catch(() => ({ data: [] })),
         api.get<APIEndpoint[]>(`/api/assets/${id}/api-endpoints`).catch(() => ({ data: [] })),
         api.get<JSEndpoint[]>(`/api/assets/${id}/js-endpoints`).catch(() => ({ data: [] })),
         api.get<JSIntelSummary>(`/api/assets/${id}/js-intel`).catch(() => ({ data: null as any })),
@@ -133,7 +145,7 @@ function AssetDetailPage() {
         setVulns([]);
       }
 
-      setChanges(changesRes.data);
+      setChanges(Array.isArray(changesRes.data) ? changesRes.data : []);
       setApiEndpoints(apiEndpointsRes.data || assetRes.data?.api_endpoints || []);
       setJsEndpoints(jsEndpointsRes.data || []);
       setJsIntel(jsIntelRes.data || null);
@@ -145,9 +157,9 @@ function AssetDetailPage() {
       setJsSourceMaps(jsSourceMapsRes.data || []);
 
       if (assetData) {
-        const snapshotsRes = await api.get<AssetSnapshot[]>(
-          `/api/assets/${id}/snapshots`
-        );
+        const snapshotsRes = await api
+          .get<AssetSnapshot[]>(`/api/assets/${id}/snapshots`)
+          .catch(() => ({ data: [] }));
         setSnapshots(snapshotsRes.data || []);
       }
     } catch (error) {
@@ -158,8 +170,7 @@ function AssetDetailPage() {
   }
 
   useEffect(() => {
-    if (!id) return;
-    load();
+    void load();
   }, [id]);
 
   useEffect(() => {
@@ -199,39 +210,6 @@ function AssetDetailPage() {
     }
   }
 
-  
-  useEffect(() => {
-    if (!id || !asset || !asset.task_id) return;
-    
-    const progressId = `task_${asset.task_id}`;
-    const interval = setInterval(async () => {
-      try {
-        const res = await api.get(`/api/progress/${progressId}`);
-        if (res.data && (res.data.status === "running" || res.data.status === "completed" || res.data.status === "failed")) {
-          
-          if (res.data.message && (res.data.message.includes("敏感信息") || res.data.message.includes("HTML") || res.data.message.includes("JS文件") || /sensitive|JS file/i.test(res.data.message))) {
-            setSensitiveInfoProgress(res.data);
-            
-            if (res.data.status === "completed" || res.data.status === "failed") {
-              setTimeout(() => {
-                setSensitiveInfoProgress(null);
-              }, 5000);
-            }
-          } else {
-            setSensitiveInfoProgress(null);
-          }
-        } else {
-          setSensitiveInfoProgress(null);
-        }
-      } catch (error) {
-        
-        setSensitiveInfoProgress(null);
-      }
-    }, 2000); 
-    
-    return () => clearInterval(interval);
-  }, [id, asset]);
-
   if (loading) {
     return (
       <div className="page-fill page-center">
@@ -253,13 +231,8 @@ function AssetDetailPage() {
   const location = snapshots[0]?.data?.location;
   const components = snapshots[0]?.data?.components || [];
   const asn = raw.asn || raw.as_org || "-";
-  const org = raw.org || raw.as_org || raw.company || "-";
   const country = raw.country || raw.country_name || "-";
-  const city = raw.city || raw.province || "-";
-  const os = raw.os || "-";
-  const server = asset.tags?.server || raw.server || "-";
-  const banner = asset.tags?.banner || raw.banner || "";
-  const header = raw.header || "";
+  const server = String(asset.tags?.server || raw.server || "-");
   const service = snapshots[0]?.data?.service;
   const certRaw = service?.cert || "";
   const certData = {
@@ -285,10 +258,7 @@ function AssetDetailPage() {
   );
   const ispDisplay = location?.isp || $t("未知运营商");
   const sceneDisplay = location?.scene_cn;
-  const isCDN =
-    server.toLowerCase().includes("cloudflare") ||
-    server.toLowerCase().includes("cdn") ||
-    org.toLowerCase().includes("cloudflare");
+  const safeLatestUrl = safeHttpUrl(latestSnapshot.url);
 
   return (
     <div className="page-fill asset-detail-page">
@@ -302,21 +272,23 @@ function AssetDetailPage() {
             {asset.port ? `:${asset.port}` : ""}
           </span>
         </div>
-        <Space size={8} wrap>
-          <Button icon={<ReloadOutlined />} onClick={handleRescan}>{$t("重新扫描")}</Button>
-          <Button icon={<EditOutlined />} onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>
-            {asset.note ? $t("编辑备注") : $t("添加备注")}
-          </Button>
-          <Popconfirm
-            title={$t("确认删除该资产？")}
-            okText={$t("删除")}
-            cancelText={$t("取消")}
-            okButtonProps={{ danger: true }}
-            onConfirm={handleDelete}
-          >
-            <Button danger icon={<DeleteOutlined />}>{$t("删除资产")}</Button>
-          </Popconfirm>
-        </Space>
+        {perm.canWrite && (
+          <Space size={8} wrap>
+            <Button icon={<ReloadOutlined />} onClick={handleRescan}>{$t("重新扫描")}</Button>
+            <Button icon={<EditOutlined />} onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>
+              {asset.note ? $t("编辑备注") : $t("添加备注")}
+            </Button>
+            <Popconfirm
+              title={$t("确认删除该资产？")}
+              okText={$t("删除")}
+              cancelText={$t("取消")}
+              okButtonProps={{ danger: true }}
+              onConfirm={handleDelete}
+            >
+              <Button danger icon={<DeleteOutlined />}>{$t("删除资产")}</Button>
+            </Popconfirm>
+          </Space>
+        )}
       </div>
 
       <div
@@ -326,7 +298,12 @@ function AssetDetailPage() {
         {!leftCollapsed ? (
         <div className="asset-detail-left" style={{ width: leftPanelWidth, minWidth: leftPanelWidth, maxWidth: leftPanelWidth }}>
           {asset.note && (
-            <Card size="small" title={$t("备注")} style={{ marginBottom: 16 }} extra={<a onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>{$t("编辑")}</a>}>
+            <Card
+              size="small"
+              title={$t("备注")}
+              style={{ marginBottom: 16 }}
+              extra={perm.canWrite ? <a onClick={() => { setNoteDraft(asset.note ?? ""); setNoteOpen(true); }}>{$t("编辑")}</a> : undefined}
+            >
               <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{asset.note}</div>
             </Card>
           )}
@@ -335,8 +312,8 @@ function AssetDetailPage() {
               <img
                 src={`/api/assets/${asset.id}/screenshot`}
                 alt={$t("页面截图")}
-                style={{ width: "100%", height: "auto", maxHeight: 220, objectFit: "cover", borderRadius: 4, cursor: "pointer" }}
-                onClick={() => window.open(`/api/assets/${asset.id}/screenshot`, "_blank")}
+                style={{ width: "100%", height: "auto", maxHeight: 220, objectFit: "cover", borderRadius: 6, cursor: "pointer" }}
+                onClick={() => window.open(`/api/assets/${asset.id}/screenshot`, "_blank", "noopener,noreferrer")}
                 onError={(e) => {
                   (e.target as HTMLImageElement).style.display = "none";
                 }}
@@ -350,8 +327,10 @@ function AssetDetailPage() {
             <Descriptions column={1} bordered size="small">
               {(latestSnapshot.url || asset.ip || snapshot?.ip) && (
                 <Descriptions.Item label={$t("IP地址/URL")}>
-                  {latestSnapshot.url ? (
-                    <a href={latestSnapshot.url} target="_blank" rel="noreferrer">{latestSnapshot.url}</a>
+                  {safeLatestUrl ? (
+                    <a href={safeLatestUrl} target="_blank" rel="noopener noreferrer">{safeLatestUrl}</a>
+                  ) : latestSnapshot.url ? (
+                    <Text code>{latestSnapshot.url}</Text>
                   ) : (
                     `${asset.ip || snapshot?.ip || "-"}:${asset.port || snapshot?.port || "-"}`
                   )}
@@ -359,11 +338,6 @@ function AssetDetailPage() {
               )}
               {(asset.domain || snapshot?.domain) && (
                 <Descriptions.Item label={$t("域名")}>
-                  {asset.domain || snapshot?.domain}
-                </Descriptions.Item>
-              )}
-              {(asset.domain || snapshot?.domain) && (
-                <Descriptions.Item label={$t("主机名")}>
                   {asset.domain || snapshot?.domain}
                 </Descriptions.Item>
               )}
@@ -377,14 +351,14 @@ function AssetDetailPage() {
               )}
               {locationDisplay && locationDisplay !== $t("未知位置") && (
                 <Descriptions.Item label={$t("地理位置")}>
-                  <Space direction="vertical" size={0}>
+                  <Space orientation="vertical" size={0}>
                     <Space>
-                      <GlobalOutlined style={{ color: '#1890ff' }} />
+                      <GlobalOutlined style={{ color: "var(--na-primary)" }} />
                       <Text>{locationDisplay}</Text>
                       {sceneDisplay && <Tag color="blue">{sceneDisplay}</Tag>}
                     </Space>
                     {(ispDisplay || location?.gps) && (
-                      <Text type="secondary" style={{ fontSize: '12px' }}>
+                      <Text type="secondary" style={{ fontSize: "12px" }}>
                         {ispDisplay} {location?.gps ? `(${location.gps[0]}, ${location.gps[1]})` : ""}
                       </Text>
                     )}
@@ -393,18 +367,12 @@ function AssetDetailPage() {
               )}
               {(components.length > 0 || (server && server !== "-")) && (
                 <Descriptions.Item label={$t("网站服务器")}>
-                  <Space wrap size={[0, 8]}>
+                  <Space wrap size={[4, 6]}>
                     {components.length > 0 ? (
                       components.map((comp: any) => (
-                        <Badge
-                          key={comp.id}
-                          count={comp.product_name_cn}
-                          style={{ 
-                            backgroundColor: '#108ee9',
-                            color: '#fff',
-                            cursor: 'default'
-                          }}
-                        />
+                        <Tag key={comp.id} color="blue" style={{ marginInlineEnd: 0 }}>
+                          {comp.product_name_cn}
+                        </Tag>
                       ))
                     ) : (
                       <Text type="secondary">{server}</Text>
@@ -433,21 +401,34 @@ function AssetDetailPage() {
               {[
                 { key: "api", label: $t("API端点"), count: apiEndpoints.length },
                 { key: "sensitive", label: $t("敏感信息"), count: sensitiveInfos.length },
+                { key: "vulns", label: $t("漏洞"), count: vulns.length },
                 { key: "js", label: $t("JS端点"), count: jsEndpoints.length },
-                { key: "dir", label: $t("目录扫描"), count: directoryScans.length },
-                { key: "fp", label: $t("指纹"), count: fingerprints.length },
+                { key: "directory", label: $t("目录扫描"), count: directoryScans.length },
+                { key: "fingerprint", label: $t("指纹"), count: fingerprints.length },
                 { key: "spider", label: $t("爬虫"), count: spiderResults.length },
                 { key: "cors", label: "CORS", count: corsResults.length },
                 { key: "sourcemap", label: "JS Source Map", count: jsSourceMaps.length },
+                ...(changes.length > 0 ? [{ key: "changes", label: $t("变更"), count: changes.length }] : []),
               ].map((item) => {
                 const corsVulnerable = item.key === "cors" && corsResults.some((c) => c.is_vulnerable);
                 const corsOk = item.key === "cors" && item.count > 0 && !corsVulnerable;
-                const color = item.count === 0 ? "#bfbfbf" : corsOk ? "#52c41a" : corsVulnerable ? "#ff4d4f" : "#1677ff";
+                const danger = (item.key === "vulns" || item.key === "sensitive") && item.count > 0;
+                const color = item.count === 0 ? "#94a3b8" : corsOk ? "#10b981" : corsVulnerable || danger ? "#ef4444" : "#3b82f6";
+                const active = scanTab === item.key;
                 return (
-                <div key={item.key} className="scan-overview-item">
-                  <span className="scan-overview-label">{item.label}</span>
-                  <Badge count={item.count} showZero overflowCount={999} color={color} />
-                </div>
+                  <div
+                    key={item.key}
+                    className={`scan-overview-item${active ? " is-active" : ""}`}
+                    style={{
+                      cursor: "pointer",
+                      background: active ? "var(--na-primary-soft)" : undefined,
+                      borderColor: active ? "var(--na-primary)" : undefined,
+                    }}
+                    onClick={() => setScanTab(item.key)}
+                  >
+                    <span className="scan-overview-label">{item.label}</span>
+                    <Badge count={item.count} showZero overflowCount={999} color={color} />
+                  </div>
                 );
               })}
             </div>
@@ -479,25 +460,25 @@ function AssetDetailPage() {
               height: 22,
               minWidth: 22,
               padding: 0,
-              border: "1px solid #dbe3ee",
-              background: "#ffffff",
+              border: "1px solid var(--na-border)",
+              background: "var(--na-bg-card)",
             }}
           />
         </div>
         <div className="asset-detail-right">
           <Card title={$t("响应信息")} className="asset-response-card">
-            <Tabs 
-              activeKey={activeTab} 
-              onChange={(key) => setActiveTab(key as string)} 
-              size="small" 
+            <Tabs
+              activeKey={activeTab}
+              onChange={(key) => setActiveTab(key as string)}
+              size="small"
               items={[
                 {
                   key: "response",
                   label: <span><FileTextOutlined /> {$t("端口响应")}</span>,
                   children: fullResponse ? (
-                    <div style={{ position: 'relative' }}>
+                    <div style={{ position: "relative" }}>
                       <Paragraph>
-                        <pre style={{ background: "#f5f5f5", padding: 12, borderRadius: 4, fontSize: 11, overflow: "auto" }}>
+                        <pre className="na-code-pre" style={{ maxHeight: 280, overflow: "auto", fontSize: 12 }}>
                           {fullResponse}
                         </pre>
                       </Paragraph>
@@ -519,17 +500,17 @@ function AssetDetailPage() {
                         <Text type="secondary">{certData.issuer}</Text>
                       </Descriptions.Item>
                       <Descriptions.Item label={$t("有效期")}>
-                        <Space direction="vertical" size={0}>
+                        <Space orientation="vertical" size={0}>
                           <Text>{$t("起:")} {certData.notBefore}</Text>
                           <Text>{$t("止:")} {certData.notAfter}</Text>
                         </Space>
                       </Descriptions.Item>
                       <Descriptions.Item label={$t("SHA256 指纹")}>
-                        <Text type="secondary" style={{ fontSize: 10 }}>{certData.fingerprint}</Text>
+                        <Text type="secondary" style={{ fontSize: 11, fontFamily: "var(--na-font-mono)" }}>{certData.fingerprint}</Text>
                       </Descriptions.Item>
                       <Descriptions.Item label={$t("原始文本")}>
                         <Button size="small" onClick={() => {
-                          Modal.info({ title: $t("完整证书内容"), content: <pre style={{ fontSize: 10, maxHeight: "65vh", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{certRaw}</pre>, width: "min(920px, calc(100vw - 32px))" });
+                          Modal.info({ title: $t("完整证书内容"), content: <pre className="na-code-pre" style={{ fontSize: 11, maxHeight: "65vh", overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{certRaw}</pre>, width: "min(920px, calc(100vw - 32px))" });
                         }}>{$t("查看完整证书")}</Button>
                       </Descriptions.Item>
                     </Descriptions>
@@ -540,13 +521,13 @@ function AssetDetailPage() {
                   label: <span><LinkOutlined /> {$t("HTTP 头")}</span>,
                   children: httpHeader ? (
                     <Paragraph>
-                      <pre style={{ background: "#2d2d2d", color: "#ccc", padding: 12, borderRadius: 4, fontSize: 11 }}>
+                      <pre className="na-code-pre" style={{ maxHeight: 280, overflow: "auto", fontSize: 12 }}>
                         {httpHeader}
                       </pre>
                     </Paragraph>
                   ) : <Empty description={$t("暂无 HTTP 响应头信息")} />,
                 },
-              ]} 
+              ]}
             />
           </Card>
           <Card
@@ -629,11 +610,14 @@ function AssetDetailPage() {
                                 title: "URL",
                                 dataIndex: "url",
                                 ellipsis: true,
-                                render: (url: string) => (
-                                  <a href={url} target="_blank" rel="noopener noreferrer">
-                                    {url}
-                                  </a>
-                                ),
+                                render: (url: string) => {
+                                  const safe = safeHttpUrl(url);
+                                  return safe ? (
+                                    <a href={safe} target="_blank" rel="noopener noreferrer">{url}</a>
+                                  ) : (
+                                    <span>{url}</span>
+                                  );
+                                },
                               },
                               {
                                 title: $t("状态码"),
@@ -682,34 +666,38 @@ function AssetDetailPage() {
                   label: <>{$t("敏感信息")} <Badge count={sensitiveInfos.length} size="small" /></>,
                   children: (
                     <div className="scan-tab-body">
-                      {sensitiveInfoProgress && (
-                        <div style={{ marginBottom: 16 }}><Progress percent={Math.round((sensitiveInfoProgress.current / (sensitiveInfoProgress.total || 1)) * 100)} size="small" /></div>
-                      )}
-                      {sensitiveInfos.length > 0 ? sensitiveInfos.map(info => (
-                        <Card key={info.id} size="small" style={{ marginBottom: 12, borderLeft: "4px solid #ff4d4f" }} 
+                      {sensitiveInfos.length > 0 ? sensitiveInfos.map(info => {
+                        const safeFileUrl = safeHttpUrl(info.file_path);
+                        return (
+                        <Card key={info.id} size="small" style={{ marginBottom: 12, borderLeft: "4px solid #ef4444" }}
                           title={<Space><Tag color="red">{info.info_type.toUpperCase()}</Tag><Text strong>{info.field_name || $t("未知字段")}</Text></Space>}
                           extra={<Text type="secondary" style={{ fontSize: 12 }}>ID: {info.id}</Text>}
                         >
                           <Descriptions column={1} size="small" layout="horizontal">
                             <Descriptions.Item label={<><CodeOutlined /> {$t("匹配内容")}</>}>
-                              <Text code style={{ wordBreak: "break-all", color: "#cf1322", background: "#fff1f0" }}>{info.value || "null"}</Text>
+                              <Text code type="danger" style={{ wordBreak: "break-all" }}>{info.value || "null"}</Text>
                             </Descriptions.Item>
                             {info.file_path && (
                               <Descriptions.Item label={<><FileSearchOutlined /> {$t("来源文件")}</>}>
                                 <Tooltip title={info.file_path}>
-                                  <a href={info.file_path} target="_blank" rel="noreferrer" style={{ wordBreak: "break-all" }}>{info.file_path}</a>
+                                  {safeFileUrl ? (
+                                    <a href={safeFileUrl} target="_blank" rel="noopener noreferrer" style={{ wordBreak: "break-all" }}>{info.file_path}</a>
+                                  ) : (
+                                    <Text code style={{ wordBreak: "break-all" }}>{info.file_path}</Text>
+                                  )}
                                 </Tooltip>
                               </Descriptions.Item>
                             )}
                             <Descriptions.Item label={$t("发现详情")}>
-                              <Space split={<Divider type="vertical" />}>
+                              <Space separator={<Divider orientation="vertical" />}>
                                 <span>{$t("行号:")} <Text strong>{info.line_number || "0"}</Text></span>
                                 <span>{$t("时间:")} {formatDateTime(info.created_at)}</span>
                               </Space>
                             </Descriptions.Item>
                           </Descriptions>
                         </Card>
-                      )) : <Empty />}
+                        );
+                      }) : <Empty />}
                     </div>
                   )
                 },
@@ -747,7 +735,7 @@ function AssetDetailPage() {
                           type="info"
                           showIcon
                           style={{ marginBottom: 12 }}
-                          message={$t("JS静态研判：端点 {0}，含参数 {1}，需复核 {2}", jsIntel.total_endpoints, jsIntel.with_parameters, jsIntel.review_required)}
+                          title={$t("JS静态研判：端点 {0}，含参数 {1}，需复核 {2}", jsIntel.total_endpoints, jsIntel.with_parameters, jsIntel.review_required)}
                           description={$t("鉴权线索 {0}，高风险暴露面 {1}", jsIntel.auth_related, jsIntel.high_risk_surface)}
                         />
                       ) : null}
@@ -793,7 +781,7 @@ function AssetDetailPage() {
                           ]}
                           expandable={{
                             expandedRowRender: (row: any) => (
-                              <Space direction="vertical" size={6} style={{ width: "100%" }}>
+                              <Space orientation="vertical" size={6} style={{ width: "100%" }}>
                                 {row.source ? <Typography.Text type="secondary">{$t("来源:")} {row.source}</Typography.Text> : null}
                                 {row.header_keys?.length ? <Typography.Text type="secondary">Headers: {row.header_keys.join(", ")}</Typography.Text> : null}
                                 {row.context ? <Typography.Text code>{row.context}</Typography.Text> : null}
@@ -842,7 +830,15 @@ function AssetDetailPage() {
                         dataSource={directoryScans.filter(s => !directoryScanFilter.length || directoryScanFilter.includes(String(s.status_code ?? s.status)))}
                         rowKey="id" size="small" pagination={{ pageSize: 20 }} locale={{ emptyText: <Empty description={$t("未发现可访问路径(创建任务时开启「目录探测」)")} /> }}
                         columns={[
-                          { title: "URL", dataIndex: "url", ellipsis: true, render: (v: string) => <a href={v} target="_blank" rel="noreferrer noopener">{v}</a> },
+                          {
+                            title: "URL",
+                            dataIndex: "url",
+                            ellipsis: true,
+                            render: (v: string) => {
+                              const safe = safeHttpUrl(v);
+                              return safe ? <a href={safe} target="_blank" rel="noreferrer noopener">{v}</a> : <span>{v}</span>;
+                            },
+                          },
                           { title: $t("状态码"), dataIndex: "status_code", width: 90, render: (v, r) => { const c = v ?? r.status; return <Tag color={c < 300 ? "green" : c < 400 ? "blue" : "orange"}>{c}</Tag>; } },
                           { title: $t("长度"), dataIndex: "response_length", width: 90 },
                           { title: $t("标题"), dataIndex: "title", ellipsis: true, render: (v) => v || "-" },
@@ -862,7 +858,15 @@ function AssetDetailPage() {
                         dataSource={spiderResults} rowKey="id" size="small" pagination={{ pageSize: 20 }}
                         locale={{ emptyText: <Empty description={$t("暂无爬虫数据(创建任务时开启「同源爬虫」)")} /> }}
                         columns={[
-                          { title: "URL", dataIndex: "url", ellipsis: true, render: (v: string) => <a href={v} target="_blank" rel="noreferrer noopener">{v}</a> },
+                          {
+                            title: "URL",
+                            dataIndex: "url",
+                            ellipsis: true,
+                            render: (v: string) => {
+                              const safe = safeHttpUrl(v);
+                              return safe ? <a href={safe} target="_blank" rel="noreferrer noopener">{v}</a> : <span>{v}</span>;
+                            },
+                          },
                           { title: $t("状态码"), dataIndex: "status_code", width: 90, render: (v) => <Tag color={v < 300 ? "green" : v < 400 ? "blue" : "orange"}>{v}</Tag> },
                           { title: $t("深度"), dataIndex: "depth", width: 70 },
                           { title: $t("长度"), dataIndex: "response_length", width: 90 },
@@ -934,25 +938,34 @@ function AssetDetailPage() {
                   label: <>{$t("变更")} <Badge count={changes.length} size="small" /></>,
                   children: (
                     <div className="scan-tab-body">
-                      <Timeline>
-                        {changes.map(c => {
+                      <Timeline
+                        items={changes.map((c) => {
                           const color = { new_port: "green", offline: "red", online: "cyan", title_change: "orange" }[c.change_type] ?? "blue";
                           const d = c.diff ? Object.values(c.diff)[0] : undefined;
-                          return (
-                            <Timeline.Item key={c.id} color={color}>
+                          return {
+                            key: c.id,
+                            color,
+                            content: (
                               <Space size={6} wrap>
                                 <Text type="secondary">{formatDateTime(c.created_at)}</Text>
                                 <Tag color={color}>{c.label ?? c.change_type}</Tag>
                                 {c.port ? <Text code>{c.ip}:{c.port}</Text> : null}
-                                {d && (d.old != null && d.old !== "" ? <span><Text delete type="secondary">{String(d.old)}</Text> → {$td(String(d.new ?? ""))}</span> : <span>{$td(String(d.new ?? ""))}</span>)}
+                                {d &&
+                                  (d.old != null && d.old !== "" ? (
+                                    <span>
+                                      <Text delete type="secondary">{String(d.old)}</Text> → {$td(String(d.new ?? ""))}
+                                    </span>
+                                  ) : (
+                                    <span>{$td(String(d.new ?? ""))}</span>
+                                  ))}
                                 {c.task_id ? <a onClick={() => navigate(`/tasks/${c.task_id}`)}>{$t("任务 #")}{c.task_id}</a> : null}
                               </Space>
-                            </Timeline.Item>
-                          );
+                            ),
+                          };
                         })}
-                      </Timeline>
+                      />
                     </div>
-                  )
+                  ),
                 }
               ].filter((t) => !(t.key === "changes" && changes.length === 0))}
             />

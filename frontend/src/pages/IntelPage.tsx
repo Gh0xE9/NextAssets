@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -28,6 +28,7 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import EquityGraph from "../components/EquityGraph";
+import PageHeader from "../components/PageHeader";
 import TaskCreateModal, { emitTaskCreated } from "../components/TaskCreateModal";
 import { reportError } from "../api/client";
 import {
@@ -60,9 +61,10 @@ function providerName(p: string) {
 }
 
 // A filed "domain" cell may list several hosts separated by ; , | or spaces.
+// IMPORTANT: never split on "." because dots are domain separators!
 function splitDomains(v: string | undefined): string[] {
   const out: string[] = [];
-  for (const part of (v ?? "").split(/[;,.|/\s，；]+/)) {
+  for (const part of (v ?? "").split(/[;,|/\s，；]+/)) {
     const d = part.trim().toLowerCase().replace(/^www\./, "");
     if (d && !out.includes(d)) out.push(d);
   }
@@ -75,7 +77,7 @@ function NotConfigured({ admin }: { admin: boolean }) {
       type="warning"
       showIcon
       style={{ padding: "4px 12px" }}
-      message={
+      title={
         <span>
           {admin ? (
             <>
@@ -238,7 +240,7 @@ function IcpTab({ status, onQueried }: { status: IntelStatus | null; onQueried: 
   }, [result]);
 
   const openScan = (domains: string[]) => {
-    const uniq = Array.from(new Set(domains));
+    const uniq = Array.from(new Set(domains.filter(Boolean)));
     if (!uniq.length) {
       message.warning($t("没有可扫描的域名"));
       return;
@@ -271,7 +273,7 @@ function IcpTab({ status, onQueried }: { status: IntelStatus | null; onQueried: 
         const domains = splitDomains(v);
         if (!domains.length) return "—";
         return (
-          <Space direction="vertical" size={0}>
+          <Space orientation="vertical" size={0}>
             {domains.map((d) => {
               const hit = matchByDomain.get(d);
               return (
@@ -320,7 +322,7 @@ function IcpTab({ status, onQueried }: { status: IntelStatus | null; onQueried: 
         <Space.Compact style={{ width: "100%", maxWidth: 720 }}>
           <Input
             size="large"
-            prefix={<GlobalOutlined style={{ color: "#94a3b8" }} />}
+            prefix={<GlobalOutlined style={{ color: "var(--na-text-3)" }} />}
             placeholder={$t("企业名称，如：腾讯科技（深圳）有限公司；或域名，如：example.com")}
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
@@ -373,7 +375,11 @@ function IcpTab({ status, onQueried }: { status: IntelStatus | null; onQueried: 
                     size="small"
                     icon={<ThunderboltOutlined />}
                     disabled={!selection.selected.length}
-                    onClick={() => openScan(selection.selected.map((k) => rows[Number(k)]?.rec.domain ?? ""))}
+                    onClick={() =>
+                      openScan(
+                        selection.selected.flatMap((k) => splitDomains(rows[Number(k)]?.rec.domain))
+                      )
+                    }
                   >
                     {$t("扫描所选")}
                   </Button>
@@ -466,7 +472,7 @@ function EquityTab({ status, onQueried }: { status: IntelStatus | null; onQuerie
           <Input
             size="large"
             style={{ width: 420, maxWidth: "100%" }}
-            prefix={<ApartmentOutlined style={{ color: "#94a3b8" }} />}
+            prefix={<ApartmentOutlined style={{ color: "var(--na-text-3)" }} />}
             placeholder={$t("企业名称，如：腾讯科技（深圳）有限公司")}
             value={company}
             onChange={(e) => setCompany(e.target.value)}
@@ -543,9 +549,10 @@ function EquityTab({ status, onQueried }: { status: IntelStatus | null; onQuerie
 }
 
 export default function IntelPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = useState<IntelStatus | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "icp");
+  const tab = searchParams.get("tab") === "equity" ? "equity" : "icp";
 
   useEffect(() => {
     getIntelStatus()
@@ -557,17 +564,15 @@ export default function IntelPage() {
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar">
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <ApartmentOutlined style={{ fontSize: 20, color: "#64748b" }} />
-          <span style={{ fontSize: 20, fontWeight: 600 }}>{$t("企业情报")}</span>
-          <Text type="secondary">{$t("ICP 备案与股权穿透；按企业拉取备案域名后可直接下发扫描。")}</Text>
-        </div>
-      </div>
+      <PageHeader
+        icon={<ApartmentOutlined />}
+        title={$t("企业情报")}
+        subtitle={$t("ICP 备案与股权穿透；按企业拉取备案域名后可直接下发扫描。")}
+      />
 
       <Tabs
         activeKey={tab}
-        onChange={setTab}
+        onChange={(k) => setSearchParams({ tab: k }, { replace: true })}
         items={[
           {
             key: "icp",

@@ -7,6 +7,7 @@ import { reportError } from "../api/client";
 
 import { $t, $td } from "../i18n";
 import { formatDateTime } from "../utils/format";
+import { usePerm } from "../hooks/usePerm";
 const { Text } = Typography;
 
 export const CHANGE_TYPE_MAP: Record<string, { color: string; label: string }> = {
@@ -34,22 +35,22 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
   const [type, setType] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await listAssetChanges({ project_id: projectId, type: type.length ? type : undefined, page, page_size: pageSize });
       setRows(res.data.items ?? []);
       setTotal(res.data.total ?? 0);
       setStats(res.data.stats ?? {});
     } catch (err) {
-      reportError(err, $t("加载变更记录失败"));
+      if (!silent) reportError(err, $t("加载变更记录失败"));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [projectId, type, page, pageSize]);
 
   useEffect(() => {
-    load();
+    void load(Boolean(reloadKey));
   }, [load, reloadKey]);
 
   return (
@@ -76,7 +77,7 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
             }}
             options={Object.entries(CHANGE_TYPE_MAP).map(([k, v]) => ({ value: k, label: v.label }))}
           />
-          <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>
+          <Button icon={<ReloadOutlined />} onClick={() => void load(false)} loading={loading}>
             {$t("刷新")}
           </Button>
         </Space>
@@ -125,6 +126,7 @@ export function ChangeHistoryTable({ projectId, reloadKey }: { projectId?: numbe
 }
 
 export default function ProjectMonitorPanel({ projectId }: { projectId: number | string }) {
+  const perm = usePerm();
   const [cfg, setCfg] = useState<ProjectMonitor | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,6 +153,11 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
   }, [load]);
 
   const openEdit = () => {
+    setOpen(true);
+  };
+
+  useEffect(() => {
+    if (!open) return;
     form.setFieldsValue({
       enabled: cfg?.enabled ?? true,
       interval_min: cfg?.interval_min || 1440,
@@ -158,11 +165,15 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
       ports: cfg?.ports || "",
       slice: cfg?.slice ?? false,
     });
-    setOpen(true);
-  };
+  }, [open, cfg, form]);
 
   const save = async () => {
-    const v = await form.validateFields();
+    let v: any;
+    try {
+      v = await form.validateFields();
+    } catch {
+      return;
+    }
     setSaving(true);
     try {
       const res = await updateProjectMonitor(projectId, {
@@ -207,14 +218,16 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
             </Space>
           }
           extra={
-            <Space>
-              <Button icon={<SettingOutlined />} onClick={openEdit}>
-                {$t("配置")}
-              </Button>
-              <Button type="primary" icon={<PlayCircleOutlined />} loading={running} disabled={!cfg?.targets?.length} onClick={runNow}>
-                {$t("立即复扫")}
-              </Button>
-            </Space>
+            perm.canWrite ? (
+              <Space>
+                <Button icon={<SettingOutlined />} onClick={openEdit}>
+                  {$t("配置")}
+                </Button>
+                <Button type="primary" icon={<PlayCircleOutlined />} loading={running} disabled={!cfg?.targets?.length} onClick={runNow}>
+                  {$t("立即复扫")}
+                </Button>
+              </Space>
+            ) : null
           }
         >
           <Descriptions size="small" column={{ xs: 1, sm: 2, lg: 4 }}>
@@ -247,7 +260,7 @@ export default function ProjectMonitorPanel({ projectId }: { projectId: number |
           type="info"
           showIcon
           style={{ marginBottom: 12 }}
-          message={$t("每次复扫完成后与项目已有结果对比:新增端口、资产下线(本次端口范围内未再发现)、资产恢复、标题变化,并按「系统设置 - 通知」推送。")}
+          title={$t("每次复扫完成后与项目已有结果对比:新增端口、资产下线(本次端口范围内未再发现)、资产恢复、标题变化,并按「系统设置 - 通知」推送。")}
         />
         <Form form={form} layout="vertical">
           <Form.Item name="enabled" label={$t("开启定时复扫")} valuePropName="checked">

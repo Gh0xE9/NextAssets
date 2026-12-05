@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Empty, Input, Popconfirm, Space, Spin, Tag, Tooltip, Typography, message } from "antd";
+import { Alert, Button, Drawer, Empty, Input, Popconfirm, Space, Spin, Tag, Tooltip, Typography, message } from "antd";
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -9,6 +9,7 @@ import {
   KeyOutlined,
   LoadingOutlined,
   LockOutlined,
+  MenuOutlined,
   MessageOutlined,
   PlusOutlined,
   RightOutlined,
@@ -22,6 +23,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Link } from "react-router-dom";
 import { agentApi, streamAgent, type AgentAction, type AgentEvent, type AgentItem, type AgentSession, type AgentStatus, type AgentStep } from "../../api/agent";
+import { reportError } from "../../api/client";
 import { $t, $td, lang } from "../../i18n";
 import "./agent.css";
 
@@ -79,7 +81,7 @@ function ConfirmCard({ action, busy, onDecide }: { action: AgentAction; busy: bo
         <ExclamationCircleOutlined style={{ color: danger ? "#dc2626" : "#1d4ed8" }} />
         {$t("需要你确认:{0}", action.title ? $td(action.title) : action.tool)}
       </div>
-      <Paragraph style={{ marginBottom: 6, color: "#475569" }}>{REASON[action.reason || ""] || $t("该操作需要你确认后才会执行。")}</Paragraph>
+      <Paragraph style={{ marginBottom: 6, color: "var(--na-text-2)" }}>{REASON[action.reason || ""] || $t("该操作需要你确认后才会执行。")}</Paragraph>
       {action.targets && action.targets.length > 0 && (
         <Paragraph style={{ marginBottom: 6 }}>
           {$t("未在对话中出现的目标:")}
@@ -91,7 +93,7 @@ function ConfirmCard({ action, busy, onDecide }: { action: AgentAction; busy: bo
         </Paragraph>
       )}
       {action.args && (
-        <pre style={{ margin: "0 0 10px", whiteSpace: "pre-wrap", wordBreak: "break-all", fontSize: 12, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 6, padding: "6px 8px" }}>
+        <pre style={{ margin: "0 0 10px", whiteSpace: "pre-wrap", wordBreak: "break-all", fontSize: 12, background: "var(--na-bg-subtle)", border: "1px solid var(--na-border)", borderRadius: 6, padding: "6px 8px", color: "var(--na-text)" }}>
           {action.tool} {action.args}
         </pre>
       )}
@@ -124,14 +126,14 @@ function SecretCard({ action, busy, onSubmit, onCancel }: { action: AgentAction;
         <KeyOutlined style={{ color: "#1d4ed8" }} />
         {title}
       </div>
-      {action.note && <Paragraph style={{ marginBottom: 6, color: "#475569" }}>{action.note}</Paragraph>}
+      {action.note && <Paragraph style={{ marginBottom: 6, color: "var(--na-text-2)" }}>{action.note}</Paragraph>}
       <Paragraph type="secondary" style={{ marginBottom: 10, fontSize: 12 }}>
         <LockOutlined /> {$t("直接提交到平台并加密保存,不会发送给大模型,也不会出现在聊天记录或日志中。")}
       </Paragraph>
-      <Space direction="vertical" style={{ width: "100%" }} size={8}>
+      <Space orientation="vertical" style={{ width: "100%" }} size={8}>
         {form.fields.map((f) => (
           <div key={f.key}>
-            <Text style={{ fontSize: 12, color: "#475569" }}>
+            <Text style={{ fontSize: 12, color: "var(--na-text-2)" }}>
               {lang === "en" ? f.label_en : f.label_zh}
               {f.required ? " *" : ""}
             </Text>
@@ -193,7 +195,7 @@ function StepRow({
       </div>
       {open && (
         <div className="agent-step-body">
-          <Space direction="vertical" size={4} style={{ width: "100%" }}>
+          <Space orientation="vertical" size={4} style={{ width: "100%" }}>
             {step.title && (
               <Text type="secondary" style={{ fontSize: 12 }}>
                 {$td(step.title)}
@@ -215,9 +217,9 @@ function StepRow({
           <Alert
             type="warning"
             showIcon
-            message={$t("一次性凭据,只在本页显示一次,未发送给大模型。请立即复制保存。")}
+            title={$t("一次性凭据,只在本页显示一次,未发送给大模型。请立即复制保存。")}
             description={
-              <Space direction="vertical" size={2}>
+              <Space orientation="vertical" size={2}>
                 {Object.entries(reveal).map(([k, v]) => (
                   <Text key={k} copyable={{ text: v }} code>
                     {k}: {v}
@@ -248,8 +250,13 @@ export default function AgentConsole({ compact = false }: Props) {
   const [running, setRunning] = useState(false);
   const [loadingThread, setLoadingThread] = useState(false);
   const [reveals, setReveals] = useState<Record<string, Record<string, string>>>({});
+  const [mobileSessionsOpen, setMobileSessionsOpen] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+  }, []);
 
   const refreshSessions = useCallback(async () => {
     try {
@@ -408,9 +415,13 @@ export default function AgentConsole({ compact = false }: Props) {
   };
 
   const remove = async (key: string) => {
-    await agentApi.deleteSession(key);
-    if (key === active) newChat();
-    void refreshSessions();
+    try {
+      await agentApi.deleteSession(key);
+      if (key === active) newChat();
+      void refreshSessions();
+    } catch (err) {
+      reportError(err);
+    }
   };
 
   const notReady = statusLoaded && (!status || !status.enabled || !status.configured);
@@ -458,36 +469,64 @@ export default function AgentConsole({ compact = false }: Props) {
     </div>
   );
 
+  const sessionListContent = (
+    <>
+      <div className="agent-sidebar-head">
+        <Button block icon={<PlusOutlined />} onClick={() => { newChat(); setMobileSessionsOpen(false); }} disabled={running}>
+          {$t("新对话")}
+        </Button>
+      </div>
+      <div className="agent-sidebar-list">
+        {sessions.length === 0 ? (
+          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无对话")} />
+        ) : (
+          sessions.map((s) => (
+            <div key={s.session_key} className={`agent-conv${s.session_key === active ? " active" : ""}`} onClick={() => { pick(s.session_key); setMobileSessionsOpen(false); }}>
+              <MessageOutlined style={{ color: "var(--na-text-3)" }} />
+              <Tooltip title={s.title} placement="right">
+                <span className="agent-conv-title">{s.title === "New chat" ? $t("新对话") : s.title}</span>
+              </Tooltip>
+              <Popconfirm title={$t("删除这个对话?")} onConfirm={(e) => { e?.stopPropagation(); void remove(s.session_key); }} onCancel={(e) => e?.stopPropagation()}>
+                <Button className="agent-conv-del" type="text" size="small" icon={<DeleteOutlined />} onClick={(e) => e.stopPropagation()} />
+              </Popconfirm>
+            </div>
+          ))
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div className={`agent-console${compact ? " compact" : ""}`}>
       <div className="agent-sidebar">
-        <div className="agent-sidebar-head">
-          <Button block icon={<PlusOutlined />} onClick={newChat} disabled={running}>
-            {$t("新对话")}
-          </Button>
-        </div>
-        <div className="agent-sidebar-list">
-          {sessions.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无对话")} />
-          ) : (
-            sessions.map((s) => (
-              <div key={s.session_key} className={`agent-conv${s.session_key === active ? " active" : ""}`} onClick={() => pick(s.session_key)}>
-                <MessageOutlined style={{ color: "#94a3b8" }} />
-                <Tooltip title={s.title} placement="right">
-                  <span className="agent-conv-title">{s.title === "New chat" ? $t("新对话") : s.title}</span>
-                </Tooltip>
-                <Popconfirm title={$t("删除这个对话?")} onConfirm={(e) => { e?.stopPropagation(); void remove(s.session_key); }} onCancel={(e) => e?.stopPropagation()}>
-                  <Button className="agent-conv-del" type="text" size="small" icon={<DeleteOutlined />} onClick={(e) => e.stopPropagation()} />
-                </Popconfirm>
-              </div>
-            ))
-          )}
-        </div>
+        {sessionListContent}
       </div>
+      {!compact && (
+        <Drawer
+          placement="left"
+          size="default"
+          styles={{ body: { padding: 0, display: "flex", flexDirection: "column" }, wrapper: { width: 272 } }}
+          title={$t("历史对话")}
+          open={mobileSessionsOpen}
+          onClose={() => setMobileSessionsOpen(false)}
+        >
+          {sessionListContent}
+        </Drawer>
+      )}
       <div className="agent-main">
         <div className="agent-main-head">
           <Space size={8}>
-            <RobotOutlined style={{ color: "#1d4ed8" }} />
+            {!compact && (
+              <Button
+                className="agent-mobile-menu-btn"
+                type="text"
+                size="small"
+                icon={<MenuOutlined />}
+                onClick={() => setMobileSessionsOpen(true)}
+                aria-label={$t("历史对话")}
+              />
+            )}
+            <RobotOutlined style={{ color: "var(--na-primary)" }} />
             <Text strong>{$t("AI 助手")}</Text>
             {status?.model && <Tag>{status.model}</Tag>}
             {status && !status.can_write && <Tag color="gold">{$t("只读")}</Tag>}
@@ -531,7 +570,7 @@ export default function AgentConsole({ compact = false }: Props) {
                       </div>
                     </div>
                   );
-                if (it.kind === "notice") return <Alert key={i} type={it.level || "info"} showIcon message={it.content} />;
+                if (it.kind === "notice") return <Alert key={i} type={it.level || "info"} showIcon title={it.content} />;
                 return <StepRow key={it.step.id} step={it.step} reveal={reveals[it.step.id]} busy={running} onDecide={decide} onSubmit={submitSecret} />;
               })}
               {running && !(items[items.length - 1]?.kind === "assistant") && (

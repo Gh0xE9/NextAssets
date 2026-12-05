@@ -1,12 +1,13 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Empty } from "antd";
 import ReactECharts from "echarts-for-react";
 
 import type { EquityResult } from "../api/intel";
+import { useThemeMode } from "../theme/ThemeProvider";
 import { $t } from "../i18n";
 
-const ROOT_COLOR = "#1677ff";
-const LEVEL_COLORS = ["#1677ff", "#15803d", "#d97706", "#7c3aed", "#db2777"];
+const ROOT_COLOR = "#3b82f6";
+const LEVEL_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899"];
 
 function escapeHtml(text: string) {
   return text.replace(/[&<>"']/g, (c) =>
@@ -18,8 +19,6 @@ function shortName(name: string, max = 14) {
   return name.length > max ? `${name.slice(0, max - 1)}…` : name;
 }
 
-// EquityGraph renders the flattened penetration tree as a directed force graph.
-// Clicking a company re-centres the lookup on it (handled by the parent page).
 export default function EquityGraph({
   result,
   height = "clamp(420px, 60vh, 720px)",
@@ -29,13 +28,38 @@ export default function EquityGraph({
   height?: number | string;
   onSelect?: (company: string) => void;
 }) {
+  const { isDark } = useThemeMode();
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<ReactECharts | null>(null);
+
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      try {
+        chartRef.current?.getEchartsInstance()?.resize();
+      } catch {
+        // ignore
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [result.node_count]);
+
   const option = useMemo(() => {
     const nodes = result.nodes ?? [];
     const edges = result.edges ?? [];
+    const labelColor = isDark ? "#e2e8f0" : "#334155";
+    const edgeLabelColor = isDark ? "#cbd5e1" : "#475569";
+    const edgeColor = isDark ? "#475569" : "#94a3b8";
     return {
+      backgroundColor: "transparent",
       tooltip: {
         trigger: "item",
         confine: true,
+        backgroundColor: isDark ? "#1e293b" : "#ffffff",
+        borderColor: isDark ? "#334155" : "#e2e8f0",
+        textStyle: { color: isDark ? "#f1f5f9" : "#0f172a" },
         formatter: (params: { dataType?: string; data?: Record<string, unknown> }) => {
           const d = params.data as
             | { raw?: { name: string; percent?: string; actual?: string; capital?: string; status?: string; level: number } }
@@ -59,7 +83,7 @@ export default function EquityGraph({
       legend: {
         bottom: 0,
         data: [$t("查询企业"), $t("一级"), $t("二级"), $t("三级及以外")],
-        textStyle: { fontSize: 12 },
+        textStyle: { fontSize: 12, color: labelColor },
       },
       series: [
         {
@@ -79,6 +103,7 @@ export default function EquityGraph({
             show: true,
             position: "bottom",
             fontSize: 12,
+            color: labelColor,
             formatter: (p: { name: string }) => shortName(p.name),
           },
           emphasis: { focus: "adjacency", lineStyle: { width: 3 } },
@@ -94,13 +119,13 @@ export default function EquityGraph({
             source: e.from,
             target: e.to,
             percent: e.percent,
-            label: { show: Boolean(e.percent), formatter: e.percent || "", fontSize: 11, color: "#475569" },
-            lineStyle: { curveness: 0.12, color: "#94a3b8", width: 1.5 },
+            label: { show: Boolean(e.percent), formatter: e.percent || "", fontSize: 11, color: edgeLabelColor },
+            lineStyle: { curveness: 0.12, color: edgeColor, width: 1.5 },
           })),
         },
       ],
     };
-  }, [result]);
+  }, [result, isDark]);
 
   const onEvents = useMemo(
     () => ({
@@ -123,12 +148,15 @@ export default function EquityGraph({
   }
 
   return (
-    <ReactECharts
-      option={option}
-      notMerge
-      lazyUpdate
-      style={{ height, width: "100%" }}
-      onEvents={onEvents}
-    />
+    <div ref={wrapRef} style={{ height, width: "100%" }}>
+      <ReactECharts
+        ref={chartRef}
+        option={option}
+        notMerge
+        lazyUpdate
+        style={{ height: "100%", width: "100%" }}
+        onEvents={onEvents}
+      />
+    </div>
   );
 }

@@ -1,13 +1,13 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Empty, Spin } from "antd";
 import ReactECharts from "echarts-for-react";
 import { useProjectTaskGraphQuery } from "../hooks/useAppQueries";
-
+import { useThemeMode } from "../theme/ThemeProvider";
 import { $t } from "../i18n";
-const TASK_COLOR = "#1677ff";
-const HOST_COLOR = "#15803d";
-const EDGE_COLOR = "#bfbfbf";
+
+const TASK_COLOR = "#3b82f6";
+const HOST_COLOR = "#10b981";
 
 function truncate(text: string, max: number) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
@@ -27,14 +27,38 @@ export default function AssetGraphEcharts({
   height?: number | string;
 }) {
   const navigate = useNavigate();
+  const { isDark } = useThemeMode();
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const chartRef = useRef<ReactECharts | null>(null);
   const graphQuery = useProjectTaskGraphQuery(projectId ?? undefined);
   const nodes = useMemo(() => graphQuery.data?.nodes ?? [], [graphQuery.data]);
   const edges = useMemo(() => graphQuery.data?.edges ?? [], [graphQuery.data]);
 
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      try {
+        chartRef.current?.getEchartsInstance()?.resize();
+      } catch {
+        // ignore unmounted chart instance
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [nodes.length]);
+
   const option = useMemo(() => {
+    const labelColor = isDark ? "#cbd5e1" : "#475569";
+    const borderStroke = isDark ? "#0f172a" : "#ffffff";
+    const edgeColor = isDark ? "#475569" : "#cbd5e1";
     return {
+      backgroundColor: "transparent",
       tooltip: {
         trigger: "item",
+        backgroundColor: isDark ? "#1e293b" : "#ffffff",
+        borderColor: isDark ? "#334155" : "#e2e8f0",
+        textStyle: { color: isDark ? "#f1f5f9" : "#0f172a" },
         formatter: (params: { dataType?: string; data?: { nodeType?: string; nodeLabel?: string; name?: string } }) => {
           if (params.dataType === "node" && params.data) {
             const typeText = params.data.nodeType === "task" ? $t("任务") : $t("主机");
@@ -61,7 +85,7 @@ export default function AssetGraphEcharts({
             symbolSize: n.type === "task" ? 34 : 20,
             itemStyle: {
               color: n.type === "task" ? TASK_COLOR : HOST_COLOR,
-              borderColor: "#fff",
+              borderColor: borderStroke,
               borderWidth: 1.5,
             },
             label: {
@@ -69,8 +93,8 @@ export default function AssetGraphEcharts({
               position: "bottom",
               distance: 6,
               fontSize: 11,
-              color: "#4b5563",
-              textBorderColor: "#fff",
+              color: labelColor,
+              textBorderColor: borderStroke,
               textBorderWidth: 2,
               formatter: () => truncate(n.label || n.id, 18),
             },
@@ -79,10 +103,10 @@ export default function AssetGraphEcharts({
             source: e.source,
             target: e.target,
             lineStyle: {
-              color: EDGE_COLOR,
-              width: 1,
+              color: edgeColor,
+              width: 1.2,
               curveness: 0.15,
-              opacity: 0.7,
+              opacity: 0.75,
             },
           })),
           force: {
@@ -98,24 +122,27 @@ export default function AssetGraphEcharts({
         },
       ],
     };
-  }, [nodes, edges]);
+  }, [nodes, edges, isDark]);
 
-  const onEvents = {
-    click: (params: { dataType?: string; data?: { nodeType?: string; asset_id?: number } }) => {
-      if (params.dataType === "node" && params.data?.nodeType === "host" && params.data?.asset_id) {
-        navigate(`/assets/${params.data.asset_id}`);
-      }
-    },
-  };
+  const onEvents = useMemo(
+    () => ({
+      click: (params: { dataType?: string; data?: { nodeType?: string; asset_id?: number } }) => {
+        if (params.dataType === "node" && params.data?.nodeType === "host" && params.data?.asset_id) {
+          navigate(`/assets/${params.data.asset_id}`);
+        }
+      },
+    }),
+    [navigate]
+  );
 
   if (!projectId) {
-    return <Empty description={$t("请先在右上角选择当前项目")} style={{ padding: 80 }} />;
+    return <Empty description={$t("请先选择当前项目")} style={{ padding: 80 }} />;
   }
   if (graphQuery.isLoading) {
     return (
       <div style={{ textAlign: "center", padding: 100 }}>
         <Spin size="large" />
-        <div style={{ marginTop: 12, color: "#8c8c8c" }}>{$t("加载关联数据...")}</div>
+        <div style={{ marginTop: 12, color: "var(--na-text-3)" }}>{$t("加载关联数据...")}</div>
       </div>
     );
   }
@@ -124,11 +151,14 @@ export default function AssetGraphEcharts({
   }
 
   return (
-    <ReactECharts
-      option={option}
-      onEvents={onEvents}
-      notMerge
-      style={{ width: "100%", height }}
-    />
+    <div ref={wrapRef} style={{ width: "100%", height }}>
+      <ReactECharts
+        ref={chartRef}
+        option={option}
+        onEvents={onEvents}
+        notMerge
+        style={{ width: "100%", height: "100%" }}
+      />
+    </div>
   );
 }

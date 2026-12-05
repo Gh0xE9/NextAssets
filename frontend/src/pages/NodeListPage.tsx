@@ -74,13 +74,14 @@ import {
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import StatChips from "../components/StatChips";
 import AutoScalePanel from "../components/AutoScalePanel";
+import PageHeader from "../components/PageHeader";
 
 import { TASK_STATUS_MAP } from "../components/TaskControls";
 import { $t } from "../i18n";
 import { usePerm } from "../hooks/usePerm";
 import SelectionBar from "../components/SelectionBar";
 import { useRowSelection } from "../hooks/useRowSelection";
-import { formatDateTime } from "../utils/format";
+import { formatDateTime, parseTimestamp } from "../utils/format";
 const { Text, Paragraph } = Typography;
 
 const REGION_OPTIONS = [
@@ -99,8 +100,8 @@ const TASK_STATUS = TASK_STATUS_MAP;
 
 function relTime(value?: string | null) {
   if (!value) return <Text type="secondary">{$t("从未")}</Text>;
-  const t = new Date(value);
-  if (isNaN(t.getTime())) return <Text type="secondary">-</Text>;
+  const t = parseTimestamp(value);
+  if (!t) return <Text type="secondary">-</Text>;
   const secs = Math.max(0, Math.floor((Date.now() - t.getTime()) / 1000));
   let label = $t("刚刚");
   if (secs >= 86400) label = $t("{0} 天前", Math.floor(secs / 86400));
@@ -201,7 +202,7 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
         type="warning"
         showIcon
         style={{ marginBottom: 16 }}
-        message={$t("Token 只显示这一次")}
+        title={$t("Token 只显示这一次")}
         description={$t("平台只保存 Token 的哈希,关闭后无法再次查看。遗失后可在节点操作中重置 Token。")}
       />
       {info.nats_auth === "node" ? (
@@ -209,7 +210,7 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
           type="success"
           showIcon
           style={{ marginBottom: 16 }}
-          message={$t("NATS 节点级凭据:用户 {0},密码即节点 Token", info.nats_user || `node-${info.id}`)}
+          title={$t("NATS 节点级凭据:用户 {0},密码即节点 Token", info.nats_user || `node-${info.id}`)}
           description={$t("该凭据只能访问本节点自己的任务、结果、心跳与取消通道;删除节点或重置 Token 后平台会立即断开其现有连接。")}
         />
       ) : (
@@ -217,7 +218,7 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message={$t("NATS 共享 Token 模式")}
+          title={$t("NATS 共享 Token 模式")}
           description={$t("平台未配置 NATS_CALLOUT_SEED,所有节点共用一个 NATS Token。建议按 README 开启节点级凭据。")}
         />
       )}
@@ -226,9 +227,9 @@ function ConnectInfoModal({ info, title, onClose }: { info: NodeConnectInfo | nu
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message={
+          title={
             <span>
-              {$t("尚未配置节点接入地址,命令中的 NATS 地址为占位符。可在")} <Link to="/settings">{$t("系统设置 · 扫描节点")}</Link> {$t("中填写。")}
+              {$t("尚未配置节点接入地址,命令中的 NATS 地址为占位符。可在")} <Link to="/settings?tab=scanner">{$t("系统设置 · 扫描节点")}</Link> {$t("中填写。")}
             </span>
           }
         />
@@ -393,9 +394,9 @@ function CloudProvisionForm({
               type="warning"
               showIcon
               style={{ marginBottom: 12 }}
-              message={$t("部分账号无法列出主机规则")}
+              title={$t("部分账号无法列出主机规则")}
               description={
-                <Space direction="vertical" size={2}>
+                <Space orientation="vertical" size={2}>
                   {ruleErrors.map((e) => (
                     <Text key={`${e.account_id}-${e.error}`} type="danger">
                       {$t("账号 {0}: {1}", e.account_name || e.account_id, e.error)}
@@ -503,11 +504,18 @@ function NodeListPage() {
 
   useEffect(() => {
     void loadNodes();
-    void loadAccounts();
-    void loadInstances();
     const t = window.setInterval(() => void loadNodes(true), 10000);
     return () => window.clearInterval(t);
-  }, [loadNodes, loadAccounts, loadInstances]);
+  }, [loadNodes]);
+
+  useEffect(() => {
+    if (editing === null) return;
+    if (editing === "new") {
+      form.resetFields();
+    } else {
+      form.setFieldsValue({ name: editing.name, region: editing.region || undefined, remark: editing.remark });
+    }
+  }, [editing, form]);
 
   const stats = useMemo(() => {
     const online = nodes.filter((n) => n.status === "online");
@@ -532,20 +540,23 @@ function NodeListPage() {
   }, [nodes, keyword, statusFilter]);
 
   const openCreate = () => {
-    form.resetFields();
     setEditing("new");
   };
   const openEdit = (n: ScanNode) => {
-    form.setFieldsValue({ name: n.name, region: n.region || undefined, remark: n.remark });
     setEditing(n);
   };
 
   const submitNode = async () => {
-    const values = await form.validateFields();
+    let values: Record<string, any>;
+    try {
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
     try {
       setSaving(true);
       if (editing === "new") {
-        const res = await createNode(values);
+        const res = await createNode(values as { name: string; region?: string; remark?: string });
         setConnect({ info: res.data, title: $t("节点「{0}」已创建", res.data.name) });
       } else if (editing) {
         await updateNode(editing.id, { name: values.name, region: values.region ?? "", remark: values.remark ?? "" });
@@ -572,8 +583,10 @@ function NodeListPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<ScanNode | null>(null);
   const [deleteForce, setDeleteForce] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [batchForce, setBatchForce] = useState(false);
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  const [batchDeleting, setBatchDeleting] = useState(false);
 
   const handleDelete = async (n: ScanNode, force = false) => {
     try {
@@ -646,34 +659,43 @@ function NodeListPage() {
   const nodeActions = (n: ScanNode) => ({
     items: [
       { key: "tasks", icon: <UnorderedListOutlined />, label: $t("查看任务"), onClick: () => void openTasks(n) },
-      { key: "edit", icon: <EditOutlined />, label: $t("编辑"), onClick: () => openEdit(n) },
-      ...(perm.canManageNodes && !n.archived_at
-        ? [nodeEnabled(n)
-          ? { key: "disable", icon: <PauseCircleOutlined />, label: $t("停用"), onClick: () => confirmDisable(n) }
-          : { key: "enable", icon: <PlayCircleOutlined />, label: $t("启用"), onClick: () => void handleEnable(n) }]
+      ...(perm.canManageNodes
+        ? [
+            { key: "edit", icon: <EditOutlined />, label: $t("编辑"), onClick: () => openEdit(n) },
+            ...(!n.archived_at
+              ? [
+                  nodeEnabled(n)
+                    ? { key: "disable", icon: <PauseCircleOutlined />, label: $t("停用"), onClick: () => confirmDisable(n) }
+                    : { key: "enable", icon: <PlayCircleOutlined />, label: $t("启用"), onClick: () => void handleEnable(n) },
+                ]
+              : []),
+            {
+              key: "revoke",
+              icon: <KeyOutlined />,
+              label: $t("重置 Token"),
+              onClick: () =>
+                Modal.confirm({
+                  title: $t("重置「{0}」的 Token?", n.name),
+                  content: $t("旧 Token 立即失效,正在运行的节点需要使用新 Token 重新启动。"),
+                  okText: $t("重置"),
+                  okButtonProps: { danger: true },
+                  cancelText: $t("取消"),
+                  onOk: () => handleRevoke(n),
+                }),
+            },
+            { type: "divider" as const },
+            {
+              key: "delete",
+              icon: <DeleteOutlined />,
+              label: $t("删除"),
+              danger: true,
+              onClick: () => {
+                setDeleteForce(false);
+                setDeleteTarget(n);
+              },
+            },
+          ]
         : []),
-      {
-        key: "revoke",
-        icon: <KeyOutlined />,
-        label: $t("重置 Token"),
-        onClick: () =>
-          Modal.confirm({
-            title: $t("重置「{0}」的 Token?", n.name),
-            content: $t("旧 Token 立即失效,正在运行的节点需要使用新 Token 重新启动。"),
-            okText: $t("重置"),
-            okButtonProps: { danger: true },
-            cancelText: $t("取消"),
-            onOk: () => handleRevoke(n),
-          }),
-      },
-      { type: "divider" as const },
-      {
-        key: "delete",
-        icon: <DeleteOutlined />,
-        label: $t("删除"),
-        danger: true,
-        onClick: () => { setDeleteForce(false); setDeleteTarget(n); },
-      },
     ],
   });
 
@@ -683,7 +705,7 @@ function NodeListPage() {
       key: "name",
       fixed: "left",
       render: (_, n) => (
-        <Space direction="vertical" size={0}>
+        <Space orientation="vertical" size={0}>
           <Text strong>{n.name}</Text>
           {n.remark ? (
             <Text type="secondary" style={{ fontSize: 12 }}>
@@ -699,9 +721,9 @@ function NodeListPage() {
       key: "host",
       render: (_, n) =>
         n.hostname || n.ip ? (
-          <Space direction="vertical" size={0}>
+          <Space orientation="vertical" size={0}>
             <Text>{n.hostname || "-"}</Text>
-            <Text type="secondary" style={{ fontSize: 12, fontFamily: "monospace" }}>
+            <Text type="secondary" style={{ fontSize: 12, fontFamily: "var(--na-font-mono)" }}>
               {n.ip || "-"}
             </Text>
           </Space>
@@ -734,9 +756,11 @@ function NodeListPage() {
       width: 120,
       render: (_, n) => (
         <Space size={4}>
-          <Button type="link" size="small" onClick={() => openEdit(n)}>
-            {$t("编辑")}
-          </Button>
+          {perm.canManageNodes && (
+            <Button type="link" size="small" onClick={() => openEdit(n)}>
+              {$t("编辑")}
+            </Button>
+          )}
           <Dropdown menu={nodeActions(n)} trigger={["click"]}>
             <Button type="text" size="small" icon={<MoreOutlined />} />
           </Dropdown>
@@ -763,8 +787,8 @@ function NodeListPage() {
   ];
 
   const instanceColumns: ColumnsType<CloudInstance> = [
-    { title: $t("实例"), key: "id", render: (_, r) => <Space direction="vertical" size={0}><Text>{r.instance_name}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.instance_id}</Text></Space> },
-    { title: $t("账号"), key: "account", render: (_, r) => <Space direction="vertical" size={0}><Text>{r.account_name || "-"}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.provider === "aws" ? "AWS" : r.provider === "tencent" ? $t("腾讯云") : r.provider || "-"}</Text></Space> },
+    { title: $t("实例"), key: "id", render: (_, r) => <Space orientation="vertical" size={0}><Text>{r.instance_name}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.instance_id}</Text></Space> },
+    { title: $t("账号"), key: "account", render: (_, r) => <Space orientation="vertical" size={0}><Text>{r.account_name || "-"}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.provider === "aws" ? "AWS" : r.provider === "tencent" ? $t("腾讯云") : r.provider || "-"}</Text></Space> },
     { title: $t("规格"), dataIndex: "instance_type" },
     { title: $t("状态"), dataIndex: "instance_state", render: (v: string) => {
       const s = (v || "").toLowerCase();
@@ -816,23 +840,30 @@ function NodeListPage() {
   };
 
   const confirmBatchDelete = async () => {
-    const { data } = await batchDeleteNodes(nodeSel.selected, batchForce);
-    const ok = data.ok ?? 0;
-    const fail = data.failed ?? 0;
-    const requeued = data.requeued ?? 0;
-    if (fail === 0) message.success(requeued ? $t("已删除 {0} 个节点，{1} 个未完成任务已重新排队", ok, requeued) : $t("已删除 {0} 个节点", ok));
-    else message.warning($t("已删除 {0} 个节点,{1} 个因仍有任务被跳过", ok, fail));
-    nodeSel.clear();
-    setBatchDeleteOpen(false);
-    void loadNodes(true);
+    try {
+      setBatchDeleting(true);
+      const { data } = await batchDeleteNodes(nodeSel.selected, batchForce);
+      const ok = data.ok ?? 0;
+      const fail = data.failed ?? 0;
+      const requeued = data.requeued ?? 0;
+      if (fail === 0) message.success(requeued ? $t("已删除 {0} 个节点，{1} 个未完成任务已重新排队", ok, requeued) : $t("已删除 {0} 个节点", ok));
+      else message.warning($t("已删除 {0} 个节点,{1} 个因仍有任务被跳过", ok, fail));
+      nodeSel.clear();
+      setBatchDeleteOpen(false);
+      void loadNodes(true);
+    } catch (err) {
+      reportError(err, $t("删除节点失败"));
+    } finally {
+      setBatchDeleting(false);
+    }
   };
   const nodeList = loadError ? (
-    <Alert type="error" showIcon message={loadError} action={<Button size="small" onClick={() => void loadNodes()}>{$t("重试")}</Button>} />
+    <Alert type="error" showIcon title={loadError} action={<Button size="small" onClick={() => void loadNodes()}>{$t("重试")}</Button>} />
   ) : !loading && nodes.length === 0 ? (
     <Empty
       image={Empty.PRESENTED_IMAGE_SIMPLE}
       description={
-        <Space direction="vertical" size={4}>
+        <Space orientation="vertical" size={4}>
           <Text>{$t("还没有扫描节点")}</Text>
           <Text type="secondary">{$t("添加节点后,在任意主机上运行生成的启动命令即可接入")}</Text>
         </Space>
@@ -846,11 +877,13 @@ function NodeListPage() {
     </Empty>
   ) : viewMode === "list" ? (
     <>
-    <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
-      {perm.canManageNodes && <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>}
-    </SelectionBar>
+    {perm.canManageNodes && (
+      <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
+        <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>
+      </SelectionBar>
+    )}
     <Table
-      rowSelection={nodeSel.rowSelection}
+      rowSelection={perm.canManageNodes ? nodeSel.rowSelection : undefined}
       dataSource={filtered}
       columns={columns}
       rowKey={(r) => r.id}
@@ -862,9 +895,11 @@ function NodeListPage() {
     </>
   ) : (
     <>
-    <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
-      {perm.canManageNodes && <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>}
-    </SelectionBar>
+    {perm.canManageNodes && (
+      <SelectionBar count={nodeSel.selected.length} onClear={nodeSel.clear}>
+        <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteNodes}>{$t("删除")}</Button>
+      </SelectionBar>
+    )}
     <Row gutter={[16, 16]}>
       {filtered.map((n) => (
         <Col key={n.id} xs={24} sm={12} xl={8} xxl={6}>
@@ -873,11 +908,13 @@ function NodeListPage() {
             className="node-card"
             title={
               <Space>
-                <Checkbox
-                  checked={nodeSel.selected.includes(n.id)}
-                  onChange={(e) => nodeSel.rowSelection.onSelect(n, e.target.checked, [], e.nativeEvent)}
-                  onClick={(e) => e.stopPropagation()}
-                />
+                {perm.canManageNodes && (
+                  <Checkbox
+                    checked={nodeSel.selected.includes(n.id)}
+                    onChange={(e) => nodeSel.rowSelection.onSelect(n, e.target.checked, [], e.nativeEvent)}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                )}
                 <ClusterOutlined />
                 <span>{n.name}</span>
               </Space>
@@ -911,6 +948,22 @@ function NodeListPage() {
 
   return (
     <div className="page-stack">
+      <PageHeader
+        icon={<ClusterOutlined />}
+        title={$t("分布式节点")}
+        extra={
+          <Space wrap>
+            <Button icon={<ReloadOutlined />} onClick={() => void loadNodes()} loading={loading}>
+              {$t("刷新")}
+            </Button>
+            {perm.canManageNodes && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                {$t("添加节点")}
+              </Button>
+            )}
+          </Space>
+        }
+      />
       <StatChips
         loading={loading && nodes.length === 0}
         items={[
@@ -920,26 +973,15 @@ function NodeListPage() {
           { key: "done", title: $t("累计完成任务"), value: stats.done, icon: <UnorderedListOutlined /> },
         ]}
       />
-      <Card
-        styles={{ body: { paddingTop: 8 } }}
-      >
+      <Card styles={{ body: { paddingTop: 8 } }}>
         <Tabs
           defaultActiveKey="nodes"
           onChange={(k) => {
-            if (k === "cloud" && cloudConfigured === null) void loadInstances();
+            if (k === "cloud" && cloudConfigured === null) {
+              void loadAccounts();
+              void loadInstances();
+            }
           }}
-          tabBarExtraContent={
-            <Space wrap>
-              <Button icon={<ReloadOutlined />} onClick={() => void loadNodes()} loading={loading}>
-                {$t("刷新")}
-              </Button>
-              {perm.canManageNodes && (
-                <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-                  {$t("添加节点")}
-                </Button>
-              )}
-            </Space>
-          }
           items={[
             {
               key: "nodes",
@@ -987,93 +1029,97 @@ function NodeListPage() {
                 </>
               ),
             },
-            {
-              key: "cloud",
-              label: (
-                <Space>
-                  <CloudServerOutlined />
-                  {$t("云节点")}
-                </Space>
-              ),
-              children: (
-                <>
-                  {cloudConfigured === false && (
-                    <Alert
-                      type="info"
-                      showIcon
-                      style={{ marginBottom: 16 }}
-                      message={<span>{$t("尚未配置云账号。请先在")} <Link to="/settings">{$t("系统设置 · 云节点")}</Link> {$t("中添加腾讯云或 AWS 账号。")}</span>}
-                    />
-                  )}
-                  {cloudErrors.length > 0 && (
-                    <Alert
-                      type="warning"
-                      showIcon
-                      style={{ marginBottom: 16 }}
-                      message={$t("部分账号查询失败")}
-                      description={
-                        <Space direction="vertical" size={2}>
-                          {cloudErrors.map((e) => (
-                            <Text key={`${e.account_id}-${e.error}`} type="danger">
-                              {$t("账号 {0}: {1}", e.account_name || e.account_id, e.error)}
-                            </Text>
-                          ))}
-                        </Space>
-                      }
-                    />
-                  )}
-                  <CloudProvisionForm
-                    form={cloudForm}
-                    accounts={cloudAccounts}
-                    disabled={cloudConfigured === false}
-                    provisioning={provisioning}
-                    onFinish={handleProvision}
-                  />
-                  <div className="toolbar-row cloud-instances-head">
-                    <Space size={8} align="baseline" wrap>
-                      <Text strong>{$t("云上实例")}</Text>
-                      <Text type="secondary">{$t("名称以 nextassets-scanner 开头的实例")}</Text>
-                    </Space>
-                    <Space size={8}>
-                      <Button icon={<ReloadOutlined />} onClick={() => void loadInstances()} loading={instanceLoading}>
-                        {$t("刷新")}
-                      </Button>
-                    </Space>
-                  </div>
-                  <SelectionBar count={selectedInstances.length} onClear={() => setSelectedInstances([])}>
-                    <Popconfirm
-                      title={$t("销毁选中的 {0} 台实例?", selectedInstances.length)}
-                      okText={$t("销毁")}
-                      okButtonProps={{ danger: true }}
-                      cancelText={$t("取消")}
-                      onConfirm={() => void handleTerminate()}
-                    >
-                      <Button size="small" danger icon={<DeleteOutlined />}>{$t("销毁")}</Button>
-                    </Popconfirm>
-                  </SelectionBar>
-                  <Table
-                    dataSource={instances}
-                    columns={instanceColumns}
-                    rowKey={(r) => instanceKey(r)}
-                    loading={instanceLoading}
-                    pagination={false}
-                    scroll={{ x: "max-content" }}
-                    rowSelection={{ selectedRowKeys: selectedInstances, onChange: (k) => setSelectedInstances(k as string[]) }}
-                    locale={{ emptyText: cloudConfigured === false ? $t("未配置云凭证") : $t("暂无云主机") }}
-                  />
-                </>
-              ),
-            },
-            {
-              key: "autoscale",
-              label: (
-                <Space>
-                  <DeploymentUnitOutlined />
-                  {$t("伸缩策略")}
-                </Space>
-              ),
-              children: <AutoScalePanel />,
-            },
+            ...(perm.canManageNodes
+              ? [
+                  {
+                    key: "cloud",
+                    label: (
+                      <Space>
+                        <CloudServerOutlined />
+                        {$t("云节点")}
+                      </Space>
+                    ),
+                    children: (
+                      <>
+                        {cloudConfigured === false && (
+                          <Alert
+                            type="info"
+                            showIcon
+                            style={{ marginBottom: 16 }}
+                            title={<span>{$t("尚未配置云账号。请先在")} <Link to="/settings?tab=cloud">{$t("系统设置 · 云节点")}</Link> {$t("中添加腾讯云或 AWS 账号。")}</span>}
+                          />
+                        )}
+                        {cloudErrors.length > 0 && (
+                          <Alert
+                            type="warning"
+                            showIcon
+                            style={{ marginBottom: 16 }}
+                            title={$t("部分账号查询失败")}
+                            description={
+                              <Space orientation="vertical" size={2}>
+                                {cloudErrors.map((e) => (
+                                  <Text key={`${e.account_id}-${e.error}`} type="danger">
+                                    {$t("账号 {0}: {1}", e.account_name || e.account_id, e.error)}
+                                  </Text>
+                                ))}
+                              </Space>
+                            }
+                          />
+                        )}
+                        <CloudProvisionForm
+                          form={cloudForm}
+                          accounts={cloudAccounts}
+                          disabled={cloudConfigured === false}
+                          provisioning={provisioning}
+                          onFinish={handleProvision}
+                        />
+                        <div className="toolbar-row cloud-instances-head">
+                          <Space size={8} align="baseline" wrap>
+                            <Text strong>{$t("云上实例")}</Text>
+                            <Text type="secondary">{$t("名称以 nextassets-scanner 开头的实例")}</Text>
+                          </Space>
+                          <Space size={8}>
+                            <Button icon={<ReloadOutlined />} onClick={() => void loadInstances()} loading={instanceLoading}>
+                              {$t("刷新")}
+                            </Button>
+                          </Space>
+                        </div>
+                        <SelectionBar count={selectedInstances.length} onClear={() => setSelectedInstances([])}>
+                          <Popconfirm
+                            title={$t("销毁选中的 {0} 台实例?", selectedInstances.length)}
+                            okText={$t("销毁")}
+                            okButtonProps={{ danger: true }}
+                            cancelText={$t("取消")}
+                            onConfirm={() => void handleTerminate()}
+                          >
+                            <Button size="small" danger icon={<DeleteOutlined />}>{$t("销毁")}</Button>
+                          </Popconfirm>
+                        </SelectionBar>
+                        <Table
+                          dataSource={instances}
+                          columns={instanceColumns}
+                          rowKey={(r) => instanceKey(r)}
+                          loading={instanceLoading}
+                          pagination={false}
+                          scroll={{ x: "max-content" }}
+                          rowSelection={{ selectedRowKeys: selectedInstances, onChange: (k) => setSelectedInstances(k as string[]) }}
+                          locale={{ emptyText: cloudConfigured === false ? $t("未配置云凭证") : $t("暂无云主机") }}
+                        />
+                      </>
+                    ),
+                  },
+                  {
+                    key: "autoscale",
+                    label: (
+                      <Space>
+                        <DeploymentUnitOutlined />
+                        {$t("伸缩策略")}
+                      </Space>
+                    ),
+                    children: <AutoScalePanel />,
+                  },
+                ]
+              : []),
           ]}
         />
       </Card>
@@ -1140,10 +1186,16 @@ function NodeListPage() {
         onCancel={() => setDeleteTarget(null)}
         okText={deleteForce ? $t("强制删除并重新排队") : $t("删除")}
         okButtonProps={{ danger: true }}
+        confirmLoading={deleting}
         onOk={async () => {
           if (!deleteTarget) return;
-          await handleDelete(deleteTarget, deleteForce);
-          setDeleteTarget(null);
+          setDeleting(true);
+          try {
+            await handleDelete(deleteTarget, deleteForce);
+            setDeleteTarget(null);
+          } finally {
+            setDeleting(false);
+          }
         }}
       >
         <p>{$t("删除后该节点无法再接入平台。")}</p>
@@ -1158,7 +1210,8 @@ function NodeListPage() {
         onCancel={() => setBatchDeleteOpen(false)}
         okText={batchForce ? $t("强制删除并重新排队") : $t("删除")}
         okButtonProps={{ danger: true }}
-        onOk={() => confirmBatchDelete()}
+        confirmLoading={batchDeleting}
+        onOk={() => void confirmBatchDelete()}
       >
         <p>{$t("默认会跳过仍有未完成任务的节点。")}</p>
         <Checkbox checked={batchForce} onChange={(e) => setBatchForce(e.target.checked)}>

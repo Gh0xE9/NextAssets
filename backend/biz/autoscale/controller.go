@@ -215,7 +215,7 @@ func (c *Controller) gather(ctx context.Context, p Policy, acct cloudaccount.Acc
 		byNode[m.NodeID] = m
 	}
 	var nodes []node.ScannerNode
-	c.DB.Where("cloud_account_id <> 0 AND cloud_account_id IS NOT NULL").Find(&nodes)
+	c.DB.Where("cloud_account_id <> 0 AND cloud_account_id IS NOT NULL AND archived_at IS NULL").Find(&nodes)
 	ids := make([]uint, 0, len(nodes))
 	for _, n := range nodes {
 		ids = append(ids, n.ID)

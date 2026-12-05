@@ -49,6 +49,8 @@ export function confirmDeleteTasks(opts: {
 
 export function TaskControlButtons({ task, onChanged, size = "small" }: { task: DistScanTask; onChanged?: () => void; size?: "small" | "middle" }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const perm = usePerm();
+  if (!perm.canWrite) return null;
   const status = task.status ?? "";
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
     try {
@@ -160,7 +162,7 @@ export function TaskRowActions({ task, onChanged, onDetail }: { task: DistScanTa
           {$t("删除")}
         </Button>
       )}
-      {items.length > 0 && (
+      {perm.canWrite && items.length > 0 && (
         <Dropdown trigger={["click"]} menu={{ items, onClick: onMenu }}>
           <Button type="link" size="small" loading={busy} onClick={(e) => e.stopPropagation()}>
             {$t("更多")}

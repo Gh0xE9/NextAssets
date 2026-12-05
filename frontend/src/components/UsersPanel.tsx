@@ -20,6 +20,7 @@ export default function UsersPanel() {
   const [users, setUsers] = useState<PublicUser[]>([]);
   const [projects, setProjects] = useState<Array<{ id: number; name: string }>>([]);
   const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<PublicUser | null>(null);
   const [form] = Form.useForm();
   const role = Form.useWatch("role", form) as Role | undefined;
@@ -41,21 +42,38 @@ export default function UsersPanel() {
 
   const openCreate = () => {
     setEditing(null);
-    form.resetFields();
-    form.setFieldsValue({ role: "readonly", enabled: true });
     setOpen(true);
   };
   const openEdit = (u: PublicUser) => {
     setEditing(u);
-    form.setFieldsValue({
-      username: u.username, display_name: u.display_name, role: u.role,
-      enabled: u.enabled, project_ids: u.project_ids, password: "",
-    });
     setOpen(true);
   };
 
+  useEffect(() => {
+    if (!open) return;
+    if (editing) {
+      form.setFieldsValue({
+        username: editing.username,
+        display_name: editing.display_name,
+        role: editing.role,
+        enabled: editing.enabled,
+        project_ids: editing.project_ids,
+        password: "",
+      });
+    } else {
+      form.resetFields();
+      form.setFieldsValue({ role: "readonly", enabled: true });
+    }
+  }, [open, editing, form]);
+
   const save = async () => {
-    const v = await form.validateFields();
+    let v: any;
+    try {
+      v = await form.validateFields();
+    } catch {
+      return;
+    }
+    setSaving(true);
     try {
       if (editing) {
         await updateUser(editing.id, {
@@ -74,6 +92,8 @@ export default function UsersPanel() {
       await load();
     } catch (err) {
       reportError(err, $t("保存失败"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -93,9 +113,9 @@ export default function UsersPanel() {
         pagination={false}
         columns={[
           { title: $t("用户名"), dataIndex: "username", render: (v: string, r: PublicUser) => (
-            <Space direction="vertical" size={0}><Text strong>{v}</Text>{r.display_name && <Text type="secondary">{r.display_name}</Text>}</Space>
+            <Space orientation="vertical" size={0}><Text strong>{v}</Text>{r.display_name && <Text type="secondary">{r.display_name}</Text>}</Space>
           ) },
-          { title: $t("角色"), dataIndex: "role", width: 120, render: (r: Role) => <Tag color={r === "admin" ? "blue" : r === "readonly" ? "default" : "geekblue"}>{ROLE_LABEL[r]()}</Tag> },
+          { title: $t("角色"), dataIndex: "role", width: 120, render: (r: Role) => <Tag color={r === "admin" ? "blue" : r === "readonly" ? "default" : "geekblue"}>{ROLE_LABEL[r]?.() ?? r}</Tag> },
           { title: $t("项目"), dataIndex: "project_ids", render: (ids: number[], r: PublicUser) => r.role !== "project" ? $t("全部") : (ids || []).map((id) => projects.find((p) => p.id === id)?.name || `#${id}`).join(", ") || "—" },
           { title: $t("状态"), dataIndex: "enabled", width: 90, render: (v: boolean) => v ? <Tag color="green">{$t("启用")}</Tag> : <Tag>{$t("停用")}</Tag> },
           { title: $t("上次登录"), dataIndex: "last_login_at", width: 200, render: (v: string) => formatDateTime(v, false) },
@@ -114,8 +134,9 @@ export default function UsersPanel() {
         open={open}
         onCancel={() => setOpen(false)}
         onOk={() => void save()}
+        confirmLoading={saving}
         okText={$t("保存")}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical">
           <Form.Item name="username" label={$t("用户名")} rules={editing ? [] : [{ required: true }]}>

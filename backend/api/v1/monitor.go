@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -39,6 +40,10 @@ func (h *MonitorHandler) loadProject(c *gin.Context) (*node.Project, bool) {
 	var p node.Project
 	if err := h.db.First(&p, id).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Project not found"})
+		return nil, false
+	}
+	if !auth.CanAccessProject(c, p.ID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
 		return nil, false
 	}
 	return &p, true
@@ -139,7 +144,7 @@ func (h *MonitorHandler) RunMonitor(c *gin.Context) {
 }
 
 func (h *MonitorHandler) ListChanges(c *gin.Context) {
-	q := h.db.Model(&node.AssetChange{})
+	q := auth.ScopeProjects(h.db.Model(&node.AssetChange{}), c, "project_id")
 	for _, k := range []string{"project_id", "asset_id", "task_id"} {
 		if v := c.Query(k); v != "" {
 			n, err := strconv.ParseUint(v, 10, 64)
@@ -189,7 +194,7 @@ func (h *MonitorHandler) ListChanges(c *gin.Context) {
 		N          int64
 	}
 	var counts []cnt
-	sq := h.db.Model(&node.AssetChange{})
+	sq := auth.ScopeProjects(h.db.Model(&node.AssetChange{}), c, "project_id")
 	if v := c.Query("project_id"); v != "" {
 		sq = sq.Where("project_id = ?", v)
 	}

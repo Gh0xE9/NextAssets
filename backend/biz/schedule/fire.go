@@ -24,6 +24,7 @@ func Fire(db *gorm.DB, pub *node.Publisher, s *Schedule, reason string) (*node.S
 		return nil, nil, err
 	}
 	var task *node.ScanTask
+	var createdIDs []uint
 	if s.Slice {
 		tasks, err := pub.CreateTaskSliced(req)
 		if err != nil {
@@ -36,6 +37,9 @@ func Fire(db *gorm.DB, pub *node.Publisher, s *Schedule, reason string) (*node.S
 			return nil, nil, err
 		}
 		task = tasks[0]
+		for _, t := range tasks {
+			createdIDs = append(createdIDs, t.ID)
+		}
 	} else {
 		var err error
 		task, err = pub.CreateTask(req)
@@ -43,9 +47,10 @@ func Fire(db *gorm.DB, pub *node.Publisher, s *Schedule, reason string) (*node.S
 			failRun(db, s, reason, err)
 			return nil, nil, err
 		}
+		createdIDs = []uint{task.ID}
 	}
 	now := time.Now()
-	_ = db.Model(&node.ScanTask{}).Where("id = ?", task.ID).Update("source", "schedule").Error
+	_ = db.Model(&node.ScanTask{}).Where("id IN ?", createdIDs).Update("source", "schedule").Error
 	run := &Run{ScheduleID: s.ID, TaskID: &task.ID, Status: "success", StartedAt: now, FinishedAt: &now}
 	_ = db.Create(run).Error
 	_ = s.RefreshNext(now)
@@ -101,9 +106,10 @@ func taskRequest(db *gorm.DB, s *Schedule) (*node.TaskRequest, error) {
 		applyTemplate(req, t)
 	}
 	if s.Params != "" && s.Params != "null" {
+		var raw map[string]json.RawMessage
 		var p node.TaskParams
-		if err := json.Unmarshal([]byte(s.Params), &p); err == nil {
-			applyParams(req, p)
+		if json.Unmarshal([]byte(s.Params), &raw) == nil && json.Unmarshal([]byte(s.Params), &p) == nil {
+			applyParamsSelective(req, p, raw)
 		}
 	}
 	// A schedule-level engine selection overrides the template when the user set one.
@@ -139,6 +145,45 @@ func applyParams(req *node.TaskRequest, p node.TaskParams) {
 	req.Screenshot = p.Screenshot
 	req.DirScan = p.DirScan
 	req.Crawl = p.Crawl
+	if p.TimeoutSec != 0 {
+		req.TimeoutSec = p.TimeoutSec
+	}
+	if p.Engine != "" {
+		req.Engine = p.Engine
+	}
+	if len(p.Engines) > 0 {
+		req.Engines = p.Engines
+	}
+	if len(p.Tags) > 0 {
+		req.Tags = p.Tags
+	}
+	if len(p.FscanOpts) > 0 {
+		req.FscanOpts = p.FscanOpts
+	}
+}
+
+func applyParamsSelective(req *node.TaskRequest, p node.TaskParams, present map[string]json.RawMessage) {
+	if p.Ports != "" {
+		req.Ports = p.Ports
+	}
+	if p.Threads != 0 {
+		req.Threads = p.Threads
+	}
+	if _, ok := present["brute"]; ok {
+		req.Brute = p.Brute
+	}
+	if _, ok := present["poc"]; ok {
+		req.POC = p.POC
+	}
+	if _, ok := present["screenshot"]; ok {
+		req.Screenshot = p.Screenshot
+	}
+	if _, ok := present["dir_scan"]; ok {
+		req.DirScan = p.DirScan
+	}
+	if _, ok := present["crawl"]; ok {
+		req.Crawl = p.Crawl
+	}
 	if p.TimeoutSec != 0 {
 		req.TimeoutSec = p.TimeoutSec
 	}

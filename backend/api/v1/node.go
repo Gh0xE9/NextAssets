@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 
 	"github.com/gin-gonic/gin"
@@ -226,7 +227,7 @@ func (h *NodesHandler) Tasks(c *gin.Context) {
 		return
 	}
 	var tasks []node.ScanTask
-	if err := h.db.Where("node_id = ?", id).Order("id DESC").Limit(200).Find(&tasks).Error; err != nil {
+	if err := auth.ScopeProjects(h.db.Model(&node.ScanTask{}), c, "project_id").Where("node_id = ?", id).Order("id DESC").Limit(200).Find(&tasks).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query tasks"})
 		return
 	}
@@ -288,9 +289,10 @@ func (h *NodesHandler) Batch(c *gin.Context) {
 			continue
 		}
 		if running > 0 && req.Force {
-			forcedIDs = append(forcedIDs, id)
+			requeued += node.ForceRequeueNodeTasks(h.db, []uint{id}, "node force-deleted")
 		}
-		if err := h.db.Delete(&node.ScannerNode{}, id).Error; err != nil {
+		res := h.db.Delete(&node.ScannerNode{}, id)
+		if res.Error != nil || res.RowsAffected == 0 {
 			failed++
 			continue
 		}
@@ -298,9 +300,7 @@ func (h *NodesHandler) Batch(c *gin.Context) {
 		node.KickNodeConnections(id)
 		ok++
 	}
-	if len(forcedIDs) > 0 {
-		requeued = node.ForceRequeueNodeTasks(h.db, forcedIDs, "node force-deleted")
-	}
+	_ = forcedIDs
 	c.JSON(http.StatusOK, gin.H{"ok": ok, "failed": failed, "requeued": requeued, "forced": req.Force, "errors": errors, "action": "delete"})
 }
 

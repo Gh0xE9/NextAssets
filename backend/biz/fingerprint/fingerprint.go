@@ -36,11 +36,17 @@ func (r Rule) Validate() error {
 	if strings.TrimSpace(r.Name) == "" {
 		return fmt.Errorf("the rule name is required")
 	}
-	if len(r.Name) > 100 || len(r.Category) > 50 || len(r.Comment) > 255 {
+	if len([]rune(r.Name)) > 100 || len([]rune(r.Category)) > 50 || len([]rune(r.Comment)) > 255 {
 		return fmt.Errorf("name / category / comment are too long")
 	}
-	for field, v := range map[string]string{"header": r.Header, "header_re": r.HeaderRe, "body_re": r.BodyRe, "title_re": r.TitleRe, "icon_hash": r.IconHash, "version_re": r.VersionRe} {
-		if len(v) > 512 {
+	if len([]rune(r.Header)) > 100 {
+		return fmt.Errorf("header is too long (max 100)")
+	}
+	if len([]rune(r.IconHash)) > 255 {
+		return fmt.Errorf("icon_hash is too long (max 255)")
+	}
+	for field, v := range map[string]string{"header_re": r.HeaderRe, "body_re": r.BodyRe, "title_re": r.TitleRe, "version_re": r.VersionRe} {
+		if len([]rune(v)) > 512 {
 			return fmt.Errorf("%s is too long (max 512)", field)
 		}
 	}
@@ -73,8 +79,8 @@ func Ensure(db *gorm.DB) error {
 func List(db *gorm.DB, q, category string, enabled *bool) ([]Rule, error) {
 	query := db.Model(&Rule{})
 	if s := strings.TrimSpace(q); s != "" {
-		like := "%" + s + "%"
-		query = query.Where("name LIKE ? OR category LIKE ? OR comment LIKE ?", like, like, like)
+		like := "%" + strings.ToLower(s) + "%"
+		query = query.Where("LOWER(name) LIKE ? OR LOWER(category) LIKE ? OR LOWER(comment) LIKE ?", like, like, like)
 	}
 	if strings.TrimSpace(category) != "" {
 		query = query.Where("category = ?", strings.TrimSpace(category))
@@ -311,7 +317,17 @@ type httpHeader interface {
 // Header wraps a plain map into the header interface used by Match.
 type Header map[string]string
 
-func (h Header) Get(key string) string { return h[key] }
+func (h Header) Get(key string) string {
+	if v, ok := h[key]; ok {
+		return v
+	}
+	for k, v := range h {
+		if strings.EqualFold(k, key) {
+			return v
+		}
+	}
+	return ""
+}
 
 // TestRequest is the offline rule test payload.
 type TestRequest struct {

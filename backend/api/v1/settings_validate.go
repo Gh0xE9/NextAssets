@@ -84,8 +84,10 @@ func validateSetting(k, v string) string {
 			return "Invalid NATS address, e.g. nats://203.0.113.10:14222 (do not put credentials in the address)"
 		}
 	case "ai.api_base":
-		if err := ValidateAIBase(v); err != nil {
-			return err.Error()
+		if v != "" {
+			if err := ValidateAIBase(v); err != nil {
+				return err.Error()
+			}
 		}
 	case "ai.provider":
 		switch v {
@@ -182,7 +184,7 @@ func validateSetting(k, v string) string {
 			return "Default timeout must be between 0 and 604800 seconds (0 = unlimited)"
 		}
 	case "intel.provider":
-		if v != "qichacha" && v != "tianyancha" {
+		if v != "" && v != "qichacha" && v != "tianyancha" {
 			return "Unsupported enterprise intel provider"
 		}
 	case "intel.qcc_key", "intel.qcc_secret_key", "intel.tyc_token":

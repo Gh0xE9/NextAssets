@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
   Avatar,
+  Breadcrumb,
   Button,
   Drawer,
   Dropdown,
@@ -10,36 +11,48 @@ import {
   Menu,
   Result,
   Skeleton,
+  Tag,
+  Tooltip,
 } from "antd";
 import type { MenuProps } from "antd";
-import { useAuth } from "./auth/AuthProvider";
-import ChangePasswordModal from "./components/ChangePasswordModal";
-import LangSwitch from "./components/LangSwitch";
 import {
-  MenuOutlined,
-  HomeOutlined,
-  ProjectOutlined,
+  ApartmentOutlined,
+  BugOutlined,
+  ClockCircleOutlined,
+  CloudDownloadOutlined,
   DatabaseOutlined,
+  DeploymentUnitOutlined,
+  FileProtectOutlined,
   FileTextOutlined,
   HistoryOutlined,
-  SettingOutlined,
+  HomeOutlined,
   InfoCircleOutlined,
-  DeploymentUnitOutlined,
-  ThunderboltOutlined,
-  CloudDownloadOutlined,
-  ClockCircleOutlined,
-  SafetyCertificateOutlined,
-  BugOutlined,
-  UserOutlined,
-  LogoutOutlined,
   KeyOutlined,
+  LogoutOutlined,
+  MenuFoldOutlined,
+  MenuOutlined,
+  MenuUnfoldOutlined,
+  MoonOutlined,
+  ProjectOutlined,
+  RadarChartOutlined,
   RobotOutlined,
-  ApartmentOutlined,
-  FileProtectOutlined,
+  SafetyCertificateOutlined,
+  SearchOutlined,
+  SettingOutlined,
+  SunOutlined,
+  ThunderboltOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
+import { useAuth } from "./auth/AuthProvider";
+import { useThemeMode } from "./theme/ThemeProvider";
+import ChangePasswordModal from "./components/ChangePasswordModal";
+import CommandPalette from "./components/CommandPalette";
+import ErrorBoundary from "./components/ErrorBoundary";
+import LangSwitch from "./components/LangSwitch";
 import { $t } from "./i18n";
-import "./styles.css";
-const { Header, Content } = Layout;
+
+const { Header, Sider, Content } = Layout;
+
 const HomePage = lazy(() => import("./pages/HomePage"));
 const ProjectPage = lazy(() => import("./pages/ProjectPage"));
 const AssetListPage = lazy(() => import("./pages/AssetListPage"));
@@ -60,274 +73,392 @@ const AssistantPage = lazy(() => import("./pages/AssistantPage"));
 const IntelPage = lazy(() => import("./pages/IntelPage"));
 const RulesPage = lazy(() => import("./pages/RulesPage"));
 
+const SIDER_STORAGE_KEY = "nextassets.sider.collapsed";
+
+function getInitialCollapsed(): boolean {
+  try {
+    return localStorage.getItem(SIDER_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+interface NavGroup {
+  key: string;
+  label: string;
+  items: { key: string; icon: React.ReactNode; label: string }[];
+}
+
 function App() {
   const screens = Grid.useBreakpoint();
   const location = useLocation();
+  const isDesktop = Boolean(screens.lg);
 
+  const [collapsed, setCollapsed] = useState(getInitialCollapsed);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const { session, logout, refresh } = useAuth();
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+
+  const { session, logout, refresh } = useAuth();
+  const { isDark, toggleTheme } = useThemeMode();
   const forcePw = session.must_change_password;
 
-  const userMenu: MenuProps["items"] = [
-    { key: "pw", icon: <KeyOutlined />, label: $t("修改密码"), onClick: () => setPwOpen(true) },
-    { type: "divider" },
-    { key: "logout", icon: <LogoutOutlined />, label: $t("退出登录"), danger: true, onClick: () => void logout() },
-  ];
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDER_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
-  const selectedKey =
-    location.pathname.startsWith("/projects")
-      ? "/projects"
-      : location.pathname.startsWith("/assets")
-      ? "/assets"
-      : location.pathname.startsWith("/notes")
-      ? "/notes"
-      : location.pathname.startsWith("/changes")
-      ? "/changes"
-      : location.pathname.startsWith("/monitoring")
-      ? "/monitoring"
-      : location.pathname.startsWith("/schedules")
-      ? "/schedules"
-      : location.pathname.startsWith("/nodes")
-      ? "/nodes"
-      : location.pathname.startsWith("/vulns")
-      ? "/vulns"
-      : location.pathname.startsWith("/intel")
-      ? "/intel"
-      : location.pathname.startsWith("/rules")
-      ? "/rules"
-      : location.pathname.startsWith("/scan-tasks") || location.pathname.startsWith("/tasks")
-      ? "/scan-tasks"
-      : location.pathname.startsWith("/passive")
-      ? "/passive"
-      : location.pathname.startsWith("/about")
-      ? "/about"
-      : location.pathname.startsWith("/assistant")
-      ? "/assistant"
-      : location.pathname.startsWith("/settings") ||
-        location.pathname.startsWith("/agent")
-      ? "/settings"
-      : "/";
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
-  const standaloneItems = useMemo(
-    () => [
-      { key: "/", icon: <HomeOutlined />, text: $t("首页") },
-      { key: "/assistant", icon: <RobotOutlined />, text: $t("AI 助手") },
-      { key: "/scan-tasks", icon: <ThunderboltOutlined />, text: $t("任务中心") },
-      { key: "/vulns", icon: <BugOutlined />, text: $t("漏洞中心") },
-      { key: "/schedules", icon: <ClockCircleOutlined />, text: $t("扫描策略") },
-      { key: "/rules", icon: <FileProtectOutlined />, text: $t("检测规则") },
-      { key: "/passive", icon: <CloudDownloadOutlined />, text: $t("被动测绘") },
-      { key: "/nodes", icon: <DeploymentUnitOutlined />, text: $t("分布式节点") },
-      { key: "/projects", icon: <ProjectOutlined />, text: $t("项目管理") },
-      { key: "/settings", icon: <SettingOutlined />, text: $t("系统设置") },
-      { key: "/about", icon: <InfoCircleOutlined />, text: $t("关于") },
-    ],
-    []
-  );
-
-  const groupedItems = useMemo(
+  const navGroups = useMemo<NavGroup[]>(
     () => [
       {
-        key: "grp-assets",
-        icon: <DatabaseOutlined />,
-        label: $t("资产中心"),
-        children: [
-          { key: "/assets", icon: <DatabaseOutlined />, text: $t("资产管理") },
-          { key: "/vulns", icon: <BugOutlined />, text: $t("漏洞中心") },
-          { key: "/notes", icon: <FileTextOutlined />, text: $t("资产备注") },
-          { key: "/changes", icon: <HistoryOutlined />, text: $t("资产变更") },
-          { key: "/monitoring", icon: <SafetyCertificateOutlined />, text: $t("暴露监测") },
-          { key: "/intel", icon: <ApartmentOutlined />, text: $t("企业情报") },
+        key: "grp-workspace",
+        label: $t("概览"),
+        items: [
+          { key: "/", icon: <HomeOutlined />, label: $t("态势总览") },
+          { key: "/assistant", icon: <RobotOutlined />, label: $t("AI 助手") },
+        ],
+      },
+      {
+        key: "grp-surface",
+        label: $t("资产与风险"),
+        items: [
+          { key: "/projects", icon: <ProjectOutlined />, label: $t("项目管理") },
+          { key: "/assets", icon: <DatabaseOutlined />, label: $t("资产管理") },
+          { key: "/vulns", icon: <BugOutlined />, label: $t("漏洞中心") },
+          { key: "/monitoring", icon: <SafetyCertificateOutlined />, label: $t("暴露监测") },
+          { key: "/changes", icon: <HistoryOutlined />, label: $t("资产变更") },
+          { key: "/notes", icon: <FileTextOutlined />, label: $t("资产备注") },
+        ],
+      },
+      {
+        key: "grp-ops",
+        label: $t("扫描与测绘"),
+        items: [
+          { key: "/scan-tasks", icon: <ThunderboltOutlined />, label: $t("任务中心") },
+          { key: "/passive", icon: <CloudDownloadOutlined />, label: $t("被动测绘") },
+          { key: "/intel", icon: <ApartmentOutlined />, label: $t("企业情报") },
+          { key: "/schedules", icon: <ClockCircleOutlined />, label: $t("扫描策略") },
+          { key: "/rules", icon: <FileProtectOutlined />, label: $t("检测规则") },
+          { key: "/nodes", icon: <DeploymentUnitOutlined />, label: $t("分布式节点") },
+        ],
+      },
+      {
+        key: "grp-platform",
+        label: $t("平台"),
+        items: [
+          { key: "/settings", icon: <SettingOutlined />, label: $t("系统设置") },
+          { key: "/about", icon: <InfoCircleOutlined />, label: $t("关于") },
         ],
       },
     ],
     []
   );
 
-  const topNavItems: MenuProps["items"] = useMemo(
-    () => [
-      ...standaloneItems.slice(0, 1).map((item) => ({
-        key: item.key,
-        icon: item.icon,
-        label: <Link to={item.key}>{item.text}</Link>,
-      })),
-      ...groupedItems.map((group) => ({
-        key: group.key,
-        icon: group.icon,
-        label: group.label,
-        children: group.children.map((item) => ({
+  const selectedKey = useMemo(() => {
+    const p = location.pathname;
+    if (p.startsWith("/projects")) return "/projects";
+    if (p.startsWith("/assets")) return "/assets";
+    if (p.startsWith("/notes")) return "/notes";
+    if (p.startsWith("/changes")) return "/changes";
+    if (p.startsWith("/monitoring")) return "/monitoring";
+    if (p.startsWith("/schedules")) return "/schedules";
+    if (p.startsWith("/nodes")) return "/nodes";
+    if (p.startsWith("/vulns")) return "/vulns";
+    if (p.startsWith("/intel")) return "/intel";
+    if (p.startsWith("/rules")) return "/rules";
+    if (p.startsWith("/scan-tasks") || p.startsWith("/tasks")) return "/scan-tasks";
+    if (p.startsWith("/passive")) return "/passive";
+    if (p.startsWith("/about")) return "/about";
+    if (p.startsWith("/assistant")) return "/assistant";
+    if (p.startsWith("/settings") || p.startsWith("/agent")) return "/settings";
+    return "/";
+  }, [location.pathname]);
+
+  const siderMenuItems: MenuProps["items"] = useMemo(
+    () =>
+      navGroups.map((g) => ({
+        type: "group" as const,
+        key: g.key,
+        label: collapsed && isDesktop ? null : g.label,
+        children: g.items.map((item) => ({
           key: item.key,
           icon: item.icon,
-          label: <Link to={item.key}>{item.text}</Link>,
+          label: <Link to={item.key}>{item.label}</Link>,
         })),
       })),
-      ...standaloneItems.slice(1).map((item) => ({
-        key: item.key,
-        icon: item.icon,
-        label: <Link to={item.key}>{item.text}</Link>,
-      })),
-    ],
-    [standaloneItems, groupedItems]
+    [navGroups, collapsed, isDesktop]
   );
 
-  const flatNavItems = useMemo(
-    () => [
-      ...standaloneItems,
-      ...groupedItems.flatMap((group) => group.children),
-    ],
-    [standaloneItems, groupedItems]
-  );
+  const activeMeta = useMemo(() => {
+    for (const g of navGroups) {
+      const hit = g.items.find((i) => i.key === selectedKey);
+      if (hit) return { group: g.label, title: hit.label };
+    }
+    return { group: $t("概览"), title: "NextAssets" };
+  }, [navGroups, selectedKey]);
+
+  const breadcrumbItems = useMemo(() => {
+    const items: { title: React.ReactNode }[] = [
+      { title: <span className="na-crumb-group">{activeMeta.group}</span> },
+      { title: <Link to={selectedKey} className="na-crumb-page">{activeMeta.title}</Link> },
+    ];
+    const p = location.pathname;
+    if (/^\/projects\/\d+/.test(p)) {
+      items.push({ title: <span>{$t("项目详情")}</span> });
+    } else if (/^\/tasks\/\d+/.test(p)) {
+      items.push({ title: <span>{$t("任务详情")}</span> });
+    } else if (/^\/assets\/\d+/.test(p)) {
+      items.push({ title: <span>{$t("资产详情")}</span> });
+    }
+    return items;
+  }, [activeMeta, selectedKey, location.pathname]);
 
   useEffect(() => {
     setMobileNavOpen(false);
   }, [location.pathname]);
 
   useEffect(() => {
-    const titles: Record<string, string> = {
-      "/": $t("首页"),
-      "/scan-tasks": $t("任务中心"),
-      "/vulns": $t("漏洞中心"),
-      "/passive": $t("被动测绘"),
-      "/nodes": $t("分布式节点"),
-      "/projects": $t("项目管理"),
-      "/settings": $t("系统设置"),
-      "/about": $t("关于"),
-      "/assets": $t("资产管理"),
-      "/notes": $t("资产备注"),
-      "/changes": $t("资产变更"),
-      "/monitoring": $t("暴露监测"),
-      "/schedules": $t("扫描策略"),
-      "/intel": $t("企业情报"),
-      "/rules": $t("检测规则"),
-    };
-    const base = titles[selectedKey] ?? "NextAssets";
-    document.title = selectedKey === "/" ? "NextAssets" : `${base} — NextAssets`;
-  }, [selectedKey, location.pathname]);
+    document.title = selectedKey === "/" ? "NextAssets" : `${activeMeta.title} — NextAssets`;
+  }, [selectedKey, activeMeta.title]);
+
+  const roleLabel =
+    session.role === "readonly"
+      ? $t("只读")
+      : session.role === "project"
+        ? $t("项目成员")
+        : $t("管理员");
+
+  const userMenu: MenuProps["items"] = [
+    {
+      key: "info",
+      disabled: true,
+      label: (
+        <div className="na-user-menu-head">
+          <div className="na-user-menu-name">{session.display_name || session.username}</div>
+          <Tag color={session.role === "admin" ? "blue" : "default"} style={{ marginInlineEnd: 0 }}>
+            {roleLabel}
+          </Tag>
+        </div>
+      ),
+    },
+    { type: "divider" },
+    { key: "pw", icon: <KeyOutlined />, label: $t("修改密码"), onClick: () => setPwOpen(true) },
+    { key: "settings", icon: <SettingOutlined />, label: <Link to="/settings">{$t("系统设置")}</Link> },
+    { type: "divider" },
+    { key: "logout", icon: <LogoutOutlined />, label: $t("退出登录"), danger: true, onClick: () => void logout() },
+  ];
+
+  // Full-viewport workspaces (AI assistant & resizable asset detail) keep exact viewport height
+  const isViewportPage =
+    location.pathname.startsWith("/assistant") || /^\/assets\/\d+/.test(location.pathname);
+
+  const renderBrand = (isCollapsed: boolean) => (
+    <Link to="/" className={`na-sider-brand${isCollapsed ? " is-collapsed" : ""}`}>
+      <div className="na-brand-mark" style={{ background: "linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)", color: "#ffffff", fontSize: 18 }}>
+        <RadarChartOutlined />
+      </div>
+      {!isCollapsed && (
+        <div className="na-brand-text">
+          <span className="na-brand-name">NextAssets</span>
+          <span className="na-brand-sub">ASM Console</span>
+        </div>
+      )}
+    </Link>
+  );
 
   return (
     <>
-      <Layout className="app-layout">
-        <Header className="app-header">
-          <div className="header-inner">
-            {}
-            <div className="logo-section">
-              <div className="logo-wrapper logo-chip">
-                <img
-                  src="/img/logo.png"
-                  alt="NextAssets"
-                  className="logo-img"
+      <Layout className="na-shell">
+        {isDesktop && (
+          <Sider
+            width={236}
+            collapsedWidth={68}
+            collapsed={collapsed}
+            trigger={null}
+            className="na-sider"
+          >
+            {renderBrand(collapsed)}
+            <div className="na-sider-scroll">
+              <Menu
+                mode="inline"
+                selectedKeys={[selectedKey]}
+                items={siderMenuItems}
+                className="na-sider-menu"
+                inlineCollapsed={collapsed}
+              />
+            </div>
+            <div className="na-sider-footer">
+              <Tooltip title={collapsed ? $t("展开侧边栏") : $t("收起侧边栏")} placement="right">
+                <Button
+                  type="text"
+                  block
+                  className="na-sider-collapse-btn"
+                  icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                  onClick={toggleCollapsed}
+                >
+                  {!collapsed && <span>{$t("收起菜单")}</span>}
+                </Button>
+              </Tooltip>
+            </div>
+          </Sider>
+        )}
+
+        <Layout className="na-main-shell">
+          <Header className="na-topbar">
+            <div className="na-topbar-left">
+              {!isDesktop && (
+                <Button
+                  type="text"
+                  icon={<MenuOutlined />}
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label={$t("导航")}
                 />
-              </div>
+              )}
+              <Breadcrumb items={breadcrumbItems} className="na-breadcrumb" />
             </div>
 
-            {}
-            {screens.md ? (
-              <Menu
-                mode="horizontal"
-                items={topNavItems}
-                selectedKeys={[selectedKey]}
-                style={{ flex: 1, minWidth: 0, borderBottom: "none", background: "transparent" }}
-              />
-            ) : (
-              <Button
-                type="text"
-                icon={<MenuOutlined />}
-                className="mobile-menu-btn"
-                onClick={() => setMobileNavOpen(true)}
-              />
-            )}
-            <div className="header-user">
+            <div className="na-topbar-right">
+              <button
+                type="button"
+                className="na-cmd-trigger"
+                onClick={() => setCmdOpen(true)}
+                aria-label={$t("快速跳转")}
+              >
+                <SearchOutlined />
+                {screens.sm && <span className="na-cmd-trigger-text">{$t("搜索页面或资产 DSL…")}</span>}
+                {screens.md && <kbd className="na-kbd">Ctrl K</kbd>}
+              </button>
+
+              <Tooltip title={isDark ? $t("切换到浅色模式") : $t("切换到深色模式")}>
+                <Button
+                  type="text"
+                  shape="circle"
+                  className="na-icon-btn"
+                  icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+                  onClick={toggleTheme}
+                />
+              </Tooltip>
+
               <LangSwitch compact={!screens.md} />
+
               <Dropdown menu={{ items: userMenu }} placement="bottomRight" trigger={["click"]}>
-                <Button type="text" className="header-user-btn">
-                  <Avatar size={26} icon={<UserOutlined />} style={{ background: "#1d4ed8" }} />
-                  {screens.md && <span>{session.username}</span>}
+                <Button type="text" className="na-user-pill">
+                  <Avatar size={26} icon={<UserOutlined />} className="na-user-avatar">
+                    {(session.username || "U").slice(0, 1).toUpperCase()}
+                  </Avatar>
+                  {screens.md && (
+                    <span className="na-user-name">{session.display_name || session.username}</span>
+                  )}
                 </Button>
               </Dropdown>
             </div>
-          </div>
+          </Header>
 
-          {}
-          <Drawer
-            title={$t("导航")}
-            placement="right"
-            width="min(320px, 85vw)"
-            open={mobileNavOpen}
-            onClose={() => setMobileNavOpen(false)}
-          >
-            <div className="mobile-nav">
-              {flatNavItems.map((item) => (
-                <Link
-                  key={item.key}
-                  to={item.key}
-                  className={`mobile-nav-item ${
-                    selectedKey === item.key ? "active" : ""
-                  }`}
-                >
-                  {item.icon}
-                  <span>{item.text}</span>
-                </Link>
-              ))}
-            </div>
-          </Drawer>
-        </Header>
-
-        <Content className="app-content">
-          <div className="page-wrapper">
-            <Suspense
-              fallback={
-                <div className="page-fill" style={{ padding: 8 }}>
-                  <Skeleton active paragraph={{ rows: 8 }} />
-                </div>
-              }
-            >
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/projects" element={<ProjectPage />} />
-                <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
-                <Route
-                  path="/projects/:projectId/tasks/:taskId/assets"
-                  element={<AssetListPage />}
-                />
-                <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
-                <Route path="/assets" element={<AssetListPage />} />
-                <Route path="/assets/:id" element={<AssetDetailPage />} />
-                <Route path="/vulns" element={<VulnCenterPage />} />
-                <Route path="/notes" element={<AssetNotesPage />} />
-                <Route path="/changes" element={<AssetChangesPage />} />
-                <Route path="/monitoring" element={<MonitoringPage />} />
-                <Route path="/schedules" element={<SchedulesPage />} />
-                <Route path="/nodes" element={<NodeListPage />} />
-                <Route path="/scan-tasks" element={<ScanTaskPage />} />
-                <Route path="/passive" element={<PassiveMappingPage />} />
-                <Route path="/intel" element={<IntelPage />} />
-                <Route path="/rules" element={<RulesPage />} />
-                <Route path="/settings" element={<PlatformSettingsPage />} />
-                <Route path="/assistant" element={<AssistantPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route
-                  path="/agent"
-                  element={<Navigate to="/settings" replace />}
-                />
-                <Route
-                  path="*"
-                  element={
-                    <div className="page-fill page-center">
-                      <Result
-                        status="404"
-                        title={$t("页面不存在")}
-                        subTitle={$t("您访问的页面不存在或已被移动。")}
-                        extra={<Link to="/"><Button type="primary">{$t("返回首页")}</Button></Link>}
-                      />
+          <Content className={`na-content${isViewportPage ? " is-viewport" : ""}`}>
+            <div className={`na-page-container${isViewportPage ? " is-viewport" : ""}`}>
+              <ErrorBoundary>
+                <Suspense
+                  fallback={
+                    <div className="na-suspense-fallback">
+                      <Skeleton active paragraph={{ rows: 10 }} />
                     </div>
                   }
-                />
-              </Routes>
-            </Suspense>
-          </div>
-        </Content>
+                >
+                  <Routes>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/projects" element={<ProjectPage />} />
+                    <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+                    <Route
+                      path="/projects/:projectId/tasks/:taskId/assets"
+                      element={<AssetListPage />}
+                    />
+                    <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
+                    <Route path="/assets" element={<AssetListPage />} />
+                    <Route path="/assets/:id" element={<AssetDetailPage />} />
+                    <Route path="/vulns" element={<VulnCenterPage />} />
+                    <Route path="/notes" element={<AssetNotesPage />} />
+                    <Route path="/changes" element={<AssetChangesPage />} />
+                    <Route path="/monitoring" element={<MonitoringPage />} />
+                    <Route path="/schedules" element={<SchedulesPage />} />
+                    <Route path="/nodes" element={<NodeListPage />} />
+                    <Route path="/scan-tasks" element={<ScanTaskPage />} />
+                    <Route path="/passive" element={<PassiveMappingPage />} />
+                    <Route path="/intel" element={<IntelPage />} />
+                    <Route path="/rules" element={<RulesPage />} />
+                    <Route path="/settings" element={<PlatformSettingsPage />} />
+                    <Route path="/assistant" element={<AssistantPage />} />
+                    <Route path="/about" element={<AboutPage />} />
+                    <Route path="/agent" element={<Navigate to="/settings?tab=ai" replace />} />
+                    <Route
+                      path="*"
+                      element={
+                        <div className="na-not-found">
+                          <Result
+                            status="404"
+                            title={$t("页面不存在")}
+                            subTitle={$t("您访问的页面不存在或已被移动。")}
+                            extra={
+                              <Link to="/">
+                                <Button type="primary">{$t("返回首页")}</Button>
+                              </Link>
+                            }
+                          />
+                        </div>
+                      }
+                    />
+                  </Routes>
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          </Content>
+        </Layout>
       </Layout>
+
+      <Drawer
+        title={renderBrand(false)}
+        placement="left"
+        size="default"
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        styles={{ body: { padding: "8px 0" }, header: { padding: "10px 16px" }, wrapper: { width: 268 } }}
+      >
+        <Menu
+          mode="inline"
+          selectedKeys={[selectedKey]}
+          items={navGroups.map((g) => ({
+            type: "group" as const,
+            key: g.key,
+            label: g.label,
+            children: g.items.map((item) => ({
+              key: item.key,
+              icon: item.icon,
+              label: <Link to={item.key}>{item.label}</Link>,
+            })),
+          }))}
+          className="na-sider-menu"
+        />
+      </Drawer>
+
+      <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} />
+
       <ChangePasswordModal
         open={pwOpen || forcePw}
         forced={forcePw}

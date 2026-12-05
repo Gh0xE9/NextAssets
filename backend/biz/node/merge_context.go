@@ -65,6 +65,20 @@ func mergeAssetContext(oldS, newS string) string {
 	for k, v := range oldM {
 		out[k] = v
 	}
+	oldEngine := ""
+	if ov, ok := oldM["engine"]; ok {
+		oldEngine = strings.ToLower(jsonString(ov))
+	}
+	newEngine := ""
+	if nv, ok := newM["engine"]; ok {
+		newEngine = strings.ToLower(jsonString(nv))
+	}
+	// A thinner fscan payload must not clobber richer NextAssets web/content
+	// fields, whereas a fresh NextAssets / same-engine rescan updates mutable
+	// fields (title, cert, status_code, server, screenshot, etc.) so title
+	// changes and renewed TLS certificates are reflected accurately.
+	thinnerFscan := newEngine == "fscan" && strings.Contains(oldEngine, "nextassets")
+
 	for k, nv := range newM {
 		ov, ok := out[k]
 		if !ok || isEmptyJSON(ov) {
@@ -84,8 +98,9 @@ func mergeAssetContext(oldS, newS string) string {
 			out[k] = merged
 			continue
 		}
-		// Scalar conflict: keep the value already stored so a later, thinner
-		// fscan payload does not overwrite NextAssets web/content fields.
+		if !thinnerFscan {
+			out[k] = nv
+		}
 	}
 	b, err := json.Marshal(out)
 	if err != nil {

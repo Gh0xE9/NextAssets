@@ -11,6 +11,7 @@ const { Text, Paragraph, Title } = Typography;
 export default function MCPTokensPanel() {
   const [tokens, setTokens] = useState<MCPToken[]>([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<CreatedMCPToken | null>(null);
   const [form] = Form.useForm();
@@ -40,7 +41,13 @@ export default function MCPTokensPanel() {
   };
 
   const save = async () => {
-    const v = await form.validateFields();
+    let v: any;
+    try {
+      v = await form.validateFields();
+    } catch {
+      return;
+    }
+    setSaving(true);
     try {
       const res = await createMCPToken({
         name: v.name,
@@ -53,6 +60,8 @@ export default function MCPTokensPanel() {
       await load();
     } catch (err) {
       reportError(err, $t("创建失败"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -106,9 +115,9 @@ export default function MCPTokensPanel() {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message={$t("请立即复制令牌，只显示这一次")}
+          title={$t("请立即复制令牌，只显示这一次")}
           description={
-            <Space direction="vertical" size={8} style={{ width: "100%" }}>
+            <Space orientation="vertical" size={8} style={{ width: "100%" }}>
               <Text copyable={{ text: created.token }} code style={{ wordBreak: "break-all" }}>{created.token}</Text>
               <Text type="secondary">{$t("Cursor / Claude Desktop 远程 MCP 示例（将令牌换成上面的值）")}</Text>
               <pre style={{ margin: 0, whiteSpace: "pre-wrap" }}>{cursorConfig}</pre>
@@ -144,8 +153,9 @@ export default function MCPTokensPanel() {
         open={open}
         onCancel={() => setOpen(false)}
         onOk={() => void save()}
+        confirmLoading={saving}
         okText={$t("创建")}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical" initialValues={{ name: "MCP token" }}>
           <Form.Item name="name" label={$t("名称")} rules={[{ required: true, message: $t("请输入名称") }]}>

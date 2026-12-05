@@ -3,14 +3,16 @@ import { Link } from "react-router-dom";
 import {
   Alert, Button, Card, Empty, Space, Table, Tabs, Tag, Typography, message,
 } from "antd";
-import { SafetyCertificateOutlined, WarningOutlined, ReloadOutlined } from "@ant-design/icons";
+import { AlertOutlined, ReloadOutlined, SafetyCertificateOutlined, WarningOutlined } from "@ant-design/icons";
+import PageHeader from "../components/PageHeader";
+import StatChips from "../components/StatChips";
 import { $t } from "../i18n";
 import { formatDateTime } from "../utils/format";
 import { usePerm } from "../hooks/usePerm";
 import { reportError } from "../api";
 import { getWatchStatus, listWatchFindings, runWatchNow, type WatchFinding } from "../api/product";
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 function sevColor(s: string) {
   switch (s) {
@@ -82,54 +84,97 @@ export default function MonitoringPage() {
   const host = (r: WatchFinding) => r.domain || r.ip || "—";
 
   const certCols = [
-    { title: $t("资产"), render: (_: unknown, r: WatchFinding) => (
-      <Link to={`/assets/${r.asset_id}`}>{host(r)}{r.port ? `:${r.port}` : ""}</Link>
-    ) },
+    {
+      title: $t("资产"),
+      render: (_: unknown, r: WatchFinding) => (
+        <Link to={`/assets/${r.asset_id}`}>{host(r)}{r.port ? `:${r.port}` : ""}</Link>
+      ),
+    },
     { title: $t("主题"), dataIndex: "fingerprint", ellipsis: true, render: (v: string) => v || "—" },
-    { title: $t("剩余天数"), dataIndex: "days_left", width: 110, render: (n: number) => (
-      <Text type={n < 0 ? "danger" : n <= 7 ? "warning" : undefined}>{n < 0 ? $t("已过期 {0} 天", -n) : n}</Text>
-    ) },
-    { title: $t("窗口"), dataIndex: "window_days", width: 90, render: (n: number) => n === 0 ? $t("已过期") : `${n}${$t("天")}` },
-    { title: $t("级别"), dataIndex: "severity", width: 90, render: (s: string) => <Tag color={sevColor(s)}>{sevLabel(s)}</Tag> },
+    {
+      title: $t("剩余天数"),
+      dataIndex: "days_left",
+      width: 110,
+      render: (n: number) => (
+        <Text type={n < 0 ? "danger" : n <= 7 ? "warning" : undefined}>
+          {n < 0 ? $t("已过期 {0} 天", -n) : n}
+        </Text>
+      ),
+    },
+    {
+      title: $t("窗口"),
+      dataIndex: "window_days",
+      width: 90,
+      render: (n: number) => (n === 0 ? $t("已过期") : `${n}${$t("天")}`),
+    },
+    {
+      title: $t("级别"),
+      dataIndex: "severity",
+      width: 90,
+      render: (s: string) => <Tag color={sevColor(s)}>{sevLabel(s)}</Tag>,
+    },
     { title: $t("说明"), dataIndex: "detail", ellipsis: true },
   ];
 
   const portCols = [
-    { title: $t("资产"), render: (_: unknown, r: WatchFinding) => (
-      <Link to={`/assets/${r.asset_id}`}>{host(r)}</Link>
-    ) },
+    {
+      title: $t("资产"),
+      render: (_: unknown, r: WatchFinding) => <Link to={`/assets/${r.asset_id}`}>{host(r)}</Link>,
+    },
     { title: $t("端口"), dataIndex: "port", width: 80 },
     { title: $t("服务"), dataIndex: "fingerprint", width: 140, render: (v: string) => v || "—" },
-    { title: $t("级别"), dataIndex: "severity", width: 90, render: (s: string) => <Tag color={sevColor(s)}>{sevLabel(s)}</Tag> },
+    {
+      title: $t("级别"),
+      dataIndex: "severity",
+      width: 90,
+      render: (s: string) => <Tag color={sevColor(s)}>{sevLabel(s)}</Tag>,
+    },
     { title: $t("说明"), dataIndex: "detail", ellipsis: true },
     { title: $t("更新时间"), dataIndex: "updated_at", width: 200, render: (v: string) => formatDateTime(v, false) },
   ];
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar" style={{ alignItems: "flex-start", flexDirection: "column", gap: 4 }}>
-        <Title level={4} style={{ margin: 0 }}>{$t("暴露监测")}</Title>
-        <Text type="secondary">{$t("持续检查已知资产的证书到期时间和受监视的开放端口，并通过已配置的通知渠道告警。默认不会对公网发起新的探测。")}</Text>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12, marginBottom: 16 }}>
-        <Card size="small"><Text type="secondary">{$t("未关闭发现")}</Text><div style={{ fontSize: 28, fontWeight: 600 }}>{status?.open ?? "—"}</div></Card>
-        <Card size="small"><Text type="secondary">{$t("证书即将过期")}</Text><div style={{ fontSize: 28, fontWeight: 600 }}>{status?.certs ?? "—"}</div></Card>
-        <Card size="small"><Text type="secondary">{$t("高危端口")}</Text><div style={{ fontSize: 28, fontWeight: 600 }}>{status?.critical_ports_open ?? "—"}</div></Card>
-      </div>
+      <PageHeader
+        icon={<AlertOutlined />}
+        title={$t("暴露监测")}
+        subtitle={$t("持续检查已知资产的证书到期时间和受监视的开放端口，并通过已配置的通知渠道告警。默认不会对公网发起新的探测。")}
+        extra={
+          <Space wrap>
+            {perm.canWrite && (
+              <Button type="primary" icon={<ReloadOutlined />} loading={running} onClick={() => void runNow()}>
+                {$t("立即评估")}
+              </Button>
+            )}
+            {perm.canManageSettings && (
+              <Link to="/settings?tab=watch">
+                <Button>{$t("监测设置")}</Button>
+              </Link>
+            )}
+          </Space>
+        }
+      />
+
+      <StatChips
+        items={[
+          { key: "open", title: $t("未关闭发现"), value: status?.open ?? "—", color: (status?.open ?? 0) > 0 ? "#dc2626" : undefined, icon: <AlertOutlined /> },
+          { key: "certs", title: $t("证书即将过期"), value: status?.certs ?? "—", color: (status?.certs ?? 0) > 0 ? "#d97706" : undefined, icon: <SafetyCertificateOutlined /> },
+          { key: "ports", title: $t("高危端口"), value: status?.critical_ports_open ?? "—", color: (status?.critical_ports_open ?? 0) > 0 ? "#dc2626" : undefined, icon: <WarningOutlined /> },
+        ]}
+      />
+
       {status && (
         <Alert
-          type="info"
+          type={status.enabled ? "info" : "warning"}
           showIcon
-          style={{ marginBottom: 16 }}
-          message={status.enabled ? $t("监测已启用，约每 {0} 分钟根据资产清单评估一次。告警冷却 {1} 小时，避免重复打扰。", status.interval_min, status.alert_cooldown_hours) : $t("监测当前已关闭，可在系统设置中启用。")}
-          action={
-            <Space>
-              <Button size="small" icon={<ReloadOutlined />} loading={running} onClick={() => void runNow()}>{$t("立即评估")}</Button>
-              {perm.canManageSettings && <Link to="/settings">{$t("监测设置")}</Link>}
-            </Space>
+          title={
+            status.enabled
+              ? $t("监测已启用，约每 {0} 分钟根据资产清单评估一次。告警冷却 {1} 小时，避免重复打扰。", status.interval_min, status.alert_cooldown_hours)
+              : $t("监测当前已关闭，可在系统设置中启用。")
           }
         />
       )}
+
       <Card className="page-fill-card">
         <Tabs
           activeKey={tab}
@@ -137,13 +182,18 @@ export default function MonitoringPage() {
           items={[
             {
               key: "certs",
-              label: <><SafetyCertificateOutlined /> {$t("证书到期")}{certs.length ? ` (${certs.length})` : ""}</>,
+              label: (
+                <>
+                  <SafetyCertificateOutlined /> {$t("证书到期")}{certs.length ? ` (${certs.length})` : ""}
+                </>
+              ),
               children: (
                 <Table
                   rowKey="id"
                   loading={loading}
                   columns={certCols}
                   dataSource={certs}
+                  scroll={{ x: 800 }}
                   pagination={false}
                   locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("没有即将过期或已过期的证书")} /> }}
                 />
@@ -151,7 +201,11 @@ export default function MonitoringPage() {
             },
             {
               key: "ports",
-              label: <><WarningOutlined /> {$t("高危端口")}{ports.length ? ` (${ports.length})` : ""}</>,
+              label: (
+                <>
+                  <WarningOutlined /> {$t("高危端口")}{ports.length ? ` (${ports.length})` : ""}
+                </>
+              ),
               children: (
                 <>
                   {status?.critical_ports?.length ? (
@@ -164,6 +218,7 @@ export default function MonitoringPage() {
                     loading={loading}
                     columns={portCols}
                     dataSource={ports}
+                    scroll={{ x: 800 }}
                     pagination={false}
                     locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("没有发现受监视的开放端口")} /> }}
                   />

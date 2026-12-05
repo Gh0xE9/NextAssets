@@ -24,9 +24,13 @@ function cidrHosts(cidr: string): number | undefined {
   const bits = Number(bitsRaw);
   if (!isIPv4(ip) || !Number.isInteger(bits) || bits < 8 || bits > 32) return undefined;
   const hostBits = 32 - bits;
-  if (hostBits >= 31) return Math.max(1, 2 ** hostBits - 2);
+  if (bits === 32) return 1;
+  if (bits === 31) return 2;
   return 2 ** hostBits - 2;
 }
+
+const IPV6_RE = /^[0-9a-f:]+$/i;
+const HOST_PORT_RE = /^([a-z0-9.-]+):(\d{1,5})$/i;
 
 export function parseTargets(text: string): ParsedTarget[] {
   const tokens = (text ?? "")
@@ -72,8 +76,12 @@ export function parseTargets(text: string): ParsedTarget[] {
     }
 
     
-    if (isIPv4(raw) || (raw.includes(":") && !raw.includes("://"))) {
-      // IPv6 literals contain colons; browser/URL APIs accept them without brackets here.
+    if (isIPv4(raw) || (raw.includes(":") && !raw.includes("://") && (IPV6_RE.test(raw) || (() => {
+      const m = HOST_PORT_RE.exec(raw);
+      if (!m) return false;
+      const port = Number(m[2]);
+      return port >= 1 && port <= 65535 && (isIPv4(m[1]) || DOMAIN_RE.test(m[1]));
+    })()))) {
       if (seen.has(raw)) continue;
       seen.add(raw);
       out.push({ raw, kind: "ip", value: raw });

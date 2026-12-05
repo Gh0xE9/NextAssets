@@ -140,7 +140,6 @@ func isMutating(method, path string) bool {
 	switch path {
 	case "/api/v1/assets/query", "/api/v1/assets/export",
 		"/api/v1/auth/password", "/api/v1/auth/logout",
-		"/api/v1/diffs", "/api/v1/watch/evaluate",
 		"/api/v1/passive/count", "/api/v1/passive/parse-targets",
 		"/api/v1/passive/assets/targets",
 		// The assistant endpoints only relay chat; every tool call inside is
@@ -169,7 +168,10 @@ func isAdminWritePath(path, method string) bool {
 		"/api/v1/nuclei",
 		"/api/v1/notify/test",
 		"/api/v1/ai/test",
+		"/api/ai/test",
 		"/api/v1/ai/agent/test",
+		"/api/v1/watch/run",
+		"/api/v1/dashboard/cache/clear",
 	}
 	for _, p := range prefixes {
 		if path == p || strings.HasPrefix(path, p+"/") {

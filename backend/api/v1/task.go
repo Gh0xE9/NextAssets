@@ -103,9 +103,15 @@ func (h *TasksHandler) List(c *gin.Context) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	if offset < 0 {
+		offset = 0
+	}
 
 	buildQuery := func() *gorm.DB {
 		q := auth.ScopeProjects(h.db.Model(&node.ScanTask{}), c, "project_id")
+		if st := strings.TrimSpace(c.Query("status")); st != "" {
+			q = q.Where("status = ?", st)
+		}
 		if ps := c.Query("project_id"); ps != "" {
 			var ids []uint
 			for _, part := range strings.Split(ps, ",") {
@@ -334,6 +340,12 @@ func (h *TasksHandler) Batch(c *gin.Context) {
 	}
 	if len(req.IDs) > 200 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "at most 200 ids per request"})
+		return
+	}
+	switch req.Action {
+	case "cancel", "pause", "resume", "retry", "delete":
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
 		return
 	}
 	ok, failed := 0, 0

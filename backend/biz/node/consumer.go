@@ -310,6 +310,16 @@ func handleAssetResult(db *gorm.DB, env resultEnvelope) {
 		return
 	}
 	if err := db.Create(&asset).Error; err != nil {
+		// Handle concurrent duplicate-hash insert race by re-fetching and merging.
+		var raced model.Asset
+		if db.Where("hash = ?", asset.Hash).First(&raced).Error == nil {
+			mergeIncomingAsset(&raced, &asset)
+			_ = db.Save(&asset).Error
+			recordIngestChanges(db, env.TaskID, &raced, &asset)
+			linkAssetTask(db, asset.ID, env.TaskID)
+			storeWebResults(db, asset.ID, env.TaskID, webParts)
+			return
+		}
 		log.Printf("failed to store asset (hash=%s): %v", asset.Hash, err)
 	} else {
 		recordIngestChanges(db, env.TaskID, nil, &asset)
@@ -466,7 +476,7 @@ func linkVulnTask(db *gorm.DB, vulnID int64, taskID uint) {
 
 func InvalidateDashboardCache() {
 	if rc := data.RedisClient(); rc != nil {
-		rc.Del(context.Background(), "dashboard:overview", "dashboard:trends", "dashboard:geographic", "dashboard:security", "assets:full_stats")
+		rc.Del(context.Background(), "dashboard:overview", "dashboard:overview:v2", "dashboard:trends", "dashboard:geographic", "dashboard:security", "assets:full_stats")
 	}
 }
 
@@ -482,8 +492,8 @@ func mergeTags(a, b string) string {
 		out = append(out, part)
 	}
 	joined := strings.Join(out, ",")
-	if len(joined) > 255 {
-		joined = joined[:255]
+	if runes := []rune(joined); len(runes) > 255 {
+		joined = string(runes[:255])
 	}
 	return joined
 }

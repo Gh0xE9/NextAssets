@@ -111,13 +111,20 @@ func ParseDocuments(text string) ([]Template, []string) {
 			errs = append(errs, fmt.Sprintf("document #%d (%s) has an unknown severity %q; skipped", len(out)+1, pt.ID, pt.Info.Severity))
 			continue
 		}
+		clip := func(s string, max int) string {
+			r := []rune(strings.TrimSpace(s))
+			if len(r) > max {
+				return string(r[:max])
+			}
+			return string(r)
+		}
 		sum := sha256.Sum256([]byte(chunk))
 		out = append(out, Template{
-			TemplateID: strings.TrimSpace(pt.ID),
-			Name:       strings.TrimSpace(pt.Info.Name),
-			Author:     strings.TrimSpace(pt.Info.Author),
+			TemplateID: clip(pt.ID, 200),
+			Name:       clip(pt.Info.Name, 200),
+			Author:     clip(pt.Info.Author, 200),
 			Severity:   sev,
-			Tags:       strings.Join(pt.Info.Tags, ","),
+			Tags:       clip(strings.Join(pt.Info.Tags, ","), 255),
 			Raw:        chunk,
 			SHA256:     hex.EncodeToString(sum[:]),
 			Enabled:    true,
@@ -151,8 +158,8 @@ func splitDocs(text string) []string {
 func List(db *gorm.DB, q, severity string, enabled *bool) ([]Template, error) {
 	query := db.Model(&Template{})
 	if s := strings.TrimSpace(q); s != "" {
-		like := "%" + s + "%"
-		query = query.Where("template_id LIKE ? OR name LIKE ? OR tags LIKE ? OR author LIKE ?", like, like, like, like)
+		like := "%" + strings.ToLower(s) + "%"
+		query = query.Where("LOWER(template_id) LIKE ? OR LOWER(name) LIKE ? OR LOWER(tags) LIKE ? OR LOWER(author) LIKE ?", like, like, like, like)
 	}
 	if strings.TrimSpace(severity) != "" {
 		query = query.Where("severity = ?", strings.TrimSpace(severity))

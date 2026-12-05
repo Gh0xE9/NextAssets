@@ -45,7 +45,9 @@ func RecordImportedAssets(db *gorm.DB, name string, projectID *uint, source stri
 		Progress:  100,
 		StartedAt: &now,
 	}
-	_ = db.Create(&task).Error
+	if err := db.Create(&task).Error; err != nil {
+		return 0, 0, 0, 0, fmt.Errorf("failed to create import task: %w", err)
+	}
 
 	created, dup = 0, 0
 	for _, it := range items {

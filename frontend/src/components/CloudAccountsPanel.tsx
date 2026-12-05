@@ -24,6 +24,7 @@ import {
   updateCloudAccount,
 } from "../api/dist";
 import { $t } from "../i18n";
+import { usePerm } from "../hooks/usePerm";
 
 const { Text } = Typography;
 
@@ -52,6 +53,7 @@ type Props = {
 };
 
 function CloudAccountsPanel({ provider, onChange }: Props) {
+  const perm = usePerm();
   const [accounts, setAccounts] = useState<CloudAccount[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -77,49 +79,62 @@ function CloudAccountsPanel({ provider, onChange }: Props) {
   }, [load]);
 
   const openNew = () => {
-    form.resetFields();
-    form.setFieldsValue({
-      provider,
-      region: provider === "aws" ? "us-east-1" : "ap-guangzhou",
-    });
     setEditing("new");
   };
 
   const openEdit = (a: CloudAccount) => {
-    form.setFieldsValue({
-      provider: a.provider,
-      name: a.name,
-      secret_id: "",
-      secret_key: "",
-      region: a.region,
-      regions: a.regions,
-      instance_type: a.instance_type,
-      image_id: a.image_id,
-      vpc_id: a.vpc_id,
-      subnet_id: a.subnet_id,
-      security_group_id: a.security_group_id,
-      endpoint: a.endpoint,
-      remark: a.remark,
-    });
     setEditing(a);
   };
 
+  useEffect(() => {
+    if (editing === null) return;
+    if (editing === "new") {
+      form.resetFields();
+      form.setFieldsValue({
+        provider,
+        region: provider === "aws" ? "us-east-1" : "ap-guangzhou",
+      });
+    } else {
+      form.setFieldsValue({
+        provider: editing.provider,
+        name: editing.name,
+        secret_id: "",
+        secret_key: "",
+        region: editing.region,
+        regions: editing.regions,
+        instance_type: editing.instance_type,
+        image_id: editing.image_id,
+        vpc_id: editing.vpc_id,
+        subnet_id: editing.subnet_id,
+        security_group_id: editing.security_group_id,
+        endpoint: editing.endpoint,
+        remark: editing.remark,
+      });
+    }
+  }, [editing, form, provider]);
+
   const submit = async () => {
-    const values = await form.validateFields();
+    let values: any;
+    try {
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
+    const base = editing !== "new" && editing !== null ? editing : undefined;
     const payload: CloudAccountInput = {
       provider,
       name: values.name,
       secret_id: values.secret_id,
       secret_key: values.secret_key,
-      region: values.region,
-      regions: values.regions,
-      instance_type: values.instance_type,
-      image_id: values.image_id,
-      vpc_id: values.vpc_id,
-      subnet_id: values.subnet_id,
-      security_group_id: values.security_group_id,
-      endpoint: values.endpoint,
-      remark: values.remark,
+      region: values.region ?? base?.region,
+      regions: values.regions ?? base?.regions,
+      instance_type: values.instance_type ?? base?.instance_type,
+      image_id: values.image_id ?? base?.image_id,
+      vpc_id: values.vpc_id ?? base?.vpc_id,
+      subnet_id: values.subnet_id ?? base?.subnet_id,
+      security_group_id: values.security_group_id ?? base?.security_group_id,
+      endpoint: values.endpoint ?? base?.endpoint,
+      remark: values.remark ?? base?.remark,
     };
     try {
       setSaving(true);
@@ -162,14 +177,15 @@ function CloudAccountsPanel({ provider, onChange }: Props) {
       title: $t("操作"),
       key: "actions",
       width: 120,
-      render: (_, r) => (
-        <Space>
-          <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openEdit(r)} />
-          <Popconfirm title={$t("确定删除账号 {0}?", r.name)} okText={$t("删除")} okButtonProps={{ danger: true }} cancelText={$t("取消")} onConfirm={() => void remove(r)}>
-            <Button type="text" size="small" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </Space>
-      ),
+      render: (_, r) =>
+        perm.canManageSettings ? (
+          <Space>
+            <Button type="text" size="small" icon={<EditOutlined />} onClick={() => openEdit(r)} />
+            <Popconfirm title={$t("确定删除账号 {0}?", r.name)} okText={$t("删除")} okButtonProps={{ danger: true }} cancelText={$t("取消")} onConfirm={() => void remove(r)}>
+              <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+            </Popconfirm>
+          </Space>
+        ) : null,
     },
   ];
 
@@ -177,12 +193,14 @@ function CloudAccountsPanel({ provider, onChange }: Props) {
   const secretSet = editing !== "new" && editing !== null && Boolean(editing.secret_id || editing.has_secret_key);
 
   return (
-    <Space direction="vertical" style={{ width: "100%" }} size={12}>
+    <Space orientation="vertical" style={{ width: "100%" }} size={12}>
       <div className="toolbar-row">
         <Text strong>{isAWS ? $t("AWS 账号") : $t("腾讯云账号")}</Text>
-        <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>
-          {$t("添加账号")}
-        </Button>
+        {perm.canManageSettings && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={openNew}>
+            {$t("添加账号")}
+          </Button>
+        )}
       </div>
       <Table
         dataSource={accounts}
@@ -204,7 +222,7 @@ function CloudAccountsPanel({ provider, onChange }: Props) {
         destroyOnHidden
         width="min(640px, calc(100vw - 32px))"
       >
-        <Form form={form} layout="vertical" preserve={false}>
+        <Form form={form} layout="vertical" preserve>
           <Form.Item name="name" label={$t("账号名称")} rules={[{ required: true, whitespace: true, message: $t("请输入账号名称") }, { max: 100, message: $t("不超过 100 个字符") }]}>
             <Input placeholder={isAWS ? $t("例如:AWS 生产账号") : $t("例如:腾讯云生产账号")} maxLength={100} />
           </Form.Item>
@@ -242,6 +260,7 @@ function CloudAccountsPanel({ provider, onChange }: Props) {
             ghost
             items={[{
               key: "advanced",
+              forceRender: true,
               label: $t("高级选项(可选)"),
               children: (
                 <>

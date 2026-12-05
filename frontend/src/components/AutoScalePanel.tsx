@@ -28,7 +28,10 @@ import {
   SaveOutlined,
 } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
+import customParseFormat from "dayjs/plugin/customParseFormat";
 import { reportError } from "../api/client";
+
+dayjs.extend(customParseFormat);
 import { type CloudAccount, type CloudHostRule, listCloudAccounts, listCloudHostRules } from "../api/dist";
 import {
   type AutoscaleDryRun,
@@ -115,19 +118,19 @@ function PlanSummary({ plan, listError }: { plan: AutoscaleDryRun["plan"]; listE
         <Descriptions.Item label={$t("目标节点数")}>{plan.desired}</Descriptions.Item>
         <Descriptions.Item label={$t("排队任务")}>{plan.queued_tasks}</Descriptions.Item>
       </Descriptions>
-      {listError && <Alert type="warning" showIcon message={$t("读取云主机列表失败: {0}", $td(listError))} />}
+      {listError && <Alert type="warning" showIcon title={$t("读取云主机列表失败: {0}", $td(listError))} />}
       {nothing ? (
-        <Alert type="success" showIcon message={$t("当前无需操作")} />
+        <Alert type="success" showIcon title={$t("当前无需操作")} />
       ) : (
         <Flex vertical gap={8}>
           {plan.scale_up > 0 && (
-            <Alert type="info" showIcon message={$t("将新开 {0} 台节点", plan.scale_up)} description={plan.scale_up_reason ? $td(plan.scale_up_reason) : undefined} />
+            <Alert type="info" showIcon title={$t("将新开 {0} 台节点", plan.scale_up)} description={plan.scale_up_reason ? $td(plan.scale_up_reason) : undefined} />
           )}
           {plan.lost.map((n) => (
-            <Alert key={`l${n.node_id}`} type="warning" showIcon message={$t("节点 {0} 失联,未完成任务将重新排队", n.name || n.node_id)} description={$td(n.reason)} />
+            <Alert key={`l${n.node_id}`} type="warning" showIcon title={$t("节点 {0} 失联,未完成任务将重新排队", n.name || n.node_id)} description={$td(n.reason)} />
           ))}
           {plan.terminate.map((n) => (
-            <Alert key={`t${n.node_id}`} type="error" showIcon message={$t("将销毁实例 {0}", n.instance_id)} description={$td(n.reason)} />
+            <Alert key={`t${n.node_id}`} type="error" showIcon title={$t("将销毁实例 {0}", n.instance_id)} description={$td(n.reason)} />
           ))}
         </Flex>
       )}
@@ -325,12 +328,12 @@ export default function AutoScalePanel() {
 
   return (
     <Flex vertical gap={16} className="autoscale-panel">
-      {status?.test_mode && <Alert type="info" showIcon message={$t("测试模式: 当前使用模拟云,不会创建真实云主机")} />}
+      {status?.test_mode && <Alert type="info" showIcon title={$t("测试模式: 当前使用模拟云,不会创建真实云主机")} />}
       {policy?.last_error && (
         <Alert
           type="error"
           showIcon
-          message={$t("最近一次伸缩失败")}
+          title={$t("最近一次伸缩失败")}
           description={
             <Flex vertical gap={2}>
               <span>{$td(policy.last_error)}</span>
@@ -435,7 +438,7 @@ export default function AutoScalePanel() {
                       }),
                     ]}
                   >
-                    <InputNumber min={0} max={20} precision={0} style={{ width: "100%" }} addonAfter={$t("台")} />
+                    <InputNumber min={0} max={20} precision={0} style={{ width: "100%" }} suffix={$t("台")} />
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={8}>
@@ -450,19 +453,19 @@ export default function AutoScalePanel() {
                       }),
                     ]}
                   >
-                    <InputNumber min={1} max={20} precision={0} style={{ width: "100%" }} addonAfter={$t("台")} />
+                    <InputNumber min={1} max={20} precision={0} style={{ width: "100%" }} suffix={$t("台")} />
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={8}>
                   <Form.Item name="max_instances" label={$t("实例上限")} tooltip={$t("策略最多同时持有的云主机数量,防止意外产生费用")} rules={[{ required: true, message: $t("请输入数量") }]}>
-                    <InputNumber min={1} max={20} precision={0} style={{ width: "100%" }} addonAfter={$t("台")} />
+                    <InputNumber min={1} max={20} precision={0} style={{ width: "100%" }} suffix={$t("台")} />
                   </Form.Item>
                 </Col>
               </Row>
               <Row gutter={16} align="bottom">
                 <Col xs={24} sm={8}>
                   <Form.Item name="scale_up_cooldown_min" label={$t("扩容冷却")} tooltip={$t("两次自动开机之间至少间隔的时间;失败后会按指数退避延长")} rules={[{ required: true, message: $t("请输入时间") }]}>
-                    <InputNumber min={1} max={1440} precision={0} style={{ width: "100%" }} addonAfter={$t("分钟")} />
+                    <InputNumber min={1} max={1440} precision={0} style={{ width: "100%" }} suffix={$t("分钟")} />
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={8}>
@@ -472,7 +475,7 @@ export default function AutoScalePanel() {
                 </Col>
                 <Col xs={24} sm={8}>
                   <Form.Item name="idle_timeout_min" label={$t("空闲超时")} tooltip={$t("策略创建的节点空闲超过该时间且高于最少节点时销毁")} rules={[{ required: true, message: $t("请输入时间") }]}>
-                    <InputNumber min={5} max={1440} precision={0} style={{ width: "100%" }} addonAfter={$t("分钟")} disabled={!scaleDown} />
+                    <InputNumber min={5} max={1440} precision={0} style={{ width: "100%" }} suffix={$t("分钟")} disabled={!scaleDown} />
                   </Form.Item>
                 </Col>
               </Row>
@@ -499,7 +502,7 @@ export default function AutoScalePanel() {
                 <div className="autoscale-metrics">
                   <Metric label={$t("在线节点")} value={plan.online} color="#15803d" hint={$t("在线的云节点(含手动下发)")} />
                   <Metric label={$t("启动中")} value={plan.booting} />
-                  <Metric label={$t("策略托管")} value={`${plan.managed_live}/${policy?.max_instances ?? "-"}`} color="#0f172a" />
+                  <Metric label={$t("策略托管")} value={`${plan.managed_live}/${policy?.max_instances ?? "-"}`} />
                   <Metric label={$t("排队任务")} value={plan.queued_tasks} hint={$t("已中断或等待重试的任务,新节点上线后自动接续")} />
                 </div>
                 <Descriptions size="small" column={1} colon={false} className="autoscale-desc">
@@ -555,7 +558,7 @@ export default function AutoScalePanel() {
         {dryRun && (
           <Flex vertical gap={12}>
             <Text type="secondary">{$t("按已保存的策略计算,不会创建或销毁任何实例。")}</Text>
-            {!dryRun.policy.enabled && <Alert type="warning" showIcon message={$t("策略未启用,以下仅为启用后的预计操作")} />}
+            {!dryRun.policy.enabled && <Alert type="warning" showIcon title={$t("策略未启用,以下仅为启用后的预计操作")} />}
             <PlanSummary plan={dryRun.plan} listError={dryRun.list_error} />
           </Flex>
         )}

@@ -180,6 +180,11 @@ func Tokenize(input string) ([]Token, error) {
 			}
 		}
 		
+		if i+1 < len(runes) && runes[i] == '=' && runes[i+1] == '=' {
+			tokens = append(tokens, Token{TokenEq, "=="})
+			i += 2
+			continue
+		}
 		if ch == '=' {
 			tokens = append(tokens, Token{TokenEq, "="})
 			i++
@@ -206,20 +211,24 @@ func Tokenize(input string) ([]Token, error) {
 			continue
 		}
 		
+		isWordChar := func(r rune) bool {
+			return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '.'
+		}
 		if i+1 < len(runes) && (runes[i] == 'I' || runes[i] == 'i') && (runes[i+1] == 'N' || runes[i+1] == 'n') {
 			j := i + 2
-			if j < len(runes) && unicode.IsLetter(runes[j]) {
-				
-			} else {
+			if j >= len(runes) || !isWordChar(runes[j]) {
 				tokens = append(tokens, Token{TokenIn, "IN"})
 				i += 2
 				continue
 			}
 		}
-		if i+5 < len(runes) && (string(runes[i:i+6]) == "NOT IN" || string(runes[i:i+6]) == "not in") {
-			tokens = append(tokens, Token{TokenNotIn, "NOT IN"})
-			i += 6
-			continue
+		if i+5 < len(runes) && strings.EqualFold(string(runes[i:i+6]), "NOT IN") {
+			j := i + 6
+			if j >= len(runes) || !isWordChar(runes[j]) {
+				tokens = append(tokens, Token{TokenNotIn, "NOT IN"})
+				i += 6
+				continue
+			}
 		}
 		
 		if ch == '"' {

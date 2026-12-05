@@ -14,12 +14,14 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
   message,
 } from "antd";
 import {
+  ArrowLeftOutlined,
   CopyOutlined,
   DeleteOutlined,
   AimOutlined,
@@ -34,7 +36,9 @@ import {
   ReloadOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetBrief, assetFirstSeen, countryLabel, isIntranetCountry, isUnknownCountry} from "../api/dist";
+import { type DistProject, type DistVuln, type ProjectStats, taskTargets, assetFirstSeen, countryLabel, isIntranetCountry, isUnknownCountry} from "../api/dist";
+import PageHeader from "../components/PageHeader";
+import { usePerm } from "../hooks/usePerm";
 import TaskCreateModal, { TASK_CREATED_EVENT } from "../components/TaskCreateModal";
 import StatChips from "../components/StatChips";
 import ProjectMonitorPanel from "../components/ProjectMonitor";
@@ -169,6 +173,7 @@ function SourceTasksTags({ tasks }: { tasks?: SourceTaskRef[] }) {
 function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  const perm = usePerm();
   const [currentProjectId, selectCurrentProject] = useCurrentProject();
 
   const [project, setProject] = useState<DistProject | null>(null);
@@ -193,16 +198,16 @@ function ProjectDetailPage() {
   const [editSaving, setEditSaving] = useState(false);
   const [editForm] = Form.useForm();
 
-  const loadMeta = useCallback(async () => {
+  const loadMeta = useCallback(async (silent = false) => {
     if (projectId == null) return;
-    setStatsLoading(true);
+    if (!silent) setStatsLoading(true);
     try {
       const s = await projectStats(projectId);
       setStats(s);
     } catch (err) {
-      console.error($t("加载项目统计失败"), err);
+      if (!silent) console.error($t("加载项目统计失败"), err);
     } finally {
-      setStatsLoading(false);
+      if (!silent) setStatsLoading(false);
     }
   }, [projectId]);
 
@@ -234,63 +239,67 @@ function ProjectDetailPage() {
     [projectId],
   );
 
-  const loadAssets = useCallback(async () => {
+  const loadAssets = useCallback(async (silent = false) => {
     if (projectId == null) return;
-    setAssetsLoading(true);
+    if (!silent) setAssetsLoading(true);
     try {
       const list = await projectAssets(projectId);
       setAssets(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error($t("加载资产失败"), err);
+      if (!silent) console.error($t("加载资产失败"), err);
     } finally {
-      setAssetsLoading(false);
+      if (!silent) setAssetsLoading(false);
     }
   }, [projectId]);
 
-  const loadVulns = useCallback(async () => {
+  const loadVulns = useCallback(async (silent = false) => {
     if (projectId == null) return;
-    setVulnsLoading(true);
+    if (!silent) setVulnsLoading(true);
     try {
       const list = await projectVulns(projectId);
       setVulns(Array.isArray(list) ? list : []);
     } catch (err) {
-      console.error($t("加载漏洞失败"), err);
+      if (!silent) console.error($t("加载漏洞失败"), err);
     } finally {
-      setVulnsLoading(false);
+      if (!silent) setVulnsLoading(false);
     }
   }, [projectId]);
 
   useEffect(() => {
-    loadProjectInfo();
-    loadMeta();
-    loadTasks();
-    loadAssets();
-    loadVulns();
+    void loadProjectInfo();
+    void loadMeta();
+    void loadTasks();
+    void loadAssets();
+    void loadVulns();
   }, [loadProjectInfo, loadMeta, loadTasks, loadAssets, loadVulns]);
 
   useEffect(() => {
     const handler = () => {
-      loadTasks(true);
-      loadMeta();
-      loadAssets();
-      loadVulns();
+      void loadTasks(true);
+      void loadMeta(true);
+      void loadAssets(true);
+      void loadVulns(true);
     };
     window.addEventListener(TASK_CREATED_EVENT, handler);
     return () => window.removeEventListener(TASK_CREATED_EVENT, handler);
   }, [loadTasks, loadMeta, loadAssets, loadVulns]);
 
-  
   const hasActive = tasks.some((t) => ACTIVE_TASK_STATUS.includes(t.status ?? ""));
   useEffect(() => {
     if (!hasActive) return;
     const timer = setInterval(() => {
-      loadTasks(true);
-      loadAssets();
-      loadVulns();
-      loadMeta();
+      void loadTasks(true);
+      void loadAssets(true);
+      void loadVulns(true);
+      void loadMeta(true);
     }, 5000);
     return () => clearInterval(timer);
   }, [hasActive, loadTasks, loadAssets, loadVulns, loadMeta]);
+
+  useEffect(() => {
+    if (!editOpen) return;
+    editForm.setFieldsValue({ name: project?.name ?? "", description: project?.description ?? "" });
+  }, [editOpen, project, editForm]);
 
   const handleEditSave = async () => {
     if (projectId == null) return;
@@ -313,6 +322,9 @@ function ProjectDetailPage() {
     if (projectId == null) return;
     try {
       await deleteProjectV1(projectId);
+      if (currentProjectId === Number(projectId)) {
+        setCurrentProjectId(null);
+      }
       message.success($t("项目已删除"));
       navigate("/projects");
     } catch (err) {
@@ -337,14 +349,8 @@ function ProjectDetailPage() {
   };
 
   const openEdit = () => {
-    editForm.setFieldsValue({ name: project?.name, description: project?.description ?? "" });
     setEditOpen(true);
   };
-
-  function getErrMsg(err: unknown): string {
-    const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
-    return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败");
-  }
 
   const filteredTasks = useMemo(
     () =>
@@ -389,16 +395,20 @@ function ProjectDetailPage() {
       })
       .map((t) => t.id);
     if (!ids.length) return;
-    const { data } = await batchScanTasks({ action, ids });
-    const ok = data.ok ?? 0;
-    const fail = data.failed ?? 0;
-    if (action === "delete") {
-      if (fail === 0) message.success($t("已删除 {0} 个任务", ok));
-      else message.warning($t("已删除 {0} 个任务,{1} 个失败", ok, fail));
-    } else if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
-    else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
-    taskSel.clear();
-    void loadTasks(true);
+    try {
+      const { data } = await batchScanTasks({ action, ids });
+      const ok = data.ok ?? 0;
+      const fail = data.failed ?? 0;
+      if (action === "delete") {
+        if (fail === 0) message.success($t("已删除 {0} 个任务", ok));
+        else message.warning($t("已删除 {0} 个任务,{1} 个失败", ok, fail));
+      } else if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
+      else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
+      taskSel.clear();
+      void loadTasks(true);
+    } catch (err) {
+      reportError(err, $t("操作失败"));
+    }
   };
 
   const taskColumns = [
@@ -578,233 +588,232 @@ function ProjectDetailPage() {
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar" style={{ alignItems: "flex-start" }}>
-        <div style={{ minWidth: 0 }}>
-          <Space align="center" size={8} wrap>
-            <Button type="link" style={{ paddingLeft: 0 }} onClick={() => navigate("/projects")}>
+      <PageHeader
+        icon={<FolderOpenOutlined />}
+        title={project?.name ?? $t("项目 #{0}", projectId)}
+        subtitle={project?.description || $t("暂无项目描述")}
+        extra={
+          <Space wrap>
+            <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/projects")}>
               {$t("项目列表")}
             </Button>
-            <Text type="secondary">/</Text>
-            <FolderOpenOutlined style={{ fontSize: 20, color: "#64748b" }} />
-            <span style={{ fontSize: 20, fontWeight: 600 }}>{project?.name ?? $t("项目 #{0}", projectId)}</span>
+            <Button
+              icon={<AimOutlined />}
+              disabled={currentProjectId === Number(projectId)}
+              onClick={() => {
+                selectCurrentProject(Number(projectId));
+                message.success($t("已设为当前项目"));
+              }}
+            >
+              {currentProjectId === Number(projectId) ? $t("当前项目") : $t("设为当前项目")}
+            </Button>
+            {projectId != null && <ReportExportButton scope="project" id={projectId} />}
+            {perm.canWrite && (
+              <>
+                <Button icon={<EditOutlined />} onClick={openEdit}>{$t("编辑")}</Button>
+                <Button
+                  danger
+                  icon={<DeleteOutlined />}
+                  onClick={() =>
+                    Modal.confirm({
+                      title: $t("确认删除该项目？"),
+                      content: $t("项目及其扫描数据删除后将无法找回，此操作不可恢复。"),
+                      okText: $t("删除"),
+                      okType: "danger",
+                      cancelText: $t("取消"),
+                      onOk: handleDeleteProject,
+                    })
+                  }
+                >
+                  {$t("删除")}
+                </Button>
+              </>
+            )}
           </Space>
-          <div style={{ marginTop: 4 }}>
-            <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-              {project?.description || $t("暂无项目描述")}
-            </Paragraph>
-          </div>
-        </div>
-        <Space wrap>
-          <Button
-            icon={<AimOutlined />}
-            disabled={currentProjectId === Number(projectId)}
-            onClick={() => {
-              selectCurrentProject(Number(projectId));
-              message.success($t("已设为当前项目"));
-            }}
-          >
-            {currentProjectId === Number(projectId) ? $t("当前项目") : $t("设为当前项目")}
-          </Button>
-          {projectId != null && <ReportExportButton scope="project" id={projectId} />}
-          <Button icon={<EditOutlined />} onClick={openEdit}>{$t("编辑")}</Button>
-          <Button
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() =>
-              Modal.confirm({
-                title: $t("确认删除该项目？"),
-                content: $t("项目及其扫描数据删除后将无法找回，此操作不可恢复。"),
-                okText: $t("删除"),
-                okType: "danger",
-                cancelText: $t("取消"),
-                onOk: handleDeleteProject,
-              })
-            }
-          >
-            {$t("删除")}
-          </Button>
-        </Space>
-      </div>
+        }
+      />
 
-      {}
       <StatChips items={statItems} loading={statsLoading} />
 
-      {}
       <Card variant="outlined" className="page-fill-card">
-        <div
-          style={{
-            marginBottom: 16,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            width: "100%",
-            flexWrap: "wrap",
-            gap: 12,
-          }}
-        >
-          <Space wrap size={4}>
-            {[
-              { key: "tasks", label: $t("任务列表（{0}）", tasks.length) },
-              { key: "assets", label: $t("资产（{0}）", stats?.assets ?? assets.length) },
-              { key: "vulns", label: $t("漏洞（{0}）", stats?.vulns ?? vulns.length) },
-              { key: "monitor", label: $t("监控与变更") },
-            ].map((item) => (
-              <Button
-                key={item.key}
-                type={tab === item.key ? "primary" : "text"}
-                size="small"
-                onClick={() => setTab(item.key)}
-              >
-                {item.label}
-              </Button>
-            ))}
-          </Space>
-          {tab === "tasks" && (
-            <Space wrap>
-              <Select
-                mode="multiple"
-                allowClear
-                maxTagCount="responsive"
-                value={filterStatus}
-                onChange={(v) => setFilterStatus(v)}
-                style={{ minWidth: 180 }}
-                placeholder={$t("全部状态")}
-                options={Object.entries(STATUS_MAP).map(([k, v]) => ({ value: k, label: v.label }))}
-              />
-              <Input.Search
-                allowClear
-                placeholder={$t("按名称搜索任务")}
-                style={{ width: 220, maxWidth: "100%" }}
-                onChange={(e) => setTaskSearch(e.target.value)}
-              />
-              <Button icon={<ReloadOutlined />} onClick={() => loadTasks()} loading={tasksLoading}>{$t("刷新")}</Button>
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>{$t("创建任务")}</Button>
-            </Space>
-          )}
-          {tab === "assets" && (
-            <Space wrap>
-              <Input.Search
-                allowClear
-                placeholder={$t("搜索 IP / 域名")}
-                style={{ width: 220, maxWidth: "100%" }}
-                onChange={(e) => setAssetSearch(e.target.value)}
-              />
-              <Button icon={<CopyOutlined />} onClick={handleCopyIps}>{$t("批量复制 IP")}</Button>
-              <Button icon={<ReloadOutlined />} onClick={loadAssets} loading={assetsLoading}>{$t("刷新")}</Button>
-              <ColumnPickerButton
-                columns={PROJECT_ASSET_PICKABLE}
-                visible={assetPicker.visible}
-                onChange={assetPicker.setVisible}
-                onReset={assetPicker.reset}
-              />
-            </Space>
-          )}
-          {tab === "vulns" && (
-            <Button icon={<ReloadOutlined />} onClick={loadVulns} loading={vulnsLoading}>{$t("刷新")}</Button>
-          )}
-        </div>
-
-        {tab === "tasks" && (
-          <>
-          <SelectionBar count={taskSel.selected.length} onClear={taskSel.clear}>
-            <Button size="small" icon={<PauseOutlined />} disabled={!selectedTasks.some((t) => PAUSABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("pause")}>{$t("暂停")}</Button>
-            <Button size="small" icon={<CaretRightOutlined />} disabled={!selectedTasks.some((t) => RESUMABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("resume")}>{$t("恢复")}</Button>
-            <Button size="small" icon={<RedoOutlined />} disabled={!selectedTasks.some((t) => (t.status ?? "") === "failed")} onClick={() => void runTaskBatch("retry")}>{$t("重试")}</Button>
-            <Button size="small" danger icon={<StopOutlined />} disabled={!selectedTasks.some((t) => CANCELLABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("cancel")}>{$t("取消")}</Button>
-            <Button
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() =>
-                confirmDeleteTasks({
-                  count: selectedTasks.length,
-                  hasActive: selectedTasks.some((t) => taskIsActive(t.status)),
-                  onOk: () => runTaskBatch("delete"),
-                })
-              }
-            >
-              {$t("删除")}
-            </Button>
-          </SelectionBar>
-          <Table
-            rowSelection={taskSel.rowSelection}
-            dataSource={filteredTasks}
-            columns={taskColumns}
-            rowKey={taskKey}
-            loading={tasksLoading}
-            tableLayout="fixed"
-            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 个任务", total) }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无任务，点击右上角「创建任务」下发扫描")} /> }}
-            scroll={{ x: 1100 }}
-          />
-          </>
-        )}
-        {tab === "assets" && (
-          <>
-          <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
-            <Button size="small" icon={<CopyOutlined />} onClick={() => {
-              const ips = Array.from(new Set(selectedAssetRows.map((a) => a.ip).filter((v): v is string => !!v)));
-              if (!ips.length) { message.warning($t("暂无可复制的 IP")); return; }
-              navigator.clipboard.writeText(ips.join("\n")).then(() => message.success($t("已复制 {0} 个 IP", ips.length))).catch((err) => reportError(err, $t("复制失败，请检查浏览器权限")));
-            }}>{$t("复制 IP")}</Button>
-            <Button size="small" onClick={() => {
-              downloadCSV("assets.csv", ["ID", "IP", $t("域名"), $t("国家")], selectedAssetRows.map((a) => [a.id, a.ip, a.domain, a.country]));
-            }}>{$t("导出选中")}</Button>
-            <Button size="small" danger icon={<DeleteOutlined />} disabled={!selectedAssetIds.length} onClick={() => {
-              Modal.confirm({
-                title: $t("确认删除选中的 {0} 个资产?", selectedAssetIds.length),
-                content: $t("此操作不可恢复"),
-                okText: $t("删除"), okType: "danger", cancelText: $t("取消"),
-                onOk: async () => {
-                  const { data } = await batchAssets({ action: "delete", ids: selectedAssetIds });
-                  message.success($t("已删除 {0} 个资产", data.ok ?? selectedAssetIds.length));
-                  assetSel.clear();
-                  loadAssets();
-                },
-              });
-            }}>{$t("删除")}</Button>
-          </SelectionBar>
-          <Table
-            rowSelection={assetSel.rowSelection}
-            dataSource={filteredAssets}
-            columns={pickColumns(assetColumns, PROJECT_ASSET_PICKABLE, assetPicker.visible)}
-            className="compact-table"
-            rowKey={assetRowKey}
-            loading={assetsLoading}
-            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无资产，请先下发扫描任务")} /> }}
-            scroll={{ x: "max-content" }}
-            onRow={(r) => ({
-              onClick: () => {
-                if (r.id != null) navigate(`/assets/${r.id}`);
-              },
-              style: r.id != null ? { cursor: "pointer" } : undefined,
-            })}
-          />
-          </>
-        )}
-        {tab === "monitor" && projectId != null && <ProjectMonitorPanel projectId={projectId} />}
-        {tab === "vulns" && (
-          <Table
-            dataSource={vulns}
-            columns={vulnColumns}
-            rowKey={(r, i) => String(r.id ?? i)}
-            loading={vulnsLoading}
-            pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条漏洞", total) }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂未发现漏洞")} /> }}
-            scroll={{ x: "max-content" }}
-          />
-        )}
+        <Tabs
+          activeKey={tab}
+          onChange={setTab}
+          items={[
+            {
+              key: "tasks",
+              label: $t("任务列表（{0}）", tasks.length),
+              children: (
+                <>
+                  <div className="toolbar-row" style={{ marginBottom: 12 }}>
+                    <Space wrap>
+                      <Select
+                        mode="multiple"
+                        allowClear
+                        maxTagCount="responsive"
+                        value={filterStatus}
+                        onChange={(v) => setFilterStatus(v)}
+                        style={{ minWidth: 180 }}
+                        placeholder={$t("全部状态")}
+                        options={Object.entries(STATUS_MAP).map(([k, v]) => ({ value: k, label: v.label }))}
+                      />
+                      <Input.Search
+                        allowClear
+                        placeholder={$t("按名称搜索任务")}
+                        style={{ width: 220, maxWidth: "100%" }}
+                        onChange={(e) => setTaskSearch(e.target.value)}
+                      />
+                    </Space>
+                    <Space wrap>
+                      <Button icon={<ReloadOutlined />} onClick={() => void loadTasks()} loading={tasksLoading}>{$t("刷新")}</Button>
+                      {perm.canWrite && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>{$t("创建任务")}</Button>
+                      )}
+                    </Space>
+                  </div>
+                  {perm.canWrite && (
+                    <SelectionBar count={taskSel.selected.length} onClear={taskSel.clear}>
+                      <Button size="small" icon={<PauseOutlined />} disabled={!selectedTasks.some((t) => PAUSABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("pause")}>{$t("暂停")}</Button>
+                      <Button size="small" icon={<CaretRightOutlined />} disabled={!selectedTasks.some((t) => RESUMABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("resume")}>{$t("恢复")}</Button>
+                      <Button size="small" icon={<RedoOutlined />} disabled={!selectedTasks.some((t) => (t.status ?? "") === "failed")} onClick={() => void runTaskBatch("retry")}>{$t("重试")}</Button>
+                      <Button size="small" danger icon={<StopOutlined />} disabled={!selectedTasks.some((t) => CANCELLABLE.includes(t.status ?? ""))} onClick={() => void runTaskBatch("cancel")}>{$t("取消")}</Button>
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        onClick={() =>
+                          confirmDeleteTasks({
+                            count: selectedTasks.length,
+                            hasActive: selectedTasks.some((t) => taskIsActive(t.status)),
+                            onOk: () => runTaskBatch("delete"),
+                          })
+                        }
+                      >
+                        {$t("删除")}
+                      </Button>
+                    </SelectionBar>
+                  )}
+                  <Table
+                    rowSelection={perm.canWrite ? taskSel.rowSelection : undefined}
+                    dataSource={filteredTasks}
+                    columns={taskColumns}
+                    rowKey={taskKey}
+                    loading={tasksLoading}
+                    tableLayout="fixed"
+                    pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 个任务", total) }}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无任务，点击右上角「创建任务」下发扫描")} /> }}
+                    scroll={{ x: 1100 }}
+                  />
+                </>
+              ),
+            },
+            {
+              key: "assets",
+              label: $t("资产（{0}）", stats?.assets ?? assets.length),
+              children: (
+                <>
+                  <div className="toolbar-row" style={{ marginBottom: 12 }}>
+                    <Input.Search
+                      allowClear
+                      placeholder={$t("搜索 IP / 域名")}
+                      style={{ width: 240, maxWidth: "100%" }}
+                      onChange={(e) => setAssetSearch(e.target.value)}
+                    />
+                    <Space wrap>
+                      <Button icon={<CopyOutlined />} onClick={handleCopyIps}>{$t("批量复制 IP")}</Button>
+                      <Button icon={<ReloadOutlined />} onClick={() => void loadAssets()} loading={assetsLoading}>{$t("刷新")}</Button>
+                      <ColumnPickerButton
+                        columns={PROJECT_ASSET_PICKABLE}
+                        visible={assetPicker.visible}
+                        onChange={assetPicker.setVisible}
+                        onReset={assetPicker.reset}
+                      />
+                    </Space>
+                  </div>
+                  <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
+                    <Button size="small" icon={<CopyOutlined />} onClick={() => {
+                      const ips = Array.from(new Set(selectedAssetRows.map((a) => a.ip).filter((v): v is string => !!v)));
+                      if (!ips.length) { message.warning($t("暂无可复制的 IP")); return; }
+                      navigator.clipboard.writeText(ips.join("\n")).then(() => message.success($t("已复制 {0} 个 IP", ips.length))).catch((err) => reportError(err, $t("复制失败，请检查浏览器权限")));
+                    }}>{$t("复制 IP")}</Button>
+                    <Button size="small" onClick={() => {
+                      downloadCSV("assets.csv", ["ID", "IP", $t("域名"), $t("国家")], selectedAssetRows.map((a) => [a.id, a.ip, a.domain, a.country]));
+                    }}>{$t("导出选中")}</Button>
+                    {perm.canWrite && (
+                      <Button size="small" danger icon={<DeleteOutlined />} disabled={!selectedAssetIds.length} onClick={() => {
+                        Modal.confirm({
+                          title: $t("确认删除选中的 {0} 个资产?", selectedAssetIds.length),
+                          content: $t("此操作不可恢复"),
+                          okText: $t("删除"), okType: "danger", cancelText: $t("取消"),
+                          onOk: async () => {
+                            try {
+                              const { data } = await batchAssets({ action: "delete", ids: selectedAssetIds });
+                              message.success($t("已删除 {0} 个资产", data.ok ?? selectedAssetIds.length));
+                              assetSel.clear();
+                              void loadAssets();
+                            } catch (err) {
+                              reportError(err, $t("删除失败"));
+                            }
+                          },
+                        });
+                      }}>{$t("删除")}</Button>
+                    )}
+                  </SelectionBar>
+                  <Table
+                    rowSelection={assetSel.rowSelection}
+                    dataSource={filteredAssets}
+                    columns={pickColumns(assetColumns, PROJECT_ASSET_PICKABLE, assetPicker.visible)}
+                    className="compact-table"
+                    rowKey={assetRowKey}
+                    loading={assetsLoading}
+                    pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条资产", total) }}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂无资产，请先下发扫描任务")} /> }}
+                    scroll={{ x: "max-content" }}
+                    onRow={(r) => ({
+                      onClick: () => {
+                        if (r.id != null) navigate(`/assets/${r.id}`);
+                      },
+                      style: r.id != null ? { cursor: "pointer" } : undefined,
+                    })}
+                  />
+                </>
+              ),
+            },
+            {
+              key: "vulns",
+              label: $t("漏洞（{0}）", stats?.vulns ?? vulns.length),
+              children: (
+                <>
+                  <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+                    <Button icon={<ReloadOutlined />} onClick={() => void loadVulns()} loading={vulnsLoading}>{$t("刷新")}</Button>
+                  </div>
+                  <Table
+                    dataSource={vulns}
+                    columns={vulnColumns}
+                    rowKey={(r, i) => String(r.id ?? i)}
+                    loading={vulnsLoading}
+                    pagination={{ pageSizeOptions: [10, 20, 50], showSizeChanger: true, showTotal: (total) => $t("共 {0} 条漏洞", total) }}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={$t("暂未发现漏洞")} /> }}
+                    scroll={{ x: "max-content" }}
+                  />
+                </>
+              ),
+            },
+            {
+              key: "monitor",
+              label: $t("监控与变更"),
+              children: projectId != null ? <ProjectMonitorPanel projectId={projectId} /> : null,
+            },
+          ]}
+        />
       </Card>
 
-      {}
       <TaskCreateModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         fixedProjectId={projectId}
       />
 
-      {}
       <Modal
         title={$t("编辑项目")}
         open={editOpen}
@@ -815,7 +824,7 @@ function ProjectDetailPage() {
         okText={$t("保存")}
         cancelText={$t("取消")}
         confirmLoading={editSaving}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={editForm} layout="vertical" style={{ marginTop: 8 }}>
           <Form.Item name="name" label={$t("项目名称")} rules={[{ required: true, message: $t("请输入项目名称") }]}>

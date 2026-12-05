@@ -1,35 +1,29 @@
-import { useEffect, useState } from "react";
 import {
   AlertOutlined,
   BookOutlined,
   GithubOutlined,
   GlobalOutlined,
+  InfoCircleOutlined,
   SafetyCertificateOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import { Card, Col, Divider, Row, Space, Tag, Typography } from "antd";
-
+import PageHeader from "../components/PageHeader";
 import { $t } from "../i18n";
-const { Title, Text, Paragraph } = Typography;
+
+const { Text, Paragraph } = Typography;
+const VERSION = "v0.0.3";
 
 export default function AboutPage() {
-  const [version, setVersion] = useState("v0.0.3");
-
-  useEffect(() => {
-    document.title = $t("关于 — NextAssets");
-  }, []);
-
   return (
-    <div className="page-fill page-fill-scroll about-page-inner" style={{ maxWidth: 1080, margin: "0 auto" }}>
-      <Card
-        className="about-hero"
-        style={{
-          borderRadius: 6,
-          marginBottom: 16,
-          background: "#ffffff",
-        }}
-        styles={{ body: { padding: 24 } }}
-      >
+    <div className="page-stack about-page-inner" style={{ maxWidth: 1080, margin: "0 auto", width: "100%" }}>
+      <PageHeader
+        icon={<InfoCircleOutlined />}
+        title={$t("关于")}
+        subtitle={$t("NextAssets 资产测绘平台 · Gh0xE9 Security Team")}
+      />
+
+      <Card className="about-hero" styles={{ body: { padding: 28 } }}>
         <Row gutter={[24, 24]} align="middle">
           <Col xs={24} md={12} style={{ textAlign: "center" }}>
             <img
@@ -49,31 +43,31 @@ export default function AboutPage() {
         <Divider />
         <div style={{ textAlign: "center" }}>
           <Space size="middle" wrap style={{ justifyContent: "center" }}>
-            <Tag icon={<ThunderboltOutlined />}>
-              {$t("版本")} {version}
+            <Tag color="blue" icon={<ThunderboltOutlined />}>
+              {$t("版本")} {VERSION}
             </Tag>
             <Tag>{$t("Lite 轻量版")}</Tag>
             <Tag>{$t("分布式资产测绘")}</Tag>
-            <Tag>{$t("双引擎扫描")}</Tag>
+            <Tag>NextAssets · fscan · Nuclei</Tag>
           </Space>
         </div>
       </Card>
 
-      <Row gutter={[20, 20]}>
+      <Row gutter={[16, 16]}>
         <Col xs={24} md={12}>
-          <Card title={<Space><GlobalOutlined />{$t("关于 Lite 版本")}</Space>} style={{ borderRadius: 6, height: "100%" }}>
+          <Card title={<Space><GlobalOutlined />{$t("关于 Lite 版本")}</Space>} style={{ height: "100%" }}>
             <Paragraph>
               {$t("你正在使用的是")} <Text strong>{$t("NextAssets Lite(轻量)版本")}</Text>
               {$t("——面向个人研究者与小型团队的")}<strong>{$t("开源版本")}</strong>{$t(",开箱即用:")}
             </Paragraph>
             <ul style={{ paddingLeft: 20, lineHeight: 2 }}>
               <li>{$t("分布式扫描架构(NATS JetStream 任务分发,节点全球可部署)")}</li>
-              <li>{$t("双扫描引擎:自研 NextAssets Scanner + 嵌入式 fscan")}</li>
+              <li>{$t("多引擎协同：自研 NextAssets Scanner + 嵌入式 fscan + Nuclei 模板扫描")}</li>
               <li>{$t("项目 / 任务 / 资产全链路管理,资产跨任务自动去重")}</li>
               <li>{$t("腾讯云与 AWS 弹性扫描节点一键拉起与销毁")}</li>
               <li>{$t("全部配置入库,Web 界面可视化管理")}</li>
             </ul>
-            <Paragraph type="secondary">
+            <Paragraph type="secondary" style={{ marginBottom: 0 }}>
               {$t("企业级能力(多租户、扫描流程编排、报告中心、RBAC 等)仅在全版本提供。")}
             </Paragraph>
           </Card>
@@ -87,13 +81,13 @@ export default function AboutPage() {
                 {$t("法律声明与免责协议")}
               </Space>
             }
-            style={{ borderRadius: 6, height: "100%" }}
+            style={{ height: "100%" }}
           >
-            <AlertOutlined style={{ fontSize: 18, color: "#b45309" }} />
+            <AlertOutlined style={{ fontSize: 18, color: "#d97706" }} />
             <Paragraph strong style={{ marginTop: 8 }}>
               {$t("使用前请务必阅读并理解以下条款:")}
             </Paragraph>
-            <ol style={{ paddingLeft: 20, lineHeight: 2 }}>
+            <ol style={{ paddingLeft: 20, lineHeight: 2, marginBottom: 0 }}>
               <li>
                 {$t("本工具仅限用于")}<strong>{$t("已获得合法授权")}</strong>{$t("的安全测试、资产测绘与安全教育场景;")}
               </li>
@@ -112,11 +106,11 @@ export default function AboutPage() {
         </Col>
 
         <Col xs={24}>
-          <Card title={<Space><BookOutlined />{$t("项目信息")}</Space>} style={{ borderRadius: 12 }}>
+          <Card title={<Space><BookOutlined />{$t("项目信息")}</Space>}>
             <Row gutter={[16, 16]}>
               <Col xs={24} md={8}>
                 <Text type="secondary">{$t("开源地址")}</Text>
-                <div>
+                <div style={{ marginTop: 4 }}>
                   <a href="https://github.com/Gh0xE9/NextAssets" target="_blank" rel="noreferrer">
                     <GithubOutlined /> github.com/Gh0xE9/NextAssets
                   </a>
@@ -124,7 +118,7 @@ export default function AboutPage() {
               </Col>
               <Col xs={24} md={8}>
                 <Text type="secondary">{$t("开源协议")}</Text>
-                <div>
+                <div style={{ marginTop: 4 }}>
                   <Text>MIT License</Text>
                 </div>
               </Col>

@@ -68,8 +68,9 @@ type Runner struct {
 	// Registry returns the RBAC-filtered shared tool registry for a user.
 	Registry func(u *auth.User) []naMCP.ToolEntry
 	// Provider returns the configured model provider.
-	Provider func() (Provider, error)
-	MaxSteps int
+	Provider     func() (Provider, error)
+	MaxSteps     int
+	MaxStepsFunc func() int
 
 	mu    sync.Mutex
 	locks map[string]bool
@@ -371,6 +372,11 @@ func (t *turnCtx) transcript() []Message {
 
 func (t *turnCtx) loop() error {
 	maxSteps := t.r.MaxSteps
+	if t.r.MaxStepsFunc != nil {
+		if n := t.r.MaxStepsFunc(); n > 0 {
+			maxSteps = n
+		}
+	}
 	if maxSteps <= 0 {
 		maxSteps = 12
 	}

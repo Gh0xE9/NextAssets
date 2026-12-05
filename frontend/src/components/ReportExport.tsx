@@ -32,13 +32,16 @@ export default function ReportExportButton({ scope, id, size }: { scope: "projec
       if (!(blob instanceof Blob) || blob.size === 0) {
         throw new Error($t("导出失败：服务器没有返回文件"));
       }
-      if (contentType.includes("application/json") || contentType.includes("text/plain") || contentType.includes("text/html")) {
+      const isHtmlError = contentType.includes("text/html");
+      const isUnexpectedJson = format !== "json" && contentType.includes("application/json");
+      const isUnexpectedPlain = format !== "csv" && contentType.includes("text/plain");
+      if (isHtmlError || isUnexpectedJson || isUnexpectedPlain) {
         let msg = $t("导出失败");
         try {
           const parsed = JSON.parse(await blob.text()) as { error?: string; message?: string };
           msg = parsed.error || parsed.message || msg;
         } catch {
-          
+          // keep fallback message
         }
         throw new Error(msg);
       }

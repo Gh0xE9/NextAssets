@@ -1,6 +1,8 @@
 package v1
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -82,6 +84,11 @@ func (h *TemplatesHandler) Create(c *gin.Context) {
 	if u := auth.Current(c); u != nil {
 		id := u.ID
 		t.OwnerUserID = &id
+	}
+	if t.Key == "" {
+		b := make([]byte, 8)
+		_, _ = rand.Read(b)
+		t.Key = "tpl-" + hex.EncodeToString(b)
 	}
 	if err := h.db.Create(&t).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to save the template"})

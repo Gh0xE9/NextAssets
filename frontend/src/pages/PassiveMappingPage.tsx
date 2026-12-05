@@ -8,8 +8,8 @@ import {
   Form,
   Input,
   InputNumber,
+  Popconfirm,
   Row,
-  Select,
   Space,
   Table,
   Tag,
@@ -18,6 +18,7 @@ import {
 } from "antd";
 import {
   CloudDownloadOutlined,
+  CloudOutlined,
   DeleteOutlined,
   ReloadOutlined,
   SearchOutlined,
@@ -40,24 +41,27 @@ import {
 import TaskCreateModal, { emitTaskCreated } from "../components/TaskCreateModal";
 import { useRowSelection } from "../hooks/useRowSelection";
 import SelectionBar from "../components/SelectionBar";
+import PageHeader from "../components/PageHeader";
+import { usePerm } from "../hooks/usePerm";
 import { $t } from "../i18n";
 import { formatDateTime } from "../utils/format";
 
-const { Title, Text, Paragraph } = Typography;
+const { Text } = Typography;
 const { TextArea } = Input;
 
 const PLATFORMS: { value: PassivePlatform; label: string; hint: string }[] = [
-  { value: "fofa", label: "FOFA", hint: 'domain="gh0xe9.top"' },
-  { value: "hunter", label: "Hunter", hint: 'domain="gh0xe9.top"' },
-  { value: "quake", label: "Quake", hint: 'domain:"gh0xe9.top"' },
+  { value: "fofa", label: "FOFA", hint: 'domain="example.com"' },
+  { value: "hunter", label: "Hunter", hint: 'domain="example.com"' },
+  { value: "quake", label: "Quake", hint: 'domain:"example.com"' },
 ];
 
 function PassiveMappingPage() {
+  const perm = usePerm();
   const [selected, setSelected] = useState<PassivePlatform[]>(["fofa"]);
   const [queries, setQueries] = useState<Record<string, string>>({
-    fofa: 'domain="gh0xe9.top"',
-    hunter: 'domain="gh0xe9.top"',
-    quake: 'domain:"gh0xe9.top"',
+    fofa: "",
+    hunter: "",
+    quake: "",
   });
   const [counts, setCounts] = useState<CountResult[]>([]);
   const [counting, setCounting] = useState(false);
@@ -98,7 +102,7 @@ function PassiveMappingPage() {
     }
   }, []);
 
-  const loadAssets = useCallback(async (jobId: number, page = assetPage) => {
+  const loadAssets = useCallback(async (jobId: number, page = 1) => {
     setLoadingAssets(true);
     try {
       const res = await listPassiveAssets(jobId, { limit: assetPageSize, offset: (page - 1) * assetPageSize });
@@ -109,22 +113,30 @@ function PassiveMappingPage() {
     } finally {
       setLoadingAssets(false);
     }
-  }, [assetPage]);
+  }, []);
 
   useEffect(() => {
     void loadJobs();
   }, [loadJobs]);
 
+  const activeJobStatus = useMemo(
+    () => jobs.find((j) => j.id === activeJobId)?.status,
+    [jobs, activeJobId]
+  );
+
   useEffect(() => {
     if (activeJobId == null) return;
     void loadAssets(activeJobId, assetPage);
-    const job = jobs.find((j) => j.id === activeJobId);
-    if (!job || (job.status !== "pulling" && job.status !== "pending")) return;
+  }, [activeJobId, assetPage, loadAssets]);
+
+  useEffect(() => {
+    if (activeJobId == null) return;
+    if (activeJobStatus !== "pulling" && activeJobStatus !== "pending") return;
     const t = setInterval(async () => {
       try {
         const res = await getPassiveJob(activeJobId);
         setJobs((prev) => prev.map((j) => (j.id === activeJobId ? res.data : j)));
-        await loadAssets(activeJobId);
+        await loadAssets(activeJobId, assetPage);
         if (res.data.status === "completed" || res.data.status === "failed") {
           clearInterval(t);
           void loadJobs();
@@ -134,7 +146,7 @@ function PassiveMappingPage() {
       }
     }, 2000);
     return () => clearInterval(t);
-  }, [activeJobId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeJobId, activeJobStatus, assetPage, loadAssets, loadJobs]);
 
   const onCount = async () => {
     if (selected.length === 0) {
@@ -178,6 +190,7 @@ function PassiveMappingPage() {
         name: $t("被动测绘") + " " + new Date().toLocaleString(),
       });
       message.success($t("已开始拉取资产"));
+      setAssetPage(1);
       setActiveJobId(res.data.id);
       await loadJobs();
     } catch (e) {
@@ -230,153 +243,174 @@ function PassiveMappingPage() {
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar">
-        <Title level={4} style={{ margin: 0 }}>
-          {$t("被动测绘")}
-        </Title>
-        <Space wrap>
-          <Button icon={<ReloadOutlined />} onClick={() => void loadJobs()}>
+      <PageHeader
+        icon={<CloudOutlined />}
+        title={$t("被动测绘")}
+        subtitle={$t("先查询数量，再输入要拉取的条数。各平台语法不同，请分别填写。密钥在系统设置中配置。")}
+        extra={
+          <Button icon={<ReloadOutlined />} onClick={() => void loadJobs()} loading={loadingJobs}>
             {$t("刷新")}
           </Button>
-        </Space>
-      </div>
+        }
+      />
 
       <Card size="small" className="page-static" title={$t("从 FOFA / Hunter / Quake 拉取")}>
-          <Paragraph type="secondary" style={{ marginTop: 0 }}>
-            {$t("先查询数量，再输入要拉取的条数。各平台语法不同，请分别填写。密钥在系统设置中配置。")}
-          </Paragraph>
-          <Checkbox.Group
-            value={selected}
-            onChange={(v) => setSelected(v as PassivePlatform[])}
-            options={PLATFORMS.map((p) => ({ label: p.label, value: p.value }))}
-            style={{ marginBottom: 12 }}
-          />
-          <Row gutter={[12, 12]}>
-            {PLATFORMS.filter((p) => selected.includes(p.value)).map((p) => (
-              <Col xs={24} md={8} key={p.value}>
-                <Form.Item label={`${p.label} ${$t("语法")}`} style={{ marginBottom: 0 }}>
-                  <TextArea
-                    rows={3}
-                    value={queries[p.value]}
-                    placeholder={p.hint}
-                    onChange={(e) => setQueries((prev) => ({ ...prev, [p.value]: e.target.value }))}
-                  />
-                </Form.Item>
-              </Col>
-            ))}
-          </Row>
-          <Space wrap style={{ marginTop: 12 }}>
-            <Button type="default" icon={<SearchOutlined />} loading={counting} onClick={() => void onCount()}>
-              {$t("查询数量")}
-            </Button>
+        <Checkbox.Group
+          value={selected}
+          onChange={(v) => setSelected(v as PassivePlatform[])}
+          options={PLATFORMS.map((p) => ({ label: p.label, value: p.value }))}
+          style={{ marginBottom: 12 }}
+        />
+        <Row gutter={[12, 12]}>
+          {PLATFORMS.filter((p) => selected.includes(p.value)).map((p) => (
+            <Col xs={24} md={8} key={p.value}>
+              <Form.Item label={`${p.label} ${$t("语法")}`} style={{ marginBottom: 0 }}>
+                <TextArea
+                  rows={3}
+                  value={queries[p.value]}
+                  placeholder={p.hint}
+                  onChange={(e) => setQueries((prev) => ({ ...prev, [p.value]: e.target.value }))}
+                />
+              </Form.Item>
+            </Col>
+          ))}
+        </Row>
+        <Space wrap style={{ marginTop: 12 }}>
+          <Button type="default" icon={<SearchOutlined />} loading={counting} onClick={() => void onCount()}>
+            {$t("查询数量")}
+          </Button>
+          <Space size={6}>
+            <Text type="secondary">{$t("拉取数量")}</Text>
             <InputNumber
               min={1}
               max={Math.max(1, Math.min(10000, totalMatched || 10000))}
               value={pullSize}
               onChange={(v) => setPullSize(Number(v || 1))}
-              addonBefore={$t("拉取数量")}
+              style={{ width: 110 }}
             />
+          </Space>
+          {perm.canWrite && (
             <Button type="primary" icon={<CloudDownloadOutlined />} loading={pulling} onClick={() => void onPull()}>
               {$t("拉取资产")}
             </Button>
-          </Space>
-          {counts.length > 0 && (
-            <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
-              {counts.map((c) =>
-                c.error ? (
-                  <Alert key={c.platform} type="error" showIcon message={`${c.platform}: ${c.error}`} />
-                ) : (
-                  <Alert
-                    key={c.platform}
-                    type="success"
-                    showIcon
-                    message={`${c.platform}: ${$t("匹配")} ${c.total}${$t("条")}${c.quota ? ` · ${c.quota}` : ""}`}
-                  />
-                )
-              )}
-            </div>
           )}
+        </Space>
+        {counts.length > 0 && (
+          <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
+            {counts.map((c) =>
+              c.error ? (
+                <Alert key={c.platform} type="error" showIcon title={`${c.platform}: ${c.error}`} />
+              ) : (
+                <Alert
+                  key={c.platform}
+                  type="success"
+                  showIcon
+                  title={`${c.platform}: ${$t("匹配")} ${c.total}${$t("条")}${c.quota ? ` · ${c.quota}` : ""}`}
+                />
+              )
+            )}
+          </div>
+        )}
       </Card>
 
-        <Row gutter={[12, 12]} className="page-fill-split">
-          <Col xs={24} lg={8}>
-            <Card
+      <Row gutter={[12, 12]} className="page-fill-split">
+        <Col xs={24} lg={8}>
+          <Card
+            size="small"
+            className="page-fill-card"
+            title={$t("拉取任务") + ` (${jobsTotal})`}
+            loading={loadingJobs}
+            styles={{ body: { padding: 0 } }}
+          >
+            <Table
               size="small"
-              className="page-fill-card"
-              title={$t("拉取任务") + ` (${jobsTotal})`}
-              loading={loadingJobs}
-              styles={{ body: { padding: 0 } }}
-            >
-              <Table
-                size="small"
-                rowKey="id"
-                pagination={false}
-                dataSource={jobs}
-                scroll={{ x: "max-content" }}
-                onRow={(row) => ({
-                  onClick: () => {
-                    setActiveJobId(row.id);
-                    setAssetPage(1);
-                    selection.clear();
-                  },
-                  style: { cursor: "pointer", background: row.id === activeJobId ? "#f8fafc" : undefined },
-                })}
-                columns={[
-                  { title: "ID", dataIndex: "id", width: 56 },
-                  {
-                    title: $t("状态"),
-                    dataIndex: "status",
-                    width: 90,
-                    render: (s: string) => <Tag>{s}</Tag>,
-                  },
-                  {
-                    title: $t("数量"),
-                    width: 80,
-                    render: (_: unknown, r: PassiveJob) => `${r.actual}/${r.requested}`,
-                  },
-                  {
-                    title: $t("平台"),
-                    dataIndex: "platforms",
-                    ellipsis: true,
-                  },
-                  {
-                    title: "",
-                    width: 48,
-                    render: (_: unknown, r: PassiveJob) => (
-                      <Button
-                        size="small"
-                        type="text"
-                        danger
-                        icon={<DeleteOutlined />}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void deletePassiveJob(r.id)
-                            .then(() => {
-                              if (activeJobId === r.id) {
-                                setActiveJobId(null);
-                                setAssets([]);
-                              }
-                              return loadJobs();
-                            })
-                            .catch(reportError);
-                        }}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </Card>
-          </Col>
-          <Col xs={24} lg={16}>
-            <Card
-              size="small"
-              className="page-fill-card"
-              title={
-                activeJobId
-                  ? `${$t("资产")} #${activeJobId} (${assetsTotal})`
-                  : $t("选择左侧任务查看资产")
-              }
-              extra={
+              rowKey="id"
+              pagination={false}
+              dataSource={jobs}
+              scroll={{ x: "max-content" }}
+              onRow={(row) => ({
+                onClick: () => {
+                  setActiveJobId(row.id);
+                  setAssetPage(1);
+                  selection.clear();
+                },
+                style: {
+                  cursor: "pointer",
+                  background: row.id === activeJobId ? "var(--na-primary-soft)" : undefined,
+                },
+              })}
+              columns={[
+                { title: "ID", dataIndex: "id", width: 56 },
+                {
+                  title: $t("状态"),
+                  dataIndex: "status",
+                  width: 90,
+                  render: (s: string) => (
+                    <Tag color={s === "completed" ? "success" : s === "failed" ? "error" : s === "pulling" ? "processing" : "default"}>
+                      {s}
+                    </Tag>
+                  ),
+                },
+                {
+                  title: $t("数量"),
+                  width: 80,
+                  render: (_: unknown, r: PassiveJob) => `${r.actual}/${r.requested}`,
+                },
+                {
+                  title: $t("平台"),
+                  dataIndex: "platforms",
+                  ellipsis: true,
+                },
+                ...(perm.canWrite
+                  ? [
+                      {
+                        title: "",
+                        width: 48,
+                        render: (_: unknown, r: PassiveJob) => (
+                          <Popconfirm
+                            title={$t("确认删除？")}
+                            onConfirm={(e) => {
+                              e?.stopPropagation();
+                              void deletePassiveJob(r.id)
+                                .then(() => {
+                                  if (activeJobId === r.id) {
+                                    setActiveJobId(null);
+                                    setAssets([]);
+                                    setAssetsTotal(0);
+                                  }
+                                  return loadJobs();
+                                })
+                                .catch(reportError);
+                            }}
+                            onCancel={(e) => e?.stopPropagation()}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              icon={<DeleteOutlined />}
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                          </Popconfirm>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} lg={16}>
+          <Card
+            size="small"
+            className="page-fill-card"
+            title={
+              activeJobId
+                ? `${$t("资产")} #${activeJobId} (${assetsTotal})`
+                : $t("选择左侧任务查看资产")
+            }
+            extra={
+              perm.canWrite ? (
                 <Space>
                   <Button
                     size="small"
@@ -390,57 +424,49 @@ function PassiveMappingPage() {
                     {$t("扫描全部")}
                   </Button>
                 </Space>
-              }
-              loading={loadingAssets}
-            >
-              {selection.selected.length > 0 && (
-                <SelectionBar
-                  count={selection.selected.length}
-                  onClear={selection.clear}
-                  actions={[
-                    {
-                      key: "scan",
-                      label: $t("下发扫描"),
-                      onClick: scanSelected,
-                    },
-                  ]}
-                />
-              )}
-              <Table
-                size="small"
-                rowKey="id"
-                dataSource={assets}
-                pagination={{
-                  current: assetPage,
-                  pageSize: assetPageSize,
-                  total: assetsTotal,
-                  showSizeChanger: false,
-                  onChange: (page) => {
-                    setAssetPage(page);
-                    if (activeJobId) void loadAssets(activeJobId, page);
-                  },
-                }}
-                scroll={{ x: 900 }}
-                rowSelection={selection.rowSelection}
-                columns={[
-                  { title: $t("平台"), dataIndex: "platform", width: 80 },
-                  { title: "IP", dataIndex: "ip", width: 140 },
-                  { title: $t("端口"), dataIndex: "port", width: 70 },
-                  { title: "Host", dataIndex: "host", ellipsis: true },
-                  { title: $t("域名"), dataIndex: "domain", ellipsis: true },
-                  { title: "URL", dataIndex: "url", ellipsis: true },
-                  { title: $t("标题"), dataIndex: "title", ellipsis: true },
-                  {
-                    title: $t("时间"),
-                    dataIndex: "created_at",
-                    width: 160,
-                    render: (v: string) => formatDateTime(v),
-                  },
-                ]}
-              />
-            </Card>
-          </Col>
-        </Row>
+              ) : null
+            }
+            loading={loadingAssets}
+          >
+            {perm.canWrite && selection.selected.length > 0 && (
+              <SelectionBar count={selection.selected.length} onClear={selection.clear}>
+                <Button size="small" type="primary" icon={<ThunderboltOutlined />} onClick={scanSelected}>
+                  {$t("下发扫描")}
+                </Button>
+              </SelectionBar>
+            )}
+            <Table
+              size="small"
+              rowKey="id"
+              dataSource={assets}
+              pagination={{
+                current: assetPage,
+                pageSize: assetPageSize,
+                total: assetsTotal,
+                showSizeChanger: false,
+                onChange: (page) => setAssetPage(page),
+              }}
+              scroll={{ x: 900 }}
+              rowSelection={perm.canWrite ? selection.rowSelection : undefined}
+              columns={[
+                { title: $t("平台"), dataIndex: "platform", width: 80, render: (v: string) => <Tag>{v}</Tag> },
+                { title: "IP", dataIndex: "ip", width: 140 },
+                { title: $t("端口"), dataIndex: "port", width: 70 },
+                { title: "Host", dataIndex: "host", ellipsis: true },
+                { title: $t("域名"), dataIndex: "domain", ellipsis: true },
+                { title: "URL", dataIndex: "url", ellipsis: true },
+                { title: $t("标题"), dataIndex: "title", ellipsis: true },
+                {
+                  title: $t("时间"),
+                  dataIndex: "created_at",
+                  width: 160,
+                  render: (v: string) => formatDateTime(v),
+                },
+              ]}
+            />
+          </Card>
+        </Col>
+      </Row>
 
       <TaskCreateModal
         open={scanOpen}

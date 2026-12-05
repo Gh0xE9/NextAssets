@@ -56,10 +56,15 @@ export interface ScanTemplate {
   node_id?: number | null;
 }
 
+export type ScanTemplateInput = Omit<Partial<ScanTemplate>, "tags" | "fscan_opts"> & {
+  tags?: string[];
+  fscan_opts?: Record<string, string>;
+};
+
 export const listTemplates = () => api.get<{ items: ScanTemplate[]; total: number }>("/api/v1/templates");
-export const createTemplate = (data: Partial<ScanTemplate> & { name: string }) =>
+export const createTemplate = (data: ScanTemplateInput & { name: string }) =>
   api.post<ScanTemplate>("/api/v1/templates", data);
-export const updateTemplate = (id: number, data: Partial<ScanTemplate>) =>
+export const updateTemplate = (id: number, data: ScanTemplateInput) =>
   api.put<ScanTemplate>(`/api/v1/templates/${id}`, data);
 export const deleteTemplate = (id: number) => api.delete(`/api/v1/templates/${id}`);
 
@@ -118,21 +123,23 @@ export interface DiffSnapshot {
   key: string;
 }
 
+export interface DiffChange {
+  key: string;
+  asset_id: number;
+  ip: string;
+  domain: string;
+  port: number;
+  from: DiffSnapshot;
+  to: DiffSnapshot;
+  fields: string[];
+}
+
 export interface DiffResult {
   from_task: { id: number; name: string; asset_count: number; finished_at?: string; created_at?: string };
   to_task: { id: number; name: string; asset_count: number; finished_at?: string; created_at?: string };
   added: DiffSnapshot[];
   removed: DiffSnapshot[];
-  changed: Array<{
-    key: string;
-    asset_id: number;
-    ip: string;
-    domain: string;
-    port: number;
-    from: DiffSnapshot;
-    to: DiffSnapshot;
-    fields: string[];
-  }>;
+  changed: DiffChange[];
   unchanged: number;
   summary: { added: number; removed: number; changed: number; unchanged: number };
 }
@@ -185,23 +192,42 @@ export const listAssetVulns = (assetId: number | string) =>
   );
 
 export async function downloadExport(path: string, body?: Record<string, unknown>, fallback = "export.csv") {
-  const res = await api.request<Blob>({
-    url: path,
-    method: body ? "POST" : "GET",
-    data: body,
-    params: body ? undefined : body,
-    responseType: "blob",
-  });
-  const disp = String(res.headers["content-disposition"] || "");
-  const m = /filename="?([^";]+)"?/.exec(disp);
-  const name = m?.[1] || fallback;
-  const url = URL.createObjectURL(res.data);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-  return name;
+  try {
+    const res = await api.request<Blob>({
+      url: path,
+      method: body ? "POST" : "GET",
+      data: body,
+      responseType: "blob",
+      headers: { "X-Silent": "1" },
+    });
+    const disp = String(res.headers["content-disposition"] || "");
+    const m = /filename="?([^";]+)"?/.exec(disp);
+    const name = m?.[1] || fallback;
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return name;
+  } catch (err) {
+    const data = (err as { response?: { data?: Blob } })?.response?.data;
+    if (data instanceof Blob) {
+      try {
+        const parsed = JSON.parse(await data.text()) as { error?: string; message?: string };
+        if (parsed.error || parsed.message) {
+          throw new Error(parsed.error || parsed.message);
+        }
+      } catch (inner) {
+        if (inner instanceof Error && inner.message && !(inner instanceof SyntaxError)) {
+          throw inner;
+        }
+      }
+    }
+    throw err;
+  }
 }
 
 export function exportAssets(opts: { query?: string; ids?: number[]; format: "csv" | "json"; task_id?: number }) {

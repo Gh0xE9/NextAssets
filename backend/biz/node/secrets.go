@@ -42,10 +42,11 @@ var SecretKeys = map[string]bool{
 }
 
 var encryptedKeys = map[string]bool{
-	"cloud.secret_id":  true,
-	"cloud.secret_key": true,
-	"ai.api_key":       true,
-	"auth.jwt_secret":  true,
+	"cloud.secret_id":   true,
+	"cloud.secret_key":  true,
+	"ai.api_key":        true,
+	"auth.jwt_secret":   true,
+	"scanner.image_url": true,
 
 	"aws.access_key_id":        true,
 	"aws.secret_access_key":    true,

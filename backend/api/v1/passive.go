@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/Gh0xE9/NextAssets/backend/biz/passive"
 	"github.com/Gh0xE9/NextAssets/backend/biz/targets"
@@ -53,6 +54,10 @@ func (h *PassiveHandler) Pull(c *gin.Context) {
 	var req passive.PullRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
+		return
+	}
+	if req.ProjectID != nil && !auth.CanAccessProject(c, *req.ProjectID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
 		return
 	}
 	job, err := h.svc.StartPull(c.Request.Context(), req)
@@ -128,7 +133,7 @@ func (h *PassiveHandler) Scan(c *gin.Context) {
 		return
 	}
 	// Targets are resolved from the job, so they must not be required at bind time.
-	raw, err := io.ReadAll(c.Request.Body)
+	raw, err := io.ReadAll(io.LimitReader(c.Request.Body, 4<<20))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
@@ -139,6 +144,10 @@ func (h *PassiveHandler) Scan(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 			return
 		}
+	}
+	if req.ProjectID != nil && !auth.CanAccessProject(c, *req.ProjectID) {
+		c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
+		return
 	}
 	tasks, err := h.svc.ScanFromJob(uint(id), req)
 	if err != nil {

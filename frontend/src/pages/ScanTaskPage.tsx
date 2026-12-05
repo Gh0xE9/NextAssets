@@ -25,6 +25,7 @@ import {
   ThunderboltOutlined,
   DeleteOutlined,
 } from "@ant-design/icons";
+import PageHeader from "../components/PageHeader";
 import {
   type DistProject,
   type DistScanTask,
@@ -53,12 +54,6 @@ function statusTag(status?: string) {
   const info =
     STATUS_MAP[status ?? ""] ?? { color: "default", label: status ?? "-" };
   return <Tag color={info.color}>{info.label}</Tag>;
-}
-
-
-function getErrMsg(err: unknown): string {
-  const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
-  return e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败");
 }
 
 function ScanTaskPage() {
@@ -165,16 +160,20 @@ function ScanTaskPage() {
       })
       .map((t) => t.id);
     if (!ids.length) return;
-    const { data } = await batchScanTasks({ action, ids });
-    const ok = data.ok ?? 0;
-    const fail = data.failed ?? 0;
-    if (action === "delete") {
-      if (fail === 0) message.success($t("已删除 {0} 个任务", ok));
-      else message.warning($t("已删除 {0} 个任务,{1} 个失败", ok, fail));
-    } else if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
-    else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
-    taskSel.clear();
-    void loadTasks(true);
+    try {
+      const { data } = await batchScanTasks({ action, ids });
+      const ok = data.ok ?? 0;
+      const fail = data.failed ?? 0;
+      if (action === "delete") {
+        if (fail === 0) message.success($t("已删除 {0} 个任务", ok));
+        else message.warning($t("已删除 {0} 个任务,{1} 个失败", ok, fail));
+      } else if (fail === 0) message.success($t("已处理 {0} 个任务", ok));
+      else message.warning($t("已处理 {0} 个任务,{1} 个跳过或失败", ok, fail));
+      taskSel.clear();
+      void loadTasks(true);
+    } catch (err) {
+      reportError(err, $t("操作失败"));
+    }
   };
 
   const exportSelectedTasks = () => {
@@ -278,27 +277,24 @@ function ScanTaskPage() {
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar">
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <ThunderboltOutlined style={{ fontSize: 20, color: "#64748b" }} />
-          <span style={{ fontSize: 20, fontWeight: 600 }}>{$t("任务中心")}</span>
-          {hasActive && (
-            <Tag color="processing">{$t("运行中，每 5 秒自动刷新")}</Tag>
-          )}
-        </div>
-        <Space wrap>
-          <Button icon={<ReloadOutlined />} onClick={() => loadTasks()} loading={loading}>
-            {$t("刷新")}
-          </Button>
-          {perm.canWrite && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
-              {$t("新建扫描")}
+      <PageHeader
+        icon={<ThunderboltOutlined />}
+        title={$t("任务中心")}
+        badge={hasActive ? <Tag color="processing">{$t("运行中，每 5 秒自动刷新")}</Tag> : undefined}
+        extra={
+          <Space wrap>
+            <Button icon={<ReloadOutlined />} onClick={() => loadTasks()} loading={loading}>
+              {$t("刷新")}
             </Button>
-          )}
-        </Space>
-      </div>
+            {perm.canWrite && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
+                {$t("新建扫描")}
+              </Button>
+            )}
+          </Space>
+        }
+      />
 
-      {}
       <Card size="small" className="page-static">
         <Row gutter={[16, 12]} align="middle">
           <Col xs={24} sm={12} md={6}>
@@ -309,7 +305,7 @@ function ScanTaskPage() {
                 allowClear
                 maxTagCount="responsive"
                 value={filterProject}
-                onChange={(v) => setFilterProject(v)}
+                onChange={(v) => { setFilterProject(v); taskSel.clear(); }}
                 style={{ flex: 1, minWidth: 0 }}
                 placeholder={$t("全部项目")}
                 options={projects.map((p) => ({
@@ -327,7 +323,7 @@ function ScanTaskPage() {
                 allowClear
                 maxTagCount="responsive"
                 value={filterStatus}
-                onChange={(v) => setFilterStatus(v)}
+                onChange={(v) => { setFilterStatus(v); taskSel.clear(); }}
                 style={{ flex: 1, minWidth: 0 }}
                 placeholder={$t("全部状态")}
                 options={Object.entries(STATUS_MAP).map(([k, v]) => ({
@@ -345,7 +341,7 @@ function ScanTaskPage() {
                 allowClear
                 maxTagCount="responsive"
                 value={filterNode}
-                onChange={(v) => setFilterNode(v)}
+                onChange={(v) => { setFilterNode(v); taskSel.clear(); }}
                 style={{ flex: 1, minWidth: 0 }}
                 placeholder={$t("全部节点")}
                 options={nodes.map((n) => ({
@@ -361,7 +357,7 @@ function ScanTaskPage() {
               <Input
                 allowClear
                 value={nameSearch}
-                onChange={(e) => setNameSearch(e.target.value)}
+                onChange={(e) => { setNameSearch(e.target.value); taskSel.clear(); }}
                 placeholder={$t("按名称 / ID 搜索")}
                 style={{ flex: 1, minWidth: 0 }}
               />
@@ -370,29 +366,30 @@ function ScanTaskPage() {
         </Row>
       </Card>
 
-      {}
       <Card className="page-fill-card">
         <SelectionBar count={taskSel.selected.length} onClear={taskSel.clear}>
           <Button size="small" onClick={exportSelectedTasks}>{$t("导出选中")}</Button>
-          <Button size="small" icon={<PauseOutlined />} disabled={!canPause} onClick={() => void runBatch("pause")}>{$t("暂停")}</Button>
-          <Button size="small" icon={<CaretRightOutlined />} disabled={!canResume} onClick={() => void runBatch("resume")}>{$t("恢复")}</Button>
-          <Button size="small" icon={<RedoOutlined />} disabled={!canRetry} onClick={() => void runBatch("retry")}>{$t("重试")}</Button>
-          <Button size="small" danger icon={<StopOutlined />} disabled={!canCancel} onClick={() => void runBatch("cancel")}>{$t("取消")}</Button>
           {perm.canWrite && (
-            <Button
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() =>
-                confirmDeleteTasks({
-                  count: selectedTasks.length,
-                  hasActive: selectedTasks.some((t) => taskIsActive(t.status)),
-                  onOk: () => runBatch("delete"),
-                })
-              }
-            >
-              {$t("删除")}
-            </Button>
+            <>
+              <Button size="small" icon={<PauseOutlined />} disabled={!canPause} onClick={() => void runBatch("pause")}>{$t("暂停")}</Button>
+              <Button size="small" icon={<CaretRightOutlined />} disabled={!canResume} onClick={() => void runBatch("resume")}>{$t("恢复")}</Button>
+              <Button size="small" icon={<RedoOutlined />} disabled={!canRetry} onClick={() => void runBatch("retry")}>{$t("重试")}</Button>
+              <Button size="small" danger icon={<StopOutlined />} disabled={!canCancel} onClick={() => void runBatch("cancel")}>{$t("取消")}</Button>
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() =>
+                  confirmDeleteTasks({
+                    count: selectedTasks.length,
+                    hasActive: selectedTasks.some((t) => taskIsActive(t.status)),
+                    onOk: () => runBatch("delete"),
+                  })
+                }
+              >
+                {$t("删除")}
+              </Button>
+            </>
           )}
         </SelectionBar>
         <Table
@@ -408,17 +405,18 @@ function ScanTaskPage() {
             showTotal: (total) => $t("共 {0} 个任务", total),
           }}
           locale={{
-            emptyText: (
+            emptyText: perm.canWrite ? (
               <Button type="text" icon={<PlusOutlined />} onClick={() => setWizardOpen(true)}>
                 {$t("暂无扫描任务，点击创建")}
               </Button>
+            ) : (
+              <Text type="secondary">{$t("暂无任务")}</Text>
             ),
           }}
           scroll={{ x: 1280 }}
         />
       </Card>
 
-      {}
       <TaskCreateModal open={wizardOpen} onClose={() => setWizardOpen(false)} />
     </div>
   );

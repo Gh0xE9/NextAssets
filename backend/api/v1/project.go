@@ -145,12 +145,23 @@ func (h *ProjectHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid parameters"})
 		return
 	}
-	res := h.db.Delete(&node.Project{}, id)
-	if res.Error != nil {
+	var rowsAffected int64
+	if err := h.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Delete(&node.Project{}, id)
+		if res.Error != nil {
+			return res.Error
+		}
+		rowsAffected = res.RowsAffected
+		if rowsAffected == 0 {
+			return nil
+		}
+		_ = tx.Exec("DELETE FROM user_projects WHERE project_id = ?", id).Error
+		return nil
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete the project"})
 		return
 	}
-	if res.RowsAffected == 0 {
+	if rowsAffected == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Project not found"})
 		return
 	}
@@ -178,10 +189,18 @@ func (h *ProjectHandler) Batch(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Unknown action"})
 		return
 	}
-	res := h.db.Where("id IN ?", req.IDs).Delete(&node.Project{})
-	if res.Error != nil {
+	var rowsAffected int64
+	if err := h.db.Transaction(func(tx *gorm.DB) error {
+		res := tx.Where("id IN ?", req.IDs).Delete(&node.Project{})
+		if res.Error != nil {
+			return res.Error
+		}
+		rowsAffected = res.RowsAffected
+		_ = tx.Exec("DELETE FROM user_projects WHERE project_id IN ?", req.IDs).Error
+		return nil
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete the project"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"ok": int(res.RowsAffected), "action": "delete"})
+	c.JSON(http.StatusOK, gin.H{"ok": int(rowsAffected), "action": "delete"})
 }

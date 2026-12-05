@@ -479,7 +479,7 @@ func (s *AssetService) GetDashboardOverview() (*DashboardOverview, error) {
 	defer cancel()
 
 	var wg sync.WaitGroup
-	errChan := make(chan error, 8)
+	errChan := make(chan error, 9)
 
 	wg.Add(1)
 	go func() {
@@ -1224,7 +1224,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 				context::jsonb->'ports'->>0 as port,
 				COUNT(*) as count
 			FROM assets
-			WHERE context IS NOT NULL
+			WHERE context IS JSON OBJECT
 				AND context::jsonb->'ports' IS NOT NULL
 				AND context::jsonb->'ports' != '[]'::jsonb
 			GROUP BY port
@@ -1259,7 +1259,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 				context::jsonb->'protocol'->>0 as protocol,
 				COUNT(*) as count
 			FROM assets
-			WHERE context IS NOT NULL
+			WHERE context IS JSON OBJECT
 				AND context::jsonb->'protocol' IS NOT NULL
 				AND context::jsonb->'protocol' != '[]'::jsonb
 			GROUP BY protocol
@@ -1293,7 +1293,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 				context::jsonb->'component'->>0 as component,
 				COUNT(*) as count
 			FROM assets
-			WHERE context IS NOT NULL
+			WHERE context IS JSON OBJECT
 				AND context::jsonb->'component' IS NOT NULL
 				AND context::jsonb->'component' != '[]'::jsonb
 			GROUP BY component
@@ -1328,7 +1328,7 @@ func (s *AssetService) GetDashboardSecurity() (*SecurityData, error) {
 				context::jsonb->'vulnerabilities'->0->>'type' as type,
 				COUNT(*) as count
 			FROM assets
-			WHERE context IS NOT NULL
+			WHERE context IS JSON OBJECT
 				AND context::jsonb->'vulnerabilities' IS NOT NULL
 				AND context::jsonb->'vulnerabilities' != '[]'::jsonb
 			GROUP BY type
@@ -1441,7 +1441,7 @@ func (s *AssetService) ListDomainsPaged(query string, offset, limit int) ([]stri
 	defer cancel()
 	db := s.repo.DB().WithContext(ctx).Model(&model.Asset{}).Where("domain != ''")
 	if query != "" {
-		db = db.Where("domain LIKE ?", "%"+query+"%")
+		db = db.Where("LOWER(domain) LIKE LOWER(?)", "%"+query+"%")
 	}
 	var total int64
 	if err := db.Distinct("domain").Count(&total).Error; err != nil {
@@ -1614,7 +1614,7 @@ func (s *AssetService) GetFullStatsWithQuery(query string) (*FullStats, error) {
 	go func() {
 		defer wg.Done()
 		query := s.repo.DB().Raw(`
-			SELECT TO_CHAR(create_time, 'YYYY') AS year, COUNT(*) AS num
+			SELECT TO_CHAR(create_time, 'YYYY') AS name, COUNT(*) AS num
 			FROM assets
 			WHERE `+sqlWhere+`
 			GROUP BY TO_CHAR(create_time, 'YYYY')

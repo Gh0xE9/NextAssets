@@ -14,7 +14,6 @@ import {
   Row,
   Space,
   Spin,
-  Statistic,
   Table,
   Tag,
   Typography,
@@ -38,20 +37,19 @@ import {
   updateProjectV1,
 } from "../api/dist";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
-
-import { $t, $td } from "../i18n";
+import { usePerm } from "../hooks/usePerm";
+import { $t } from "../i18n";
+import PageHeader from "../components/PageHeader";
+import StatChips from "../components/StatChips";
 import RowActions from "../components/RowActions";
 import SelectionBar from "../components/SelectionBar";
 import { useRowSelection } from "../hooks/useRowSelection";
+
 const { Text, Paragraph } = Typography;
 const { TextArea } = Input;
 
-function getErrMsg(err: unknown): string {
-  const e = err as { response?: { data?: { error?: string; message?: string } }; message?: string };
-  return $td(e?.response?.data?.error ?? e?.response?.data?.message ?? e?.message ?? $t("操作失败"));
-}
-
 function ProjectPage() {
+  const perm = usePerm();
   const navigate = useNavigate();
   const [currentProjectId, selectCurrentProject] = useCurrentProject();
   const [projects, setProjects] = useState<DistProject[]>([]);
@@ -76,21 +74,28 @@ function ProjectPage() {
   }, []);
 
   useEffect(() => {
-    loadProjects();
+    void loadProjects();
   }, [loadProjects]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    if (editing) {
+      form.setFieldsValue({
+        name: editing.name,
+        description: editing.description ?? "",
+      });
+    } else {
+      form.resetFields();
+    }
+  }, [modalOpen, editing, form]);
 
   const openCreate = () => {
     setEditing(null);
-    form.resetFields();
     setModalOpen(true);
   };
 
   const openEdit = (project: DistProject) => {
     setEditing(project);
-    form.setFieldsValue({
-      name: project.name,
-      description: project.description ?? "",
-    });
     setModalOpen(true);
   };
 
@@ -107,7 +112,7 @@ function ProjectPage() {
       }
       setModalOpen(false);
       setEditing(null);
-      loadProjects(true);
+      void loadProjects(true);
     } catch (err: unknown) {
       if (err && typeof err === "object" && "errorFields" in err) return;
       reportError(err);
@@ -119,8 +124,11 @@ function ProjectPage() {
   const handleDelete = async (project: DistProject) => {
     try {
       await deleteProjectV1(project.id);
+      if (currentProjectId === Number(project.id)) {
+        setCurrentProjectId(null);
+      }
       message.success($t("项目删除成功"));
-      loadProjects(true);
+      void loadProjects(true);
     } catch (err) {
       reportError(err);
     }
@@ -147,9 +155,8 @@ function ProjectPage() {
   };
 
   const totalTasks = projects.reduce((acc, p) => acc + (p.task_count ?? 0), 0);
-
-
   const projectSel = useRowSelection(projects, (p: DistProject) => p.id);
+
   const handleBatchDeleteProjects = () => {
     if (!projectSel.selected.length) return;
     Modal.confirm({
@@ -159,235 +166,237 @@ function ProjectPage() {
       okType: "danger",
       cancelText: $t("取消"),
       onOk: async () => {
-        const { data } = await batchDeleteProjects(projectSel.selected);
-        message.success($t("已删除 {0} 个项目", data.ok ?? projectSel.selected.length));
-        projectSel.clear();
-        void loadProjects(true);
+        try {
+          const { data } = await batchDeleteProjects(projectSel.selected);
+          if (currentProjectId != null && projectSel.selected.map(Number).includes(currentProjectId)) {
+            setCurrentProjectId(null);
+          }
+          message.success($t("已删除 {0} 个项目", data.ok ?? projectSel.selected.length));
+          projectSel.clear();
+          void loadProjects(true);
+        } catch (err) {
+          reportError(err, $t("删除失败"));
+        }
       },
     });
   };
 
   return (
     <div className="page-fill">
-      <Card
+      <PageHeader
+        icon={<FolderOutlined />}
         title={$t("项目管理")}
-        className="page-static"
         extra={
           <Space wrap>
             <ViewModeSegmented value={viewMode} onChange={setViewMode} />
-            <Button icon={<ReloadOutlined />} onClick={() => loadProjects()} loading={loading}>
+            <Button icon={<ReloadOutlined />} onClick={() => void loadProjects()} loading={loading}>
               {$t("刷新")}
             </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-              {$t("新建项目")}
-            </Button>
+            {perm.canWrite && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+                {$t("新建项目")}
+              </Button>
+            )}
           </Space>
         }
-      >
-        <Row gutter={[16, 16]} style={{ marginBottom: 4 }}>
-          <Col xs={24} sm={12} md={8} xl={6}>
-            <Statistic
-              title={$t("项目总数")}
-              value={projects.length}
-              prefix={<FolderOutlined style={{ color: "#64748b" }} />}
-            />
-          </Col>
-          <Col xs={24} sm={12} md={8} xl={6}>
-            <Statistic
-              title={$t("扫描任务总数")}
-              value={totalTasks}
-              prefix={<ThunderboltOutlined style={{ color: "#64748b" }} />}
-            />
-          </Col>
-        </Row>
-      </Card>
+      />
+
+      <StatChips
+        items={[
+          { key: "total", title: $t("项目总数"), value: projects.length, icon: <FolderOutlined /> },
+          { key: "tasks", title: $t("扫描任务总数"), value: totalTasks, icon: <ThunderboltOutlined /> },
+        ]}
+      />
 
       <div className="page-fill-body">
-      <SelectionBar count={projectSel.selected.length} onClear={projectSel.clear}>
-        <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteProjects}>{$t("删除")}</Button>
-      </SelectionBar>
-      {viewMode === "card" ? (
-        <Row gutter={[16, 16]}>
-          {loading ? (
-            <Col span={24} style={{ textAlign: "center", padding: 64 }}>
-              <Spin size="large" />
-            </Col>
-          ) : projects.length === 0 ? (
-            <Col span={24}>
-              <Card>
-                <Empty description={$t("暂无项目，点击右上角「新建项目」创建")} />
-              </Card>
-            </Col>
-          ) : (
-            projects.map((p) => (
-            <Col key={String(p.id)} xs={24} md={12} xl={8} xxl={6}>
-              <Card
-                className="project-card"
-                style={{ height: "100%" }}
-                onClick={() => navigate(`/projects/${p.id}`)}
-                actions={[
-                  <Button
-                    key="current"
-                    type="text"
-                    icon={<AimOutlined />}
-                    disabled={currentProjectId === p.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      selectCurrentProject(Number(p.id));
-                      message.success($t("已将「{0}」设为当前项目", p.name));
-                    }}
-                  >
-                    {currentProjectId === p.id ? $t("当前项目") : $t("设为当前")}
-                  </Button>,
-                  <Button
-                    key="edit"
-                    type="text"
-                    icon={<EditOutlined />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openEdit(p);
-                    }}
-                  >
-                    {$t("编辑")}
-                  </Button>,
-                  <Button
-                    key="delete"
-                    type="text"
-                    danger
-                    icon={<DeleteOutlined />}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      confirmDelete(p);
-                    }}
-                  >
-                    {$t("删除")}
-                  </Button>,
-                ]}
-              >
-                <Card.Meta
-                  avatar={
-                    <FolderOutlined
-                      style={{ fontSize: 28, color: "#64748b", marginTop: 4 }}
-                    />
-                  }
-                  title={
-                    <Space size={8} onClick={(e) => e.stopPropagation()}>
-                      <Checkbox
-                        checked={projectSel.selected.includes(p.id)}
-                        onChange={(e) => projectSel.rowSelection.onSelect(p, e.target.checked, [], e.nativeEvent)}
-                      />
-                      <span
-                        className="project-card-title"
-                        onClick={() => navigate(`/projects/${p.id}`)}
-                      >
-                        {p.name}
-                      </span>
-                    </Space>
-                  }
-                  description={
-                    <>
-                      <Paragraph
-                        type="secondary"
-                        ellipsis={{ rows: 2 }}
-                        style={{ marginBottom: 8, minHeight: 44 }}
-                      >
-                        {p.description || $t("暂无描述")}
-                      </Paragraph>
-                      <Space wrap>
-                        <Tag icon={<ThunderboltOutlined />} color="processing">
-                          {p.task_count ?? 0} {$t("个任务")}
-                        </Tag>
-                        <Tag color="default">ID: {String(p.id)}</Tag>
-                      </Space>
-                    </>
-                  }
-                />
-              </Card>
-            </Col>
-          ))
-        )}
-        </Row>
-      ) : (
-        <Card
-          title={$t("项目列表")}
-          style={{ minWidth: 0 }}
-          extra={
-            <Button size="small" icon={<ReloadOutlined />} onClick={() => loadProjects()}>
-              {$t("刷新")}
+        {perm.canWrite && (
+          <SelectionBar count={projectSel.selected.length} onClear={projectSel.clear}>
+            <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDeleteProjects}>
+              {$t("删除")}
             </Button>
-          }
-        >
-          <Table
-          rowSelection={projectSel.rowSelection as any}
-          dataSource={projects}
-          rowKey="id"
-          loading={loading}
-          scroll={{ x: "max-content" }}
-          pagination={{ pageSize: 10, showTotal: (total) => $t("共 {0} 个项目", total) }}
-          columns={[
-            { title: "ID", dataIndex: "id", key: "id", width: 80 },
-            {
-              title: $t("项目名称"),
-              dataIndex: "name",
-              key: "name",
-              width: 200,
-              ellipsis: true,
-              render: (v?: string, record?: DistProject) =>
-                record ? (
-                  <Link to={`/projects/${record.id}`}>{v || $t("项目 #{0}", record.id)}</Link>
-                ) : (
-                  (v ?? "-")
-                ),
-            },
-            {
-              title: $t("项目描述"),
-              dataIndex: "description",
-              key: "description",
-              width: 280,
-              ellipsis: true,
-              render: (v?: string | null) => v || <Text type="secondary">-</Text>,
-            },
-            {
-              title: $t("任务数"),
-              dataIndex: "task_count",
-              key: "task_count",
-              width: 100,
-              render: (v?: number) => <Tag color="processing">{v ?? 0}</Tag>,
-            },
-            {
-              title: $t("操作"),
-              key: "actions",
-              width: 240,
-              fixed: "right" as const,
-              className: "cell-nowrap",
-              render: (_: unknown, record?: DistProject) => (
-                record ? (
-                  <RowActions
-                    inline={3}
-                    actions={[
-                      {
-                        key: "current",
-                        icon: <AimOutlined />,
-                        disabled: currentProjectId === record.id,
-                        label: currentProjectId === record.id ? $t("当前项目") : $t("设为当前"),
-                        onClick: () => {
-                          selectCurrentProject(Number(record.id));
-                          message.success($t("已将「{0}」设为当前项目", record.name));
-                        },
-                      },
-                      { key: "edit", icon: <EditOutlined />, label: $t("编辑"), onClick: () => openEdit(record) },
-                      { key: "delete", icon: <DeleteOutlined />, label: $t("删除"), danger: true, onClick: () => confirmDelete(record) },
-                    ]}
-                  />
-                ) : null
-              ),
-            },
-          ]}
-        />
-        </Card>
-      )}
+          </SelectionBar>
+        )}
 
+        {viewMode === "card" ? (
+          <Row gutter={[14, 14]}>
+            {loading ? (
+              <Col span={24} style={{ textAlign: "center", padding: 64 }}>
+                <Spin size="large" />
+              </Col>
+            ) : projects.length === 0 ? (
+              <Col span={24}>
+                <Card>
+                  <Empty description={$t("暂无项目，点击右上角「新建项目」创建")} />
+                </Card>
+              </Col>
+            ) : (
+              projects.map((p) => (
+                <Col key={String(p.id)} xs={24} md={12} xl={8} xxl={6}>
+                  <Card
+                    className="project-card"
+                    style={{ height: "100%" }}
+                    onClick={() => navigate(`/projects/${p.id}`)}
+                    actions={[
+                      <Button
+                        key="current"
+                        type="text"
+                        icon={<AimOutlined />}
+                        disabled={currentProjectId === Number(p.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          selectCurrentProject(Number(p.id));
+                          message.success($t("已将「{0}」设为当前项目", p.name));
+                        }}
+                      >
+                        {currentProjectId === Number(p.id) ? $t("当前项目") : $t("设为当前")}
+                      </Button>,
+                      ...(perm.canWrite
+                        ? [
+                            <Button
+                              key="edit"
+                              type="text"
+                              icon={<EditOutlined />}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEdit(p);
+                              }}
+                            >
+                              {$t("编辑")}
+                            </Button>,
+                            <Button
+                              key="delete"
+                              type="text"
+                              danger
+                              icon={<DeleteOutlined />}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                confirmDelete(p);
+                              }}
+                            >
+                              {$t("删除")}
+                            </Button>,
+                          ]
+                        : []),
+                    ]}
+                  >
+                    <Card.Meta
+                      avatar={<FolderOutlined style={{ fontSize: 26, color: "var(--na-primary)", marginTop: 4 }} />}
+                      title={
+                        <Space size={8} onClick={(e) => e.stopPropagation()}>
+                          {perm.canWrite && (
+                            <Checkbox
+                              checked={projectSel.selected.includes(p.id)}
+                              onChange={(e) => projectSel.rowSelection.onSelect(p, e.target.checked, [], e.nativeEvent)}
+                            />
+                          )}
+                          <span className="project-card-title" onClick={() => navigate(`/projects/${p.id}`)}>
+                            {p.name}
+                          </span>
+                        </Space>
+                      }
+                      description={
+                        <>
+                          <Paragraph type="secondary" ellipsis={{ rows: 2 }} style={{ marginBottom: 8, minHeight: 44 }}>
+                            {p.description || $t("暂无描述")}
+                          </Paragraph>
+                          <Space wrap>
+                            <Tag icon={<ThunderboltOutlined />} color="processing">
+                              {p.task_count ?? 0} {$t("个任务")}
+                            </Tag>
+                            <Tag color="default">ID: {String(p.id)}</Tag>
+                          </Space>
+                        </>
+                      }
+                    />
+                  </Card>
+                </Col>
+              ))
+            )}
+          </Row>
+        ) : (
+          <Card
+            title={$t("项目列表")}
+            style={{ minWidth: 0 }}
+            extra={
+              <Button size="small" icon={<ReloadOutlined />} onClick={() => void loadProjects()}>
+                {$t("刷新")}
+              </Button>
+            }
+          >
+            <Table
+              rowSelection={perm.canWrite ? (projectSel.rowSelection as any) : undefined}
+              dataSource={projects}
+              rowKey="id"
+              loading={loading}
+              scroll={{ x: "max-content" }}
+              pagination={{ pageSize: 10, showTotal: (total) => $t("共 {0} 个项目", total) }}
+              columns={[
+                { title: "ID", dataIndex: "id", key: "id", width: 80 },
+                {
+                  title: $t("项目名称"),
+                  dataIndex: "name",
+                  key: "name",
+                  width: 200,
+                  ellipsis: true,
+                  render: (v?: string, record?: DistProject) =>
+                    record ? (
+                      <Link to={`/projects/${record.id}`}>{v || $t("项目 #{0}", record.id)}</Link>
+                    ) : (
+                      (v ?? "-")
+                    ),
+                },
+                {
+                  title: $t("项目描述"),
+                  dataIndex: "description",
+                  key: "description",
+                  width: 280,
+                  ellipsis: true,
+                  render: (v?: string | null) => v || <Text type="secondary">-</Text>,
+                },
+                {
+                  title: $t("任务数"),
+                  dataIndex: "task_count",
+                  key: "task_count",
+                  width: 100,
+                  render: (v?: number) => <Tag color="processing">{v ?? 0}</Tag>,
+                },
+                {
+                  title: $t("操作"),
+                  key: "actions",
+                  width: 240,
+                  fixed: "right" as const,
+                  className: "cell-nowrap",
+                  render: (_: unknown, record?: DistProject) =>
+                    record ? (
+                      <RowActions
+                        inline={3}
+                        actions={[
+                          {
+                            key: "current",
+                            icon: <AimOutlined />,
+                            disabled: currentProjectId === Number(record.id),
+                            label: currentProjectId === Number(record.id) ? $t("当前项目") : $t("设为当前"),
+                            onClick: () => {
+                              selectCurrentProject(Number(record.id));
+                              message.success($t("已将「{0}」设为当前项目", record.name));
+                            },
+                          },
+                          ...(perm.canWrite
+                            ? [
+                                { key: "edit", icon: <EditOutlined />, label: $t("编辑"), onClick: () => openEdit(record) },
+                                { key: "delete", icon: <DeleteOutlined />, label: $t("删除"), danger: true, onClick: () => confirmDelete(record) },
+                              ]
+                            : []),
+                        ]}
+                      />
+                    ) : null,
+                },
+              ]}
+            />
+          </Card>
+        )}
       </div>
+
       <Modal
         title={editing ? $t("编辑项目") : $t("新建项目")}
         open={modalOpen}
@@ -401,7 +410,7 @@ function ProjectPage() {
         okText={editing ? $t("保存") : $t("创建")}
         cancelText={$t("取消")}
         confirmLoading={saving}
-        destroyOnClose
+        destroyOnHidden
       >
         <Form form={form} layout="vertical" style={{ marginTop: 8 }}>
           <Form.Item

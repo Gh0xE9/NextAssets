@@ -53,12 +53,11 @@ func (h *DiffHandler) Suggest(c *gin.Context) {
 		}
 	} else if u := auth.Current(c); u != nil && u.Role == auth.RoleProject {
 		ids := u.ProjectIDs()
-		if len(ids) == 1 {
-			projectID = ids[0]
-		} else if len(ids) == 0 {
+		if len(ids) == 0 {
 			c.JSON(http.StatusOK, gin.H{"from_task": 0, "to_task": 0, "items": []any{}})
 			return
 		}
+		projectID = ids[0]
 	}
 	fromID, toID, err := asdiff.SuggestPair(h.db, projectID, c.Query("target"))
 	if err != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -21,6 +22,7 @@ import (
 
 type AIChatSession struct {
 	ID            uint       `json:"id" gorm:"primaryKey"`
+	UserID        uint       `json:"-" gorm:"index"`
 	SessionKey    string     `json:"session_key" gorm:"size:64;uniqueIndex"`
 	Title         string     `json:"title" gorm:"size:100"`
 	Scope         string     `json:"scope" gorm:"size:32;index"`
@@ -80,7 +82,11 @@ func (h *AIHandler) test(c *gin.Context) {
 		return
 	}
 	payload, _ := json.Marshal(gin.H{"model": model, "max_tokens": 1, "messages": []chatMessage{{Role: "user", Content: "ping"}}})
-	req, _ := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, base+"/chat/completions", bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodPost, base+"/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		c.JSON(http.StatusOK, gin.H{"success": false, "message": "Invalid API Base URL"})
+		return
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+key)
 	start := time.Now()
@@ -126,7 +132,7 @@ func (h *AIHandler) createSession(c *gin.Context) {
 	if scope == "" {
 		scope = "home"
 	}
-	s := AIChatSession{SessionKey: newSessionKey(), Title: truncateRunes(title, 50), Scope: truncateRunes(scope, 32)}
+	s := AIChatSession{UserID: auth.CurrentID(c), SessionKey: newSessionKey(), Title: truncateRunes(title, 50), Scope: truncateRunes(scope, 32)}
 	if err := h.db.Create(&s).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create the chat"})
 		return
@@ -137,13 +143,13 @@ func (h *AIHandler) createSession(c *gin.Context) {
 func (h *AIHandler) listSessions(c *gin.Context) {
 	scope := c.DefaultQuery("scope", "home")
 	var items []AIChatSession
-	h.db.Where("scope = ?", scope).Order("COALESCE(last_message_at, created_at) DESC").Limit(50).Find(&items)
+	h.db.Where("scope = ? AND user_id = ?", scope, auth.CurrentID(c)).Order("COALESCE(last_message_at, created_at) DESC").Limit(50).Find(&items)
 	c.JSON(http.StatusOK, gin.H{"items": items})
 }
 
 func (h *AIHandler) getSession(c *gin.Context) {
 	var s AIChatSession
-	if err := h.db.Where("session_key = ?", c.Param("key")).First(&s).Error; err != nil {
+	if err := h.db.Where("session_key = ? AND user_id = ?", c.Param("key"), auth.CurrentID(c)).First(&s).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Chat not found"})
 		return
 	}
@@ -154,11 +160,12 @@ func (h *AIHandler) getSession(c *gin.Context) {
 
 func (h *AIHandler) deleteSession(c *gin.Context) {
 	key := c.Param("key")
-	h.db.Where("session_key = ?", key).Delete(&AIChatMessage{})
-	if res := h.db.Where("session_key = ?", key).Delete(&AIChatSession{}); res.RowsAffected == 0 {
+	res := h.db.Where("session_key = ? AND user_id = ?", key, auth.CurrentID(c)).Delete(&AIChatSession{})
+	if res.RowsAffected == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Chat not found"})
 		return
 	}
+	h.db.Where("session_key = ?", key).Delete(&AIChatMessage{})
 	c.JSON(http.StatusOK, gin.H{"message": "Deleted"})
 }
 

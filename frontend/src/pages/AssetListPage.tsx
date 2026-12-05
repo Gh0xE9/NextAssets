@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Button,
   Card,
@@ -10,6 +10,7 @@ import {
   Input,
   message,
   Modal,
+  Pagination,
   Row,
   Select,
   Space,
@@ -44,7 +45,8 @@ import { usePerm } from "../hooks/usePerm";
 import { useViewMode, ViewModeSegmented } from "../hooks/useViewMode";
 import RowActions from "../components/RowActions";
 import SelectionBar from "../components/SelectionBar";
-import { downloadCSV, useRowSelection } from "../hooks/useRowSelection";
+import PageHeader from "../components/PageHeader";
+import { useRowSelection } from "../hooks/useRowSelection";
 import { batchAssets, countryLabel, isIntranetCountry, isUnknownCountry} from "../api/dist";
 import {
   ColumnPickerButton,
@@ -62,7 +64,7 @@ import { formatDateTime } from "../utils/format";
 import EllipsisText from "../components/EllipsisText";
 import ImportResultsModal from "../components/ImportResultsModal";
 import { ImportOutlined } from "@ant-design/icons";
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 interface V1Asset {
   id: number;
@@ -247,10 +249,18 @@ function renderSourceTasks(asset: V1Asset) {
 function AssetListPage() {
   const perm = usePerm();
   const navigate = useNavigate();
+  const routeParams = useParams<{ projectId?: string; taskId?: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlQuery = searchParams.get("q")?.trim() || "";
   const isSearchMode = urlQuery !== "";
   const [currentProjectId, selectCurrentProject] = useCurrentProject();
+
+  useEffect(() => {
+    const pid = Number(routeParams.projectId);
+    if (Number.isFinite(pid) && pid > 0 && pid !== currentProjectId) {
+      selectCurrentProject(pid);
+    }
+  }, [routeParams.projectId, currentProjectId, selectCurrentProject]);
   
   const serverMode = isSearchMode || !currentProjectId;
   const [viewMode, setViewMode] = useViewMode("assets", "list");
@@ -418,33 +428,43 @@ function AssetListPage() {
     if (serverMode) void fetchSearchAssets(urlQuery, p, ps);
   };
 
+  useEffect(() => {
+    if (!assetModalOpen) return;
+    if (editingAsset) {
+      form.setFieldsValue({
+        ip: editingAsset.ip ?? "",
+        domain: editingAsset.domain ?? "",
+        tags: parseAssetTags(editingAsset.tags),
+      });
+    } else {
+      form.resetFields();
+    }
+  }, [assetModalOpen, editingAsset, form]);
+
   const openCreateModal = () => {
     setEditingAsset(null);
-    form.resetFields();
     setAssetModalOpen(true);
   };
 
   const openEditModal = (asset: V1Asset) => {
     setEditingAsset(asset);
-    form.setFieldsValue({
-      ip: asset.ip ?? "",
-      domain: asset.domain ?? "",
-      tags: parseAssetTags(asset.tags),
-    });
     setAssetModalOpen(true);
   };
 
   const handleModalSubmit = async () => {
+    let values: AssetFormValues;
     try {
-      const values = await form.validateFields();
-      const ip = (values.ip ?? "").trim();
-      const domain = (values.domain ?? "").trim();
-      const tags = (values.tags ?? []).join(",");
-      setSubmitting(true);
+      values = await form.validateFields();
+    } catch {
+      return;
+    }
+    const ip = (values.ip ?? "").trim();
+    const domain = (values.domain ?? "").trim();
+    const tags = (values.tags ?? []).join(",");
+    setSubmitting(true);
+    try {
       if (editingAsset) {
-        
         await api.put(`/api/v1/assets/${editingAsset.id}`, {
-          ...editingAsset,
           ip,
           domain,
           tags,
@@ -463,8 +483,8 @@ function AssetListPage() {
       }
       setAssetModalOpen(false);
       refresh();
-    } catch {
-      
+    } catch (err) {
+      reportError(err, $t("保存失败"));
     } finally {
       setSubmitting(false);
     }
@@ -479,10 +499,14 @@ function AssetListPage() {
       okType: "danger",
       cancelText: $t("取消"),
       onOk: async () => {
-        await api.delete(`/api/v1/assets/${asset.id}`);
-        message.success($t("删除成功"));
-        assetSel.setSelected((keys) => keys.filter((k) => k !== asset.id));
-        refresh();
+        try {
+          await api.delete(`/api/v1/assets/${asset.id}`);
+          message.success($t("删除成功"));
+          assetSel.setSelected((keys) => keys.filter((k) => k !== asset.id));
+          refresh();
+        } catch (err) {
+          reportError(err, $t("删除失败"));
+        }
       },
     });
   };
@@ -500,10 +524,14 @@ function AssetListPage() {
       okType: "danger",
       cancelText: $t("取消"),
       onOk: async () => {
-        const { data } = await batchAssets({ action: "delete", ids: assetSel.selected });
-        message.success($t("已删除 {0} 个资产", data.ok ?? assetSel.selected.length));
-        assetSel.clear();
-        refresh();
+        try {
+          const { data } = await batchAssets({ action: "delete", ids: assetSel.selected });
+          message.success($t("已删除 {0} 个资产", data.ok ?? assetSel.selected.length));
+          assetSel.clear();
+          refresh();
+        } catch (err) {
+          reportError(err, $t("删除失败"));
+        }
       },
     });
   };
@@ -557,8 +585,12 @@ function AssetListPage() {
     <SelectionBar count={assetSel.selected.length} onClear={assetSel.clear}>
       <Button size="small" onClick={() => void handleExportSelected("csv")}>{$t("导出选中 CSV")}</Button>
       <Button size="small" onClick={() => void handleExportSelected("json")}>{$t("导出选中报告")}</Button>
-      <Button size="small" onClick={() => { setTagDraft([]); setTagModalOpen(true); }}>{$t("添加标签")}</Button>
-      <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDelete}>{$t("删除")}</Button>
+      {perm.canWrite && (
+        <>
+          <Button size="small" onClick={() => { setTagDraft([]); setTagModalOpen(true); }}>{$t("添加标签")}</Button>
+          <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDelete}>{$t("删除")}</Button>
+        </>
+      )}
     </SelectionBar>
   );
 
@@ -566,8 +598,12 @@ function AssetListPage() {
     <RowActions
       actions={[
         { key: "detail", label: $t("详情"), onClick: () => navigate(`/assets/${asset.id}`) },
-        { key: "edit", label: $t("编辑"), onClick: () => openEditModal(asset) },
-        { key: "delete", label: $t("删除"), danger: true, onClick: () => confirmDeleteAsset(asset) },
+        ...(perm.canWrite
+          ? [
+              { key: "edit", label: $t("编辑"), onClick: () => openEditModal(asset) },
+              { key: "delete", label: $t("删除"), danger: true, onClick: () => confirmDeleteAsset(asset) },
+            ]
+          : []),
       ]}
     />
   );
@@ -752,15 +788,15 @@ function AssetListPage() {
                   </Space>
                 }
               >
-                <Space direction="vertical" size={6} style={{ width: "100%", fontSize: 12 }}>
-                  <div><Text type="secondary">IP:</Text>{asset.ip || "-"}</div>
-                  <div><Text type="secondary">{$t("端口:")}</Text>{contextPort(asset) || "-"}</div>
-                  <div><Text type="secondary">{$t("服务:")}</Text>{contextService(asset) || "-"}</div>
-                  <div><Text type="secondary">{$t("标题:")}</Text>{contextTitle(asset) || "-"}</div>
-                  <div><Text type="secondary">{$t("国家:")}</Text>{renderCountry(asset)}</div>
-                  <div><Text type="secondary">{$t("标签:")}</Text>{renderAssetTags(asset)}</div>
-                  <div><Text type="secondary">{$t("来源任务:")}</Text>{renderSourceTasks(asset)}</div>
-                  <div><Text type="secondary">{$t("首次发现:")}</Text>{formatTime(asset.create_time)}</div>
+                <Space orientation="vertical" size={6} style={{ width: "100%", fontSize: 12 }}>
+                  <div><Text type="secondary">IP: </Text>{asset.ip || "-"}</div>
+                  <div><Text type="secondary">{$t("端口:")} </Text>{contextPort(asset) || "-"}</div>
+                  <div><Text type="secondary">{$t("服务:")} </Text>{contextService(asset) || "-"}</div>
+                  <div><Text type="secondary">{$t("标题:")} </Text>{contextTitle(asset) || "-"}</div>
+                  <div><Text type="secondary">{$t("国家:")} </Text>{renderCountry(asset)}</div>
+                  <div><Text type="secondary">{$t("标签:")} </Text>{renderAssetTags(asset)}</div>
+                  <div><Text type="secondary">{$t("来源任务:")} </Text>{renderSourceTasks(asset)}</div>
+                  <div><Text type="secondary">{$t("首次发现:")} </Text>{formatTime(asset.create_time)}</div>
                 </Space>
                 <div style={{ marginTop: 12, textAlign: "right" }}>{renderActions(asset)}</div>
               </Card>
@@ -769,22 +805,14 @@ function AssetListPage() {
         </Row>
       )}
       <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
-        <Select
-          value={pageSize}
-          style={{ width: 110, marginRight: 12 }}
-          options={PAGE_SIZE_OPTIONS.map((v) => ({ value: v, label: $t("{0} 条/页", v) }))}
-          onChange={(v) => handlePageChange(1, v)}
-        />
-        <Select
-          value={page}
-          style={{ width: 200 }}
-          showSearch
-          optionFilterProp="label"
-          options={Array.from({ length: Math.max(1, Math.ceil(totalCount / pageSize)) }, (_, i) => ({
-            value: i + 1,
-            label: $t("第 {0} / {1} 页", i + 1, Math.max(1, Math.ceil(totalCount / pageSize))),
-          }))}
-          onChange={(v) => handlePageChange(v, pageSize)}
+        <Pagination
+          current={serverMode ? page : projectPage}
+          pageSize={pageSize}
+          total={totalCount}
+          showSizeChanger
+          pageSizeOptions={PAGE_SIZE_OPTIONS}
+          showTotal={(t) => $t("共 {0} 个资产", t)}
+          onChange={handlePageChange}
         />
       </div>
     </>
@@ -799,39 +827,47 @@ function AssetListPage() {
 
   return (
     <div className="page-fill">
-      <div className="page-toolbar">
-        <Title level={4} style={{ margin: 0 }}>
-          {$t("资产中心")}
-        </Title>
-        <Space size={12} wrap>
-          <Space size={8}>
-            <Text type="secondary">{$t("当前项目")}</Text>
-            <Select
-              style={{ width: 200 }}
-              placeholder={$t("全部项目")}
-              value={currentProjectId ?? undefined}
+      <PageHeader
+        icon={<DatabaseOutlined />}
+        title={$t("资产中心")}
+        badge={
+          routeParams.taskId ? (
+            <Link to={`/tasks/${routeParams.taskId}`}>
+              <Tag color="blue">{$t("任务 #{0}", routeParams.taskId)}</Tag>
+            </Link>
+          ) : undefined
+        }
+        extra={
+          <Space size={10} wrap>
+            <Space size={6}>
+              <Text type="secondary">{$t("当前项目")}</Text>
+              <Select
+                style={{ width: 190 }}
+                placeholder={$t("全部项目")}
+                value={currentProjectId ?? undefined}
+                allowClear
+                loading={projectsQuery.isLoading}
+                options={(projectsQuery.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
+                onChange={handleProjectChange}
+              />
+            </Space>
+            <Input.Search
+              style={{ width: 340, maxWidth: "100%" }}
+              placeholder={$t("DSL 搜索,如 ip=\"1.2.3.4\" && country_code=\"US\"")}
+              enterButton={$t("搜索")}
               allowClear
-              loading={projectsQuery.isLoading}
-              options={(projectsQuery.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
-              onChange={handleProjectChange}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              onSearch={handleSearch}
             />
+            {perm.canWrite && <Button icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>{$t("导入结果")}</Button>}
+            {perm.canWrite && <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>{$t("新增资产")}</Button>}
+            <ViewModeSegmented value={viewMode} onChange={setViewMode} />
           </Space>
-          <Input.Search
-            style={{ width: 360, maxWidth: "100%" }}
-            placeholder={$t("DSL 搜索,如 ip=\"1.2.3.4\" && country_code=\"US\"")}
-            enterButton={$t("搜索")}
-            allowClear
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onSearch={handleSearch}
-          />
-          {perm.canWrite && <Button icon={<ImportOutlined />} onClick={() => setImportOpen(true)}>{$t("导入结果")}</Button>}
-          {perm.canWrite && <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>{$t("新增资产")}</Button>}
-          <ViewModeSegmented value={viewMode} onChange={setViewMode} />
-        </Space>
-      </div>
+        }
+      />
 
-      <ImportResultsModal open={importOpen} onClose={() => setImportOpen(false)} />
+      <ImportResultsModal open={importOpen} onClose={() => setImportOpen(false)} onImported={refresh} />
 
       {}
       <StatChips items={statItems} loading={projectsQuery.isLoading} />
@@ -894,6 +930,7 @@ function AssetListPage() {
         confirmLoading={tagSaving}
         onOk={() => void handleBatchTags()}
         onCancel={() => setTagModalOpen(false)}
+        destroyOnHidden
       >
         <Select
           mode="tags"

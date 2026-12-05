@@ -1,7 +1,6 @@
 package v1
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gh0xE9/NextAssets/backend/biz/auth"
 	"github.com/Gh0xE9/NextAssets/backend/biz/model"
 	"github.com/Gh0xE9/NextAssets/backend/biz/node"
 	data "github.com/Gh0xE9/NextAssets/backend/db"
@@ -49,6 +49,13 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			pageSize = 50
 		}
 		query := h.db.Model(&model.Asset{})
+		if pids, scoped := auth.ProjectScope(c); scoped {
+			if len(pids) == 0 {
+				c.JSON(http.StatusOK, gin.H{"assets": []model.Asset{}, "total": 0, "page": page, "page_size": pageSize})
+				return
+			}
+			query = query.Where("EXISTS (SELECT 1 FROM asset_tasks at2 WHERE at2.asset_id = assets.id AND at2.project_id IN ?)", pids)
+		}
 		if q != "" {
 			if m := regexp.MustCompile(`^(\w+)\s*=\s*"?"?([^"\s]+)"?"?$`).FindStringSubmatch(q); m != nil {
 				switch strings.ToLower(m[1]) {
@@ -75,45 +82,58 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.JSON(http.StatusOK, gin.H{"assets": assets, "total": total, "page": page, "page_size": pageSize})
 	})
 	a.GET("/overview", func(c *gin.Context) {
-		
-		
+		pids, scoped := auth.ProjectScope(c)
+		if scoped && len(pids) == 0 {
+			c.JSON(http.StatusOK, gin.H{
+				"total":         0,
+				"vulnerability": gin.H{"total": 0, "critical": 0, "high": 0, "medium": 0, "low": 0},
+				"results":       gin.H{"sensitive": 0, "api": 0, "js": 0, "urls": 0},
+			})
+			return
+		}
 		buildAsset := func() *gorm.DB {
 			q := h.db.Table("assets").Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id")
+			if scoped {
+				q = q.Where("asset_tasks.project_id IN ?", pids)
+			}
 			if ps := c.Query("project_id"); ps != "" {
 				q = q.Where("asset_tasks.project_id = ?", ps)
 			}
 			if ts := c.Query("task_id"); ts != "" {
 				q = q.Where("asset_tasks.task_id = ?", ts)
 			}
-			return q.Distinct()
+			return q
 		}
-		buildVuln := func(extra string) *gorm.DB {
+		buildVuln := func(riskAliases []string) *gorm.DB {
 			q := h.db.Table("vuln").Joins("JOIN vuln_tasks ON vuln_tasks.vuln_id = vuln.id")
+			if scoped {
+				q = q.Where("vuln_tasks.project_id IN ?", pids)
+			}
 			if ps := c.Query("project_id"); ps != "" {
 				q = q.Where("vuln_tasks.project_id = ?", ps)
 			}
 			if ts := c.Query("task_id"); ts != "" {
 				q = q.Where("vuln_tasks.task_id = ?", ts)
 			}
-			if extra != "" {
-				q = q.Where("risk ILIKE ?", "%"+extra+"%")
+			if len(riskAliases) > 0 {
+				q = q.Where("LOWER(vuln.risk) IN ?", riskAliases)
 			}
-			return q.Distinct()
+			return q
 		}
 		var assetTotal, vulnTotal, high, medium, low, critical int64
-		buildAsset().Count(&assetTotal)
-		buildVuln("").Count(&vulnTotal)
-		buildVuln("危急").Count(&critical)
-		buildVuln("高").Count(&high)
-		buildVuln("中").Count(&medium)
-		buildVuln("低").Count(&low)
+		buildAsset().Distinct("assets.id").Count(&assetTotal)
+		buildVuln(nil).Distinct("vuln.id").Count(&vulnTotal)
+		buildVuln([]string{"critical", "危急", "严重"}).Distinct("vuln.id").Count(&critical)
+		buildVuln([]string{"high", "高", "高危"}).Distinct("vuln.id").Count(&high)
+		buildVuln([]string{"medium", "中", "中危"}).Distinct("vuln.id").Count(&medium)
+		buildVuln([]string{"low", "低", "低危"}).Distinct("vuln.id").Count(&low)
 		// Scan result totals over the same asset scope, aggregated in SQL.
 		var rc struct {
 			Sensitive int64
 			API       int64
 			JS        int64
 		}
-		ids := buildAsset().Select("assets.id")
+		ids := buildAsset().Distinct("assets.id").Select("assets.id")
 		arr := func(key string) string {
 			return "(SELECT COUNT(*) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(c->'" + key + "') = 'array' THEN c->'" + key + "' ELSE '[]'::jsonb END) e WHERE e <> '')"
 		}
@@ -139,6 +159,13 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			pageSize = 20
 		}
 		q := h.db.Model(&model.Asset{}).Where("note IS NOT NULL AND note <> ''")
+		if pids, scoped := auth.ProjectScope(c); scoped {
+			if len(pids) == 0 {
+				c.JSON(http.StatusOK, gin.H{"total": 0, "page": page, "page_size": pageSize, "items": []gin.H{}})
+				return
+			}
+			q = q.Where("EXISTS (SELECT 1 FROM asset_tasks at2 WHERE at2.asset_id = assets.id AND at2.project_id IN ?)", pids)
+		}
 		if kw := strings.TrimSpace(c.Query("q")); kw != "" {
 			like := "%" + kw + "%"
 			q = q.Where("ip ILIKE ? OR domain ILIKE ? OR note ILIKE ? OR context ILIKE ?", like, like, like, like)
@@ -161,9 +188,16 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	})
 	
 	a.GET("/:id", func(c *gin.Context) {
-		id := c.Param("id")
+		idNum, err := strconv.ParseInt(c.Param("id"), 10, 64)
+		if err != nil || idNum <= 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid ID"})
+			return
+		}
+		if !assetVisible(c, h.db, idNum) {
+			return
+		}
 		var asset model.Asset
-		if err := h.db.First(&asset, id).Error; err != nil {
+		if err := h.db.First(&asset, idNum).Error; err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
 		}
@@ -192,6 +226,10 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	})
 	
 	a.GET("/:id/screenshot", func(c *gin.Context) {
+		idNum, ok := idParam(c)
+		if !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
 		ctx := h.assetContext(c.Param("id"))
 		shot, _ := ctx["screenshot"].(string)
 		meta, b64, ok := strings.Cut(shot, ",")
@@ -214,6 +252,10 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	})
 	
 	a.PUT("/:id/note", func(c *gin.Context) {
+		idNum, ok := idParam(c)
+		if !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
 		var req struct {
 			Note *string `json:"note"`
 		}
@@ -229,7 +271,10 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "Notes cannot exceed 2000 characters"})
 			return
 		}
-		res := h.db.Model(&model.Asset{}).Where("id = ?", c.Param("id")).UpdateColumn("note", note)
+		res := h.db.Model(&model.Asset{}).Where("id = ?", idNum).UpdateColumns(map[string]any{
+			"note":        note,
+			"update_time": time.Now(),
+		})
 		if res.Error != nil || res.RowsAffected == 0 {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
@@ -237,8 +282,12 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.JSON(http.StatusOK, gin.H{"message": "Note saved", "note": note})
 	})
 	a.GET("/:id/changes", func(c *gin.Context) {
+		idNum, ok := idParam(c)
+		if !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
 		var rows []node.AssetChange
-		h.db.Where("asset_id = ?", c.Param("id")).Order("id DESC").Limit(200).Find(&rows)
+		h.db.Where("asset_id = ?", idNum).Order("id DESC").Limit(200).Find(&rows)
 		out := make([]gin.H, 0, len(rows))
 		for _, r := range rows {
 			diff := gin.H{}
@@ -256,15 +305,41 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.JSON(http.StatusOK, out)
 	})
 	
-	a.GET("/:id/snapshots", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetSnapshots(c.Param("id"))) })
-	a.GET("/:id/api-endpoints", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "urlinfo")) })
-	a.GET("/:id/js-endpoints", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "jsinfo")) })
+	a.GET("/:id/snapshots", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, h.assetSnapshots(c.Param("id")))
+	})
+	a.GET("/:id/api-endpoints", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "urlinfo"))
+	})
+	a.GET("/:id/js-endpoints", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "jsinfo"))
+	})
 	a.GET("/:id/js-intel", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
 		ctx := h.assetContext(c.Param("id"))
 		c.JSON(http.StatusOK, gin.H{"summary": ctx["finger"], "js_files": ctx["urlinfo"]})
 	})
-	a.GET("/:id/sensitive-infos", func(c *gin.Context) { c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "secret")) })
+	a.GET("/:id/sensitive-infos", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, h.assetStringList(c.Param("id"), "secret"))
+	})
 	a.GET("/:id/fingerprints", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
 		ctx := h.assetContext(c.Param("id"))
 		finger, _ := ctx["finger"].(string)
 		out := []gin.H{}
@@ -279,75 +354,84 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		c.JSON(http.StatusOK, out)
 	})
 	
-	a.GET("/:id/directory-scans", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "dirscan")) })
-	a.GET("/:id/spider-results", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "spider")) })
-	a.GET("/:id/cors", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "cors")) })
-	a.GET("/:id/js-source-maps", func(c *gin.Context) { c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "sourcemap")) })
+	a.GET("/:id/directory-scans", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "dirscan"))
+	})
+	a.GET("/:id/spider-results", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "spider"))
+	})
+	a.GET("/:id/cors", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "cors"))
+	})
+	a.GET("/:id/js-source-maps", func(c *gin.Context) {
+		if idNum, ok := idParam(c); !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
+		c.JSON(http.StatusOK, node.ListWebResults(h.db, c.Param("id"), "sourcemap"))
+	})
 	
 	a.DELETE("/:id", func(c *gin.Context) {
-		id := c.Param("id")
+		idNum, ok := idParam(c)
+		if !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
 		var asset model.Asset
-		if err := h.db.First(&asset, id).Error; err != nil {
+		if err := h.db.First(&asset, idNum).Error; err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
 		}
 		h.db.Delete(&asset)
-		h.db.Exec("DELETE FROM asset_tasks WHERE asset_id = ?", id)
-		h.db.Exec("DELETE FROM asset_web_results WHERE asset_id = ?", id)
+		h.db.Exec("DELETE FROM asset_tasks WHERE asset_id = ?", idNum)
+		h.db.Exec("DELETE FROM asset_web_results WHERE asset_id = ?", idNum)
 		c.JSON(http.StatusOK, gin.H{"message": "Deleted"})
 	})
 	
 	a.POST("/:id/rescan", func(c *gin.Context) {
-		id := c.Param("id")
+		idNum, ok := idParam(c)
+		if !ok || !assetVisible(c, h.db, idNum) {
+			return
+		}
 		var asset model.Asset
-		if err := h.db.First(&asset, id).Error; err != nil {
+		if err := h.db.First(&asset, idNum).Error; err != nil {
 			c.JSON(http.StatusNotFound, gin.H{"error": "Asset not found"})
 			return
 		}
-		var online node.ScannerNode
-		if err := h.db.Where("status = ?", "online").Order("id ASC").First(&online).Error; err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "No scanner node is online; add and start a node on the Nodes page first"})
+		target := strings.TrimSpace(asset.IP)
+		if target == "" {
+			target = strings.TrimSpace(asset.Domain)
+		}
+		if target == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Asset has no scannable target"})
 			return
 		}
-		var taskID uint
-		h.db.Raw("SELECT task_id FROM asset_tasks WHERE asset_id = ? ORDER BY task_id DESC LIMIT 1", id).Scan(&taskID)
-		params := map[string]any{
-			"ports": "1-10000", "threads": 100, "screenshot": true,
-			"timeout_sec": 3600, "engine": "nextassets",
-		}
-		pj, _ := json.Marshal(params)
-		tj, _ := json.Marshal([]string{asset.IP})
 		var projectID *uint
-		if taskID > 0 {
-			var pt node.ScanTask
-			if err := h.db.Select("project_id").First(&pt, taskID).Error; err == nil {
-				projectID = pt.ProjectID
-			}
+		var row struct{ ProjectID *uint }
+		if h.db.Table("asset_tasks").Select("project_id").Where("asset_id = ? AND project_id IS NOT NULL", idNum).Order("id DESC").Limit(1).Scan(&row).Error == nil {
+			projectID = row.ProjectID
 		}
-		task := node.ScanTask{
-			Name:      "Asset rescan " + asset.IP,
-			NodeID:    &online.ID,
-			ProjectID: projectID,
-			Engine:    "nextassets",
-			Targets:   string(tj),
-			Params:    string(pj),
-			Status:    "pending",
-		}
-		if err := h.db.Create(&task).Error; err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create the task"})
+		pub := node.NewPublisher(h.db, data.JS())
+		task, err := pub.CreateTask(&node.TaskRequest{
+			Name:       "Asset rescan " + target,
+			ProjectID:  projectID,
+			Targets:    []string{target},
+			Ports:      "1-10000",
+			Threads:    100,
+			Screenshot: true,
+			TimeoutSec: 3600,
+			Engine:     "nextassets",
+		})
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
-		}
-		if js := data.JS(); js != nil {
-			tj2, _ := json.Marshal(gin.H{
-				"task_id": task.ID, "node_id": online.ID, "targets": []string{asset.IP},
-				"ports": "1-10000", "threads": 100, "screenshot": true,
-				"timeout_sec": 3600, "engine": "nextassets",
-			})
-			ctx2, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			if _, err := js.Publish(ctx2, fmt.Sprintf("scan.tasks.%d", online.ID), tj2); err == nil {
-				h.db.Model(&task).Update("status", "dispatched")
-			}
 		}
 		c.JSON(http.StatusOK, gin.H{"message": "Rescan task dispatched", "task_id": task.ID})
 	})
@@ -357,12 +441,8 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	
 	
 	r.GET("/projects", func(c *gin.Context) {
-		type row struct {
-			node.Project
-			TaskCount int64 `json:"task_count"`
-		}
 		var projects []node.Project
-		h.db.Order("id DESC").Find(&projects)
+		auth.ScopeProjects(h.db.Model(&node.Project{}), c, "id").Order("id DESC").Find(&projects)
 		out := make([]gin.H, 0, len(projects))
 		for _, p := range projects {
 			var n int64
@@ -375,7 +455,7 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	
 	r.GET("/tasks", func(c *gin.Context) {
 		var tasks []node.ScanTask
-		q := h.db.Order("id DESC")
+		q := auth.ScopeProjects(h.db.Model(&node.ScanTask{}), c, "project_id").Order("id DESC")
 		if ps := c.Query("project_id"); ps != "" {
 			q = q.Where("project_id = ?", ps)
 		}
@@ -392,9 +472,16 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/tasks/next-runs", func(c *gin.Context) { emptyArray(c) })
 	
 	r.GET("/projects/:id/tasks", func(c *gin.Context) {
-		id := c.Param("id")
+		idNum, ok := idParam(c)
+		if !ok {
+			return
+		}
+		if !auth.CanAccessProject(c, uint(idNum)) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
+			return
+		}
 		var tasks []node.ScanTask
-		h.db.Where("project_id = ?", id).Order("id DESC").Limit(200).Find(&tasks)
+		h.db.Where("project_id = ?", idNum).Order("id DESC").Limit(200).Find(&tasks)
 		out := make([]gin.H, 0, len(tasks))
 		for _, t := range tasks {
 			out = append(out, legacyTaskShape(h.db, t))
@@ -403,6 +490,14 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	})
 	
 	r.GET("/projects/:id/task-graph", func(c *gin.Context) {
+		pidNum, ok := idParam(c)
+		if !ok {
+			return
+		}
+		if !auth.CanAccessProject(c, uint(pidNum)) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "You do not have access to this project"})
+			return
+		}
 		pid := c.Param("id")
 		var tasks []node.ScanTask
 		h.db.Where("project_id = ?", pid).Order("id ASC").Limit(200).Find(&tasks)
@@ -470,7 +565,18 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 	})
 	
 	r.GET("/tasks/:id/assets", func(c *gin.Context) {
-		taskID := c.Param("id")
+		taskIDNum, ok := idParam(c)
+		if !ok {
+			return
+		}
+		var taskRow node.ScanTask
+		if err := h.db.First(&taskRow, taskIDNum).Error; err != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Task not found"})
+			return
+		}
+		if !taskVisible(c, &taskRow) {
+			return
+		}
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "50"))
 		if page < 1 {
@@ -482,16 +588,14 @@ func (h *CompatHandler) RegisterRoutes(r gin.IRouter) {
 		var total int64
 		h.db.Table("assets").
 			Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
-			Where("asset_tasks.task_id = ?", taskID).Distinct().Count(&total)
+			Where("asset_tasks.task_id = ?", taskIDNum).Distinct("assets.id").Count(&total)
 		var assets []model.Asset
 		h.db.Distinct().
 			Joins("JOIN asset_tasks ON asset_tasks.asset_id = assets.id").
-			Where("asset_tasks.task_id = ?", taskID).
+			Where("asset_tasks.task_id = ?", taskIDNum).
 			Order("assets.id DESC").
 			Offset((page - 1) * pageSize).Limit(pageSize).Find(&assets)
 		
-		var taskRow node.ScanTask
-		h.db.First(&taskRow, taskID)
 		c.JSON(http.StatusOK, gin.H{
 			"task":      legacyTaskShape(h.db, taskRow),
 			"total":     total,

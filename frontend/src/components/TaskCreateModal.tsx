@@ -223,7 +223,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
       }
     }
     if (t.threads) setThreads(t.threads);
-    if (t.timeout_sec) {
+    if (t.timeout_sec != null) {
       const opt = TIMEOUT_OPTIONS.find((o) => o.value === t.timeout_sec);
       if (opt) setTimeoutMode(t.timeout_sec);
       else { setTimeoutMode("custom"); setCustomTimeout(t.timeout_sec); }
@@ -233,7 +233,14 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
     setCrawl(!!t.crawl);
     setBrute(!!t.brute);
     const opts = typeof t.fscan_opts === "string" ? (() => { try { return JSON.parse(t.fscan_opts || "{}"); } catch { return {}; } })() : (t.fscan_opts || {});
-    setPoc(!!t.poc || opts.enable_poc === "true" || opts["-nopoc"] === "false");
+    const enablePoc = !!t.poc || opts.enable_poc === "true" || opts["-nopoc"] === "false";
+    setPoc(enablePoc);
+    setFscanValues((prev) => ({
+      ...prev,
+      ...opts,
+      "-nobr": t.brute ? "" : "true",
+      "-nopoc": enablePoc ? "" : "true",
+    }));
   };
 
 
@@ -306,10 +313,15 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
     setPortInput("");
     setThreads(100);
     setTimeoutMode(0);
+    setCustomTimeout(600);
+    setTemplateId(undefined);
     setTags([]);
     setBrute(false);
     setPoc(false);
     setScreenshot(false);
+    setDirScan(false);
+    setCrawl(false);
+    setSubdomainBrute(false);
     setFscanMode("all");
     setFscanNobr(false);
     setFscanNopoc(false);
@@ -622,10 +634,10 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
             <Card size="small" style={{ marginTop: 12 }} title={$t("目标解析预览")}>
               <Row gutter={[16, 12]}>
                 <Col xs={12} sm={8} md={4}>
-                  <Statistic title={$t("URL 个数")} value={targetSummary.urls ?? 0} valueStyle={{ fontSize: 20 }} />
+                  <Statistic title={$t("URL 个数")} value={targetSummary.urls ?? 0} styles={{ content: { fontSize: 20 } }} />
                 </Col>
                 <Col xs={12} sm={8} md={4}>
-                  <Statistic title={$t("IP 个数")} value={targetSummary.ips} valueStyle={{ fontSize: 20 }} />
+                  <Statistic title={$t("IP 个数")} value={targetSummary.ips} styles={{ content: { fontSize: 20 } }} />
                 </Col>
                 <Col xs={12} sm={8} md={6}>
                   <Statistic
@@ -636,26 +648,28 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                         ? $t("（展开约 {0} 台主机）", targetSummary.cidrHosts)
                         : ""
                     }
-                    valueStyle={{ fontSize: 20 }}
+                    styles={{ content: { fontSize: 20 } }}
                   />
                 </Col>
                 <Col xs={12} sm={8} md={4}>
-                  <Statistic title={$t("域名个数")} value={targetSummary.domains} valueStyle={{ fontSize: 20 }} />
+                  <Statistic title={$t("域名个数")} value={targetSummary.domains} styles={{ content: { fontSize: 20 } }} />
                 </Col>
                 <Col xs={12} sm={8} md={4}>
                   <Statistic
                     title={$t("合计资产数")}
                     value={targetSummary.totalHosts}
-                    valueStyle={{ fontSize: 20, color: "#1677ff" }}
+                    styles={{ content: { fontSize: 20, color: "var(--na-primary)" } }}
                   />
                 </Col>
                 <Col xs={12} sm={8} md={4}>
                   <Statistic
                     title={$t("无法识别")}
                     value={targetSummary.invalid}
-                    valueStyle={{
-                      fontSize: 20,
-                      color: targetSummary.invalid > 0 ? "#faad14" : undefined,
+                    styles={{
+                      content: {
+                        fontSize: 20,
+                        color: targetSummary.invalid > 0 ? "#faad14" : undefined,
+                      },
                     }}
                   />
                 </Col>
@@ -703,7 +717,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
               type="info"
               showIcon
               style={{ marginTop: 12 }}
-              message={$t("引擎说明")}
+              title={$t("引擎说明")}
               description={
                 <div style={{ fontSize: 13, lineHeight: 1.7 }}>
                   {useNextAssets && (
@@ -785,7 +799,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                   max={86400}
                   value={customTimeout}
                   onChange={(v) => setCustomTimeout(v ?? 3600)}
-                  addonAfter={$t("秒")}
+                  suffix={$t("秒")}
                 />
               )}
             </Col>
@@ -922,7 +936,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                             <label key={f.key} className="fscan-switch-item">
                               <span>{fscanFieldLabel(f)}</span>
                               <Switch
-                                checked={fscanValues[f.key] === "true" || fscanValues[f.key] === ""}
+                                checked={fscanValues[f.key] === "true"}
                                 onChange={(v) => setVal(f.key, v ? "true" : "")}
                               />
                             </label>
@@ -990,7 +1004,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                 {$t("任务名称")} <Text type="danger">*</Text>
               </Text>
               <Input
-                value={taskName || defaultName}
+                value={taskNameTouched ? taskName : (taskName || defaultName)}
                 onChange={(e) => {
                   setTaskName(e.target.value);
                   setTaskNameTouched(true);
@@ -1031,7 +1045,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
             <Alert
               type="warning"
               showIcon
-              message={$t("当前没有在线的扫描节点,任务会保持「待执行」,节点上线后自动下发。")}
+              title={$t("当前没有在线的扫描节点,任务会保持「待执行」,节点上线后自动下发。")}
               style={{ marginBottom: 12 }}
             />
           )}
@@ -1039,7 +1053,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
             <Alert
               type="info"
               showIcon
-              message={$t("分片下发已开启:目标列表将轮询切分给所有在线节点,每个节点一个子任务,多引擎并行扫描。")}
+              title={$t("分片下发已开启:目标列表将轮询切分给所有在线节点,每个节点一个子任务,多引擎并行扫描。")}
               style={{ marginBottom: 12 }}
             />
           )}
@@ -1109,6 +1123,7 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
                   <Tag color={screenshot ? "geekblue" : "default"}>{$t("网站截图")} {screenshot ? $t("开") : $t("关")}</Tag>
                   <Tag color={dirScan ? "geekblue" : "default"}>{$t("目录探测")} {dirScan ? $t("开") : $t("关")}</Tag>
                   <Tag color={crawl ? "geekblue" : "default"}>{$t("同源爬虫")} {crawl ? $t("开") : $t("关")}</Tag>
+                  <Tag color={subdomainBrute ? "geekblue" : "default"}>{$t("子域名爆破")} {subdomainBrute ? $t("开") : $t("关")}</Tag>
                 </Space>
               </Descriptions.Item>
             )}
@@ -1143,8 +1158,9 @@ function TaskCreateModal({ open, onClose, fixedProjectId, initialTargets }: Task
               <span>
               {$t("IP {0} 个", targetSummary.ips)}
               {targetSummary.cidrs > 0 && $t("，网段 {0} 个（约 {1} 台主机）", targetSummary.cidrs, targetSummary.cidrHosts)}
+              {targetSummary.urls > 0 && `，URL ${targetSummary.urls}`}
               {$t("，域名 {0} 个，", targetSummary.domains)}
-              <Text strong style={{ color: "#1677ff" }}>
+              <Text strong style={{ color: "var(--na-primary)" }}>
                 {$t("合计约 {0} 个资产", targetSummary.totalHosts)}
               </Text>
               </span>
