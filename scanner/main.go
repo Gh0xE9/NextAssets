@@ -23,7 +23,7 @@ __   _ _______ _     _ _______ _______ _______ _______ _______ _______ _______
 `
 	fmt.Println(banner)
 	fmt.Println("NextAssets started at: ", time.Now().Format("2006-01-02 15:04:05"))
-	fmt.Println("Version: v0.0.3")
+	fmt.Println("Version: v0.0.4")
 	fmt.Println(strings.Repeat("=", 70))
 }
 

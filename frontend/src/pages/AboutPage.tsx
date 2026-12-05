@@ -12,7 +12,7 @@ import PageHeader from "../components/PageHeader";
 import { $t } from "../i18n";
 
 const { Text, Paragraph } = Typography;
-const VERSION = "v0.0.3";
+const VERSION = "v0.0.4";
 
 export default function AboutPage() {
   return (
